@@ -13,6 +13,7 @@ import type {
   ShipClassDef,
   ShipClassId,
   ShipKind,
+  StoryChainDef,
   TradeGoodDef,
   WhirlpoolDef,
 } from './types';
@@ -3138,3 +3139,483 @@ export const CANON_AI_FLEET: CanonAiShipDef[] = [
     patrolRadius: 1050,
   },
 ];
+
+// ---------------------------------------------------------------------------
+// 12. Canon Sect Multi-Stage Story Chains (四大門派奇遇長卷)
+// ---------------------------------------------------------------------------
+
+export const STORY_CHAINS: StoryChainDef[] = [
+  {
+    id: 'shushan_blade',
+    kingdom: 'shuntian',
+    title: {
+      'zh-TW': '《劍潮鳴淵・蜀山問劍錄》',
+      'zh-CN': '《剑潮鸣渊・蜀山问剑录》',
+      en: 'Chronicle of Singing Blades — Mount Shu',
+    },
+    subtitle: {
+      'zh-TW': '循順天北岸銀渡分壇之託，橫越劍潮孤嶼，揭開蜀山劍脈與深海靈潮之秘。',
+      'zh-CN': '循顺天北岸银渡分坛之托，横越剑潮孤屿，揭开蜀山剑脉与深海灵潮之秘。',
+      en: 'Answer the Silvercross Sanctuary summons, chart Sword-Tide Isle, and deliver the sword-resonance scroll to Qingzhou.',
+    },
+    chapters: [
+      {
+        title: {
+          'zh-TW': '第一卷：銀渡問劍',
+          'zh-CN': '第一卷：银渡问剑',
+          en: 'Chapter I: Vigil at Silvercross',
+        },
+        narrative: {
+          'zh-TW': '銀渡鎮崖頂的蜀山分壇長老凌雲子察覺東南靈潮異動，託你帶走一枚「青霜劍符」，查驗海潮中迴盪的古劍共鳴。',
+          'zh-CN': '银渡镇崖顶的蜀山分坛长老凌云子察觉东南灵潮异动，托你带走一枚「青霜剑符」，查验海潮中回荡的古剑共鸣。',
+          en: 'Elder Lingyunzi at the Silvercross Sanctuary senses an arcane tremor in the southeastern tide and entrusts you with a Frost-Jade Sword Talisman.',
+        },
+        objective: {
+          'zh-TW': '泊靠順天【銀渡鎮】並向蜀山分壇領取青霜劍符',
+          'zh-CN': '泊靠顺天【银渡镇】并向蜀山分坛领取青霜剑符',
+          en: 'Dock at Silvercross Town to receive the Shushan Sword Talisman',
+        },
+        targetPortId: 'silvercross',
+        rewardGold: 140,
+        rewardRep: 10,
+        rewardNotoriety: 10,
+      },
+      {
+        title: {
+          'zh-TW': '第二卷：鶚嶼聽潮',
+          'zh-CN': '第二卷：鹗屿听潮',
+          en: 'Chapter II: Echoes of Osprey Islet',
+        },
+        narrative: {
+          'zh-TW': '抵近傳說中的劍潮島（鶚嶼），青霜劍符凌空清鳴，崖壁上百柄殘劍竟齊聲回應，化作一道指向青州總壇的靈光劍譜！',
+          'zh-CN': '抵近传说中的剑潮岛（鹗屿），青霜剑符凌空清鸣，崖壁上百柄残剑竟齐声回应，化作一道指向青州总坛的灵光剑谱！',
+          en: 'Approaching Sword-Tide Isle (Osprey Islet), the talisman chimes in unison with a hundred cliffside blades, etching a luminous sword-chart.',
+        },
+        objective: {
+          'zh-TW': '航抵東南秘境【劍潮島（鶚嶼）】海域感應古劍共鳴',
+          'zh-CN': '航抵东南秘境【剑潮岛（鹗屿）】海域感应古剑共鸣',
+          en: 'Sail into the waters of Sword-Tide Isle to attune the ancient blades',
+        },
+        targetPortId: 'jianchao',
+        rewardGold: 200,
+        rewardRep: 12,
+        rewardNotoriety: 15,
+      },
+      {
+        title: {
+          'zh-TW': '終卷：青州呈譜',
+          'zh-CN': '终卷：青州呈谱',
+          en: 'Chapter III: The Qingzhou Sword Ledger',
+        },
+        narrative: {
+          'zh-TW': '你將劍潮古譜呈交青州蜀山劍廬，掌門讚你俠氣貫海，敕封你為順天客卿劍商，並以重金厚禮相酬。',
+          'zh-CN': '你将剑潮古谱呈交青州蜀山剑庐，掌门赞你侠气贯海，敕封你为顺天客卿剑商，并以重金厚礼相酬。',
+          en: 'Presenting the resonant sword-chart at Qingzhou’s Shushan Sword Pavilion earns you the sect’s formal patronage and a generous Shuntian stipend.',
+        },
+        objective: {
+          'zh-TW': '泊靠【青州城】向蜀山劍廬呈交劍潮古譜',
+          'zh-CN': '泊靠【青州城】向蜀山剑庐呈交剑潮古谱',
+          en: 'Dock at Qingzhou City to deliver the Sword-Tide ledger',
+        },
+        targetPortId: 'qingzhou',
+        rewardGold: 280,
+        rewardRep: 18,
+        rewardNotoriety: 20,
+      },
+    ],
+  },
+  {
+    id: 'moonrise_truth',
+    kingdom: 'moonrise',
+    title: {
+      'zh-TW': '《月下真相・影月密卷》',
+      'zh-CN': '《月下真相・影月密卷》',
+      en: 'Truth Beneath the Moon — Kagemoon Scroll',
+    },
+    subtitle: {
+      'zh-TW': '受月京影月派月姬暗召，遠赴迷霧影錢島追查舊朝密印，揭開西海影衛的塵封往事。',
+      'zh-CN': '受月京影月派月姬暗召，远赴迷雾影钱岛追查旧朝密印，揭开西海影卫的尘封往事。',
+      en: 'Heed Lady Yueji of the Shadow-Moon School, recover a forgotten seal from Shadow-Coin Isle, and return to Tsukikyo.',
+    },
+    chapters: [
+      {
+        title: {
+          'zh-TW': '第一卷：月姬密令',
+          'zh-CN': '第一卷：月姬密令',
+          en: 'Chapter I: Lady Yueji’s Summons',
+        },
+        narrative: {
+          'zh-TW': '月京八重櫻下，影月派月姬交付一盞玄月燈籠，命你趁夜霧潛往傳說中的影錢島，尋回失落多年的影月密卷。',
+          'zh-CN': '月京八重樱下，影月派月姬交付一盏玄月灯笼，命你趁夜雾潜往传说中的影钱岛，寻回失落多年的影月密卷。',
+          en: 'Beneath Tsukikyo’s double-petalled sakura, Lady Yueji hands you a shadow-moon lantern to pierce the mists guarding Shadow-Coin Isle.',
+        },
+        objective: {
+          'zh-TW': '泊靠月出帝國【月京】接受影月派密令',
+          'zh-CN': '泊靠月出帝国【月京】接受影月派密令',
+          en: 'Dock at Tsukikyo to receive the Shadow-Moon commission',
+        },
+        targetPortId: 'tsukikyo',
+        rewardGold: 150,
+        rewardRep: 10,
+        rewardNotoriety: 10,
+      },
+      {
+        title: {
+          'zh-TW': '第二卷：影錢尋印',
+          'zh-CN': '第二卷：影钱寻印',
+          en: 'Chapter II: Seal of Shadow-Coin Isle',
+        },
+        narrative: {
+          'zh-TW': '穿過影錢島外圍迷嵐，玄月燈籠照出礁穴暗匣，裡頭封存著舊朝海貿與影月派締結的銀印密約！',
+          'zh-CN': '穿过影钱岛外围迷岚，玄月灯笼照出礁穴暗匣，里头封存着旧朝海贸与影月派缔结的银印密约！',
+          en: 'Guiding your ship into Shadow-Coin Isle’s sea-mist, the lantern reveals a hidden reef coffer holding the silver-sealed Kagemoon treaty.',
+        },
+        objective: {
+          'zh-TW': '航抵迷霧秘境【影錢島】海域取回影月密卷',
+          'zh-CN': '航抵迷雾秘境【影钱岛】海域取回影月密卷',
+          en: 'Sail to Shadow-Coin Isle to recover the Kagemoon scroll',
+        },
+        targetPortId: 'yingqian',
+        rewardGold: 220,
+        rewardRep: 12,
+        rewardNotoriety: 15,
+      },
+      {
+        title: {
+          'zh-TW': '終卷：櫻下覆命',
+          'zh-CN': '终卷：樱下覆命',
+          en: 'Chapter III: Return Under Sakura',
+        },
+        narrative: {
+          'zh-TW': '月姬檢視銀印密卷後微微頷首：「西海影衛欠你一份人情。」月京維新院隨即賜予你帝國通商禮遇與重賞。',
+          'zh-CN': '月姬检视银印密卷后微微颔首：「西海影卫欠你一份人情。」月京维新院随即赐予你帝国通商礼遇与重赏。',
+          en: 'Lady Yueji inspects the silver seal and bows: "The Shadow-Moon owes you a debt." Tsukikyo rewards you with imperial favor and bullion.',
+        },
+        objective: {
+          'zh-TW': '重返【月京】將影月密卷交予月姬',
+          'zh-CN': '重返【月京】将影月密卷交予月姬',
+          en: 'Return to Tsukikyo to deliver the Kagemoon scroll',
+        },
+        targetPortId: 'tsukikyo',
+        rewardGold: 300,
+        rewardRep: 18,
+        rewardNotoriety: 20,
+      },
+    ],
+  },
+  {
+    id: 'blacktide_ledger',
+    kingdom: 'republic',
+    title: {
+      'zh-TW': '《黑潮暗約・千金奇謀》',
+      'zh-CN': '《黑潮暗约・千金奇谋》',
+      en: 'The Blacktide Ledger — Sovereign Gambit',
+    },
+    subtitle: {
+      'zh-TW': '追查金鼎通神別島失竊的秘帳，經峰北市核對線索，直抵春雨城截斷黑潮走私網。',
+      'zh-CN': '追查金鼎通神别岛失窃的秘账，经峰北市核对线索，直抵春雨城截断黑潮走私网。',
+      en: 'Trace a stolen Jinding ledger through Fengbei City to Chunyu City and outwit Blacktide smugglers.',
+    },
+    chapters: [
+      {
+        title: {
+          'zh-TW': '第一卷：通神失帳',
+          'zh-CN': '第一卷：通神失账',
+          en: 'Chapter I: The Missing Ledger',
+        },
+        narrative: {
+          'zh-TW': '金鼎島錢能通神派總棧驚傳秘帳失竊，據報一批蓋有黑潮暗印的私運貨單已流向西南長峰商港峰北市。',
+          'zh-CN': '金鼎岛钱能通神派总栈惊传秘账失窃，据报一批盖有黑潮暗印的私运货单已流向西南长峰商港峰北市。',
+          en: 'The Coin-Transcendent Counting House on Jinding reports a stolen master ledger—its Blacktide-stamped manifests were last seen heading toward Fengbei City.',
+        },
+        objective: {
+          'zh-TW': '泊靠商業共和【金鼎島】接下秘帳追查委託',
+          'zh-CN': '泊靠商业共和【金鼎岛】接下秘账追查委托',
+          en: 'Dock at Jinding Island to accept the ledger investigation',
+        },
+        targetPortId: 'jinding',
+        rewardGold: 160,
+        rewardRep: 10,
+        rewardNotoriety: 10,
+      },
+      {
+        title: {
+          'zh-TW': '第二卷：峰北對簿',
+          'zh-CN': '第二卷：峰北对簿',
+          en: 'Chapter II: Reckoning at Fengbei',
+        },
+        narrative: {
+          'zh-TW': '在峰北市碼頭茶棚裡，你截獲了半冊暗帳，帳頁直指長峰民國春雨城的一批軍火私貨！',
+          'zh-CN': '在峰北市码头茶棚里，你截获了半册暗账，账页直指长峰民国春雨城的一批军火私货！',
+          en: 'At Fengbei City’s harbor teahouse, you intercept half the ciphered ledger pointing directly to a contraband shipment bound for Chunyu City.',
+        },
+        objective: {
+          'zh-TW': '泊靠長峰【峰北市】查核黑潮暗帳線索',
+          'zh-CN': '泊靠长峰【峰北市】查核黑潮暗账线索',
+          en: 'Dock at Fengbei City to verify the Blacktide trail',
+        },
+        targetPortId: 'fengbei',
+        rewardGold: 230,
+        rewardRep: 12,
+        rewardNotoriety: 15,
+      },
+      {
+        title: {
+          'zh-TW': '終卷：春雨截潮',
+          'zh-CN': '终卷：春雨截潮',
+          en: 'Chapter III: Gambit at Chunyu',
+        },
+        narrative: {
+          'zh-TW': '你趕在黑潮走私客接貨前於春雨城將暗帳呈交洋行與霹靂堂，成功粉碎黑潮暗約，贏得商業共和重金嘉獎！',
+          'zh-CN': '你赶在黑潮走私客接货前于春雨城将暗账呈交洋行与霹雳堂，成功粉碎黑潮暗约，赢得商业共和重金嘉奖！',
+          en: 'Delivering the ciphered ledger in Chunyu City foils the Blacktide smuggling ring, earning lavish Republic gold and prestige.',
+        },
+        objective: {
+          'zh-TW': '泊靠長峰民國【春雨城】截斷黑潮暗約',
+          'zh-CN': '泊靠长峰民国【春雨城】截断黑潮暗约',
+          en: 'Dock at Chunyu City to close the Blacktide ledger case',
+        },
+        targetPortId: 'chunyu',
+        rewardGold: 310,
+        rewardRep: 18,
+        rewardNotoriety: 20,
+      },
+    ],
+  },
+  {
+    id: 'jingbei_oath',
+    kingdom: 'coalition',
+    title: {
+      'zh-TW': '《靖北盟約・寒溟鎮妖記》',
+      'zh-CN': '《靖北盟约・寒溟镇妖记》',
+      en: 'The Jingbei Oath — Northern Demon Watch',
+    },
+    subtitle: {
+      'zh-TW': '自龍北文聖書院領取四國盟書，北上靖北港圓桌宣誓，共抗寒溟妖潮。',
+      'zh-CN': '自龙北文圣书院领取四国盟书，北上靖北港圆桌宣誓，共抗寒溟妖潮。',
+      en: 'Carry the Four-Kingdom accord from Longbei north to Jingbei Fortress and stand the watch against the Northern Abyss.',
+    },
+    chapters: [
+      {
+        title: {
+          'zh-TW': '第一卷：龍北請書',
+          'zh-CN': '第一卷：龙北请书',
+          en: 'Chapter I: The Longbei Dispatch',
+        },
+        narrative: {
+          'zh-TW': '龍北城文聖書院與天道盟破廟皆傳來急報：寒北七尾妖艦活動日熾，急需忠勇船長護送四國聯防補給密令北上。',
+          'zh-CN': '龙北城文圣书院与天道盟破庙皆传来急报：寒北七尾妖舰活动日炽，急需忠勇船长护送四国联防补给密令北上。',
+          en: 'Urgent dispatches from Longbei warn of surging northern demon fleets; you take charge of the Coalition supply writ bound for Jingbei.',
+        },
+        objective: {
+          'zh-TW': '泊靠【龍北城】領取四國聯防密令',
+          'zh-CN': '泊靠【龙北城】领取四国联防密令',
+          en: 'Dock at Longbei City to collect the Coalition dispatch',
+        },
+        targetPortId: 'longbei',
+        rewardGold: 180,
+        rewardRep: 12,
+        rewardNotoriety: 12,
+      },
+      {
+        title: {
+          'zh-TW': '第二卷：寒港立誓',
+          'zh-CN': '第二卷：寒港立誓',
+          en: 'Chapter II: Oath at the Round Table',
+        },
+        narrative: {
+          'zh-TW': '你衝破寒霧抵達靖北港，於鎮妖司圓桌呈交龍北密令。韓岳大都督當場檢閱防務，邀你共同守望北溟防線。',
+          'zh-CN': '你冲破寒雾抵达靖北港，于镇妖司圆桌呈交龙北密令。韩岳大都督当场检阅防务，邀你共同守望北溟防线。',
+          en: 'Breaking through the frost-mist into Jingbei Harbor, you present the writ at the Coalition Round Table before Marshal Han Yue.',
+        },
+        objective: {
+          'zh-TW': '泊靠【靖北港】向鎮妖司圓桌遞交聯防密令',
+          'zh-CN': '泊靠【靖北港】向镇妖司圆桌递交联防密令',
+          en: 'Dock at Jingbei Fortress Port to deliver the Coalition writ',
+        },
+        targetPortId: 'jingbei',
+        rewardGold: 260,
+        rewardRep: 15,
+        rewardNotoriety: 18,
+      },
+      {
+        title: {
+          'zh-TW': '終卷：玄核鎮海',
+          'zh-CN': '终卷：玄核镇海',
+          en: 'Chapter III: Cores of the Northern Watch',
+        },
+        narrative: {
+          'zh-TW': '靖北四國聯防授予你「鎮海客卿」徽記，並自鎮妖庫中撥出兩枚純化寒北妖核與豐厚軍餉，嘉勉你衛護萬洋之功！',
+          'zh-CN': '靖北四国联防授予你「镇海客卿」徽记，并自镇妖库中拨出两枚纯化寒北妖核与丰厚军饷，嘉勉你卫护万洋之功！',
+          en: 'The Jingbei Coalition names you Warden of the Northern Watch, awarding war silver and two purified Northern Demon Cores from the garrison vault!',
+        },
+        objective: {
+          'zh-TW': '於【靖北港】領取鎮妖司嘉獎與寒北妖核',
+          'zh-CN': '于【靖北港】领取镇妖司嘉奖与寒北妖核',
+          en: 'Claim the Coalition commendation & Demon Cores at Jingbei Port',
+        },
+        targetPortId: 'jingbei',
+        rewardGold: 360,
+        rewardRep: 20,
+        rewardNotoriety: 25,
+        rewardDemonCores: 2,
+      },
+    ],
+  },
+];
+
+export const STORY_CHAIN_BY_ID: Record<string, StoryChainDef> = Object.fromEntries(
+  STORY_CHAINS.map((chain) => [chain.id, chain]),
+);
+
+// ---------------------------------------------------------------------------
+// 13. Port Tavern Rumors (萬洋十二港酒館秘聞)
+// ---------------------------------------------------------------------------
+
+export const PORT_RUMORS: Record<string, LocalizedText[]> = {
+  jinding: [
+    {
+      'zh-TW': '酒館茶客低語：「錢能通神派在金鼎外灣另有一座『通神別島』，專收四國珍奇與妖核，連商會長老都不輕易外傳！」',
+      'zh-CN': '酒馆茶客低语：「钱能通神派在金鼎外湾另有一座『通神别岛』，专收四国珍奇与妖核，连商会长老都不轻易外传！」',
+      en: 'Tavern whisper: "The Coin-Transcendent Sect keeps a private annex isle off Jinding where rare curios and demon cores change hands behind closed doors."',
+    },
+    {
+      'zh-TW': '老船長拍桌道：「昨夜海運客船『平海號』進港時，舵手發誓在西南深海望見一條翡翠鱗光的『滄海玄蛟』翻浪而過！」',
+      'zh-CN': '老船长拍桌道：「昨夜海运客船『平海号』进港时，舵手发誓在西南深海望见一条翡翠鳞光的『沧海玄蛟』翻浪而过！」',
+      en: 'An old captain slams his cup: "The packet liner Pinghai docked last night—her helmsman swears an emerald-scaled Sea Serpent breached in the southwest deep!"',
+    },
+  ],
+  qingzhou: [
+    {
+      'zh-TW': '碼頭說書人撫尺道：「每逢月圓大潮，東南劍潮島上的百柄古劍便會齊鳴，蜀山弟子總在青州挑選人手前去聽潮問劍。」',
+      'zh-CN': '码头说书人抚尺道：「每逢月圆大潮，东南剑潮岛上的百柄古剑便会齐鸣，蜀山弟子总在青州挑选人手前去听潮问剑。」',
+      en: 'Harbor storyteller: "At spring tide, a hundred ancient blades sing on Sword-Tide Isle—Shushan elders in Qingzhou always seek bold captains to chart it."',
+    },
+    {
+      'zh-TW': '漕運掌櫃笑談：「把金鼎海鹽運來青州，再載一船順天錦緞與古窯瓷回金鼎或月京，這條航線穩賺不賠！」',
+      'zh-CN': '漕运掌柜笑谈：「把金鼎海盐运来青州，再载一船顺天锦缎与古窑瓷回金鼎或月京，这条航线稳赚不赔！」',
+      en: 'Canal factor’s tip: "Bring Jinding sea salt east to Qingzhou, then haul Shuntian silk and royal porcelain back west—pure profit every voyage!"',
+    },
+  ],
+  longbei: [
+    {
+      'zh-TW': '茶寮老卒壓低聲音：「龍北城外破廟乃是天道盟總舵，看門的聾婆婆耳朵雖背，天下四海的暗樁消息卻逃不過她的眼睛。」',
+      'zh-CN': '茶寮老卒压低声音：「龙北城外破庙乃是天道盟总舵，看门的聋婆婆耳朵虽背，天下四海的暗桩消息却逃不过她的眼睛。」',
+      en: 'Veteran in the teahouse: "That ruined temple outside Longbei is Tiandao League’s true hall—Granny Deaf at the gate may not hear thunder, yet she misses no secret at sea."',
+    },
+    {
+      'zh-TW': '礦商喝了一口烈酒：「釜山玄鐵運去靖北港最搶手，鎮妖司拿它修補鐵殼船，出手向來闊綽！」',
+      'zh-CN': '矿商喝了一口烈酒：「釜山玄铁运去靖北港最抢手，镇妖司拿它修补铁壳船，出手向来阔绰！」',
+      en: 'Ore broker’s tip: "Fushan black iron fetches top silver up at Jingbei Fortress—the Demon-Quelling Bureau buys every ingot for their ironclads."',
+    },
+  ],
+  tsukikyo: [
+    {
+      'zh-TW': '櫻花酒肆的浪人低聲道：「影月派月姬近日頻頻派快船西出，聽說與迷霧中的影錢島古印有關，尋常船隻靠近便會迷航。」',
+      'zh-CN': '樱花酒肆的浪人低声道：「影月派月姬近日频频派快船西出，听说与迷雾中的影钱岛古印有关，寻常船只靠近便会迷航。」',
+      en: 'Ronin at the sakura inn: "Lady Yueji of the Shadow-Moon has sent swift sloops toward Shadow-Coin Isle—ordinary ships lose their bearings in its mist."',
+    },
+    {
+      'zh-TW': '迴船船頭笑道：「月京的花霞秘釀與銀見山銀錠運往南方的春雨城與金鼎島，總能賣出讓人笑開懷的好價錢！」',
+      'zh-CN': '回船船头笑道：「月京的花霞秘酿与银见山银锭运往南方的春雨城与金鼎岛，总能卖出让人笑开怀的好价钱！」',
+      en: 'Kaisen skipper grins: "Hanakasumi sake and Mount Ginmi silver ingots from Tsukikyo command princely margins down in Chunyu and Jinding!"',
+    },
+  ],
+  chunyu: [
+    {
+      'zh-TW': '長峰霸拳樓外的武生抱拳笑道：「咱霸拳樓與霹靂堂向來不怵黑潮海盜，只是西南外海近來有滄海玄蛟興風作浪，出海得多備火砲！」',
+      'zh-CN': '长峰霸拳楼外的武生抱拳笑道：「咱霸拳楼与霹雳堂向来不怵黑潮海盗，只是西南外海近来有沧海玄蛟兴风作浪，出海得多备火炮！」',
+      en: 'Disciple outside Changfeng Hegemon-Fist Hall: "We fear no Blacktide corsair, yet the Abyssal Sea Serpent stirring the southwest deep demands heavy broadsides!"',
+    },
+    {
+      'zh-TW': '洋行買辦低聲透風：「聽說長峰東岸藏著一處無船塢的秘密漁渡『蛇蚺渡』，只有自駕快船的老海客摸得進去。」',
+      'zh-CN': '洋行买办低声透风：「听说长峰东岸藏着一处无船坞的秘密渔渡『蛇蚺渡』，只有自驾快船的老海客摸得进去。」',
+      en: 'Guild comprador whispers: "A hidden fishing landing called Sheran Cove lies along Changfeng’s eastern shore—no ferries run there, only lone captains find it."',
+    },
+  ],
+  jingbei: [
+    {
+      'zh-TW': '鎮妖司校尉擦拭長刀道：「四國使節每季皆聚於靖北盟約圓桌，凡能擊退北溟妖母艦或獻上寒北妖核的船長，四國皆會厚加褒獎！」',
+      'zh-CN': '镇妖司校尉擦拭长刀道：「四国使节每季皆聚于靖北盟约圆桌，凡能击退北溟妖母舰或献上寒北妖核的船长，四国皆会厚加褒奖！」',
+      en: 'Garrison officer whets his blade: "Envoys of all Four Kingdoms meet at the Jingbei Round Table—captains who slay the Dreadnought or deliver Demon Cores earn universal acclaim."',
+    },
+    {
+      'zh-TW': '寒海瞭望手哈氣道：「北方寒霧一降，船速便會遲滯，唯有順風滿帆或借文聖書院的奇門借風陣方能破霧而行。」',
+      'zh-CN': '寒海瞭望手哈气道：「北方寒雾一降，船速便会迟滞，唯有顺风满帆或借文圣书院的奇门借风阵方能破雾而行。」',
+      en: 'Northern lookout shivers: "When Frost Mist settles over the strait, only a broad reach—or the Academy’s Qimen Borrowed-Gale—keeps a hull flying."',
+    },
+  ],
+  blacktide: [
+    {
+      'zh-TW': '黑潮酒館裡獨眼水手獰笑：「海盜王盟的規矩很簡單——想雇最會撬沉船暗格的黑潮海盜眾，全萬洋就只有黑潮之港找得到！」',
+      'zh-CN': '黑潮酒馆里独眼水手狞笑：「海盗王盟的规矩很简单——想雇最会撬沉船暗格的黑潮海盗众，全万洋就只有黑潮之港找得到！」',
+      en: 'One-eyed corsair cackles: "Want Blacktide raiders who know every hidden bullion locker on a sinking hull? You’ll only hire ’em right here in Blacktide Haven!"',
+    },
+    {
+      'zh-TW': '走私舵手壓低帽沿：「斷魂水道南北兩漩吞過不少貪心商船，但聽說滄海玄蛟守著的西南深海裡，漂著連海盜王都眼紅的秘寶！」',
+      'zh-CN': '走私舵手压低帽沿：「断魂水道南北两漩吞过不少贪心商船，但听说沧海玄蛟守着的西南深海里，漂着连海盗王都眼红的秘宝！」',
+      en: 'Smuggler tilts his hat: "Soul-Severing Strait’s whirlpools swallow greedy hulls, yet the southwest deep haunted by the Sea Serpent holds relics even Pirate Kings covet."',
+    },
+  ],
+  jianchao: [
+    {
+      'zh-TW': '海風掠過鶚嶼峭壁，殘劍輕鳴彷彿在訴說百年前蜀山先賢於此斬蛟鎮海的舊事。',
+      'zh-CN': '海风掠过鹗屿峭壁，残剑轻鸣仿佛在诉说百年前蜀山先贤于此斩蛟镇海的旧事。',
+      en: 'Sea winds sweep across Osprey Islet’s cliffs, humming through ancient blades that once stood watch over the eastern sea.',
+    },
+    {
+      'zh-TW': '礁石間刻著一行劍痕：「劍鳴東南，譜歸青州——有緣客卿可憑此印赴青州劍廬覆命。」',
+      'zh-CN': '礁石间刻着一行剑痕：「剑鸣东南，谱归青州——有缘客卿可凭此印赴青州剑庐覆命。」',
+      en: 'Sword-carved inscription on the cliff: "When blades sing in the southeast, bear the ledger back to Qingzhou’s Sword Pavilion."',
+    },
+  ],
+  yingqian: [
+    {
+      'zh-TW': '潮退時露出半截舊朝銅錢碑，碑陰暗刻影月紋，似與月京影月派的秘史相連。',
+      'zh-CN': '潮退时露出半截旧朝铜钱碑，碑阴暗刻影月纹，似与月京影月派的秘史相连。',
+      en: 'Low tide exposes a half-submerged coin stele bearing a Shadow-Moon crest linked to Tsukikyo’s hidden chronicles.',
+    },
+    {
+      'zh-TW': '海霧裡隱約傳來古老算盤聲，老水手皆言影錢島曾是錢能通神派與月出暗使交割銀錠的秘港。',
+      'zh-CN': '海雾里隐约传来古老算盘声，老水手皆言影钱岛曾是钱能通神派与月出暗使交割银锭的秘港。',
+      en: 'Phantom abacus clicks drift through the mist—old salts say Shadow-Coin Isle was once a clandestine clearinghouse between Jinding and Moonrise.',
+    },
+  ],
+  fengbei: [
+    {
+      'zh-TW': '峰北市碼頭的說書翁道：「咱長峰北港向來商賈雲集，近來卻常有黑潮走私客在棧房暗渡貨單。」',
+      'zh-CN': '峰北市码头的说书翁道：「咱长峰北港向来商贾云集，近来却常有黑潮走私客在栈房暗渡货单。」',
+      en: 'Harbor chronicler at Fengbei City: "Changfeng’s northern port bustles with trade—yet Blacktide smugglers now swap ciphered manifests in the warehouses."',
+    },
+    {
+      'zh-TW': '過路客船『平海號』的水手喝著茶說：「從峰北市出港不久便逼近滄海玄蛟出沒的西南深海，最好結伴護航再闖！」',
+      'zh-CN': '过路客船『平海号』的水手喝着茶说：「从峰北市出港不久便逼近沧海玄蛟出没的西南深海，最好结伴护航再闯！」',
+      en: 'Sailor off the packet Pinghai warns: "Sailing out from Fengbei City puts you near the Abyssal Sea Serpent’s hunting grounds—bring escort frigates!"',
+    },
+  ],
+  silvercross: [
+    {
+      'zh-TW': '銀渡渡口的老漁翁指著北面說：「天氣晴朗時，從銀渡北崖能望見靖北港的烽火，也能聽見蜀山分壇劍修晨練的雷鳴。」',
+      'zh-CN': '银渡渡口的老渔翁指着北面说：「天气晴朗时，从银渡北崖能望见靖北港的烽火，也能听见蜀山分坛剑修晨练的雷鸣。」',
+      en: 'Silvercross ferryman points north: "On clear mornings you can spot Jingbei’s watch-beacons from our cliffs and hear Shushan adepts calling thunder."',
+    },
+    {
+      'zh-TW': '商旅茶肆流傳：「凡是剛從銀渡鎮出發的船長，若先拜訪蜀山分壇領下問劍之託，便能一路從劍潮島揚名至青州！」',
+      'zh-CN': '商旅茶肆流传：「凡是刚从银渡镇出发的船长，若先拜访蜀山分坛领下问剑之托，便能一路从剑潮岛扬名至青州！」',
+      en: 'Teahouse rumor: "Captains who accept the Silvercross Sanctuary’s Sword-Tide quest earn renown all the way to Qingzhou City."',
+    },
+  ],
+  sheran: [
+    {
+      'zh-TW': '蛇蚺渡的隱世漁父擺手道：「此地無官稅、無船塢，唯獨偶爾漂來西南深海玄蛟褪下的靈鱗與古船殘寶。」',
+      'zh-CN': '蛇蚺渡的隐世渔父摆手道：「此地无官税、无船坞，唯独偶尔漂来西南深海玄蛟褪下的灵鳞与古船残宝。」',
+      en: 'Reclusive fisherman at Sheran Cove: "No harbor taxes or shipyards here—just quiet shelter and the occasional relic washed in from the Sea Serpent’s trench."',
+    },
+    {
+      'zh-TW': '渡口石屋留著江湖前輩的墨跡：「北望春雨霸拳樓，東避黑潮斷魂漩，自駕孤舟者可在此避風整帆。」',
+      'zh-CN': '渡口石屋留着江湖前辈的墨迹：「北望春雨霸拳楼，东避黑潮断魂漩，自驾孤舟者可在此避风整帆。」',
+      en: 'Brush-note on the cove hut: "North lies Chunyu’s Hegemon-Fist Hall, east the Soul-Severing whirlpools—lone captains shelter safe within Sheran Cove."',
+    },
+  ],
+};
+

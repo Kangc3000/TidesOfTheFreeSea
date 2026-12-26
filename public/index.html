@@ -251,6 +251,10 @@
         <div class="port-modal-body">
           <!-- 1. Town Landmarks & Sects -->
           <section id="port-panel-town" class="port-tab-panel">
+            <div id="port-rumor-bar" class="port-rumor-bar">
+              <button id="hear-rumor-btn" class="btn btn-sm btn-secondary" type="button">🍵 打聽本港江湖傳聞</button>
+              <div id="port-rumor-output" class="port-rumor-output hidden"></div>
+            </div>
             <div class="town-grid">
               <div id="port-building-list" class="building-list"></div>
               <div id="port-npc-stage" class="npc-stage">
@@ -292,6 +296,10 @@
 
           <!-- 5. Commissions (Quests) -->
           <section id="port-panel-quests" class="port-tab-panel hidden">
+            <div id="story-chains-wrap" class="story-chains-wrap">
+              <h3 id="story-section-title" class="story-section-title">四國門派奇遇主線</h3>
+              <div id="story-chains-list" class="story-chains-list"></div>
+            </div>
             <div id="active-quest-box" class="active-quest-box"></div>
             <div id="quest-list" class="quest-list"></div>
           </section>

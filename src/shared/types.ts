@@ -55,6 +55,25 @@ export interface SeaEncounterState {
   remainingSec: number;
 }
 
+export interface StoryChapterDef {
+  title: LocalizedText;
+  narrative: LocalizedText;
+  objective: LocalizedText;
+  targetPortId: string;
+  rewardGold: number;
+  rewardRep: number;
+  rewardNotoriety: number;
+  rewardDemonCores?: number;
+}
+
+export interface StoryChainDef {
+  id: string;
+  kingdom: KingdomId;
+  title: LocalizedText;
+  subtitle: LocalizedText;
+  chapters: StoryChapterDef[];
+}
+
 export interface ShipClassDef {
   id: ShipClassId;
   name: LocalizedText;
@@ -233,11 +252,13 @@ export interface ShipState {
   aiState: 'patrol' | 'chase' | 'broadside';
   windMult: number;
   isBoss?: boolean;
+  isSeaSerpent?: boolean;
   bossPulseCooldown?: number;
   escorts: EscortKind[];
   escortCooldowns: number[];
   formation: FleetFormation;
   kingdomRep: Record<KingdomId, number>;
+  storyProgress: Record<string, number>;
   input: ShipInput;
 }
 
@@ -311,6 +332,8 @@ export interface WorldState {
   timeOfDay: number; // 0..1 continuous day/night cycle (0.25 = noon, 0.75 = midnight)
   bossRespawnTimer: number;
   bossDamageByShip: Record<string, number>;
+  serpentRespawnTimer: number;
+  serpentDamageByShip: Record<string, number>;
   marketEvent: MarketEventState | null;
   marketEventTimer: number;
   seaEncounter: SeaEncounterState | null;
@@ -372,9 +395,11 @@ export interface SerializedShip {
   respawnTimer: number;
   windMult: number;
   isBoss?: boolean;
+  isSeaSerpent?: boolean;
   escorts: EscortKind[];
   formation: FleetFormation;
   kingdomRep: Record<KingdomId, number>;
+  storyProgress: Record<string, number>;
 }
 
 export interface WorldSnapshot {
@@ -411,6 +436,7 @@ export interface CaptainExtendedSave {
   crew: CrewId[];
   escorts?: EscortKind[];
   kingdomRep?: Partial<Record<KingdomId, number>>;
+  storyProgress?: Record<string, number>;
   sectSkill: SectSkillId | null;
   learnedSkills: SectSkillId[];
   discoveries: string[];
@@ -429,6 +455,8 @@ export interface PortActionPayload {
     | 'buy_escort'
     | 'dismiss_escort'
     | 'set_formation'
+    | 'advance_story'
+    | 'hear_rumor'
     | 'interact_npc'
     | 'equip_skill'
     | 'accept_quest'
@@ -441,6 +469,7 @@ export interface PortActionPayload {
   escortKind?: EscortKind;
   escortIndex?: number;
   formation?: FleetFormation;
+  storyId?: string;
   buildingId?: string;
   choiceId?: string;
   skillId?: SectSkillId;

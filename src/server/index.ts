@@ -7,6 +7,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 import {
+  SEA_SERPENT_ID,
   applyPortAction,
   applyUpgrade,
   cargoCapForShip,
@@ -38,6 +39,8 @@ import {
   SECT_SKILLS,
   SHIP_CLASSES,
   STARTER_TREASURY,
+  STORY_CHAINS,
+  STORY_CHAIN_BY_ID,
   createDefaultKingdomRep,
 } from '../shared/worldData';
 
@@ -163,6 +166,7 @@ function defaultExtendedSave(): CaptainExtendedSave {
     crew: [],
     escorts: [],
     kingdomRep: createDefaultKingdomRep(),
+    storyProgress: {},
     sectSkill: null,
     learnedSkills: [],
     discoveries: [],
@@ -265,6 +269,18 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
     }
   }
 
+  const storyProgress: Record<string, number> = {};
+  if (d.storyProgress && typeof d.storyProgress === 'object' && !Array.isArray(d.storyProgress)) {
+    for (const [chainId, rawStage] of Object.entries(d.storyProgress as Record<string, unknown>)) {
+      const chain = STORY_CHAIN_BY_ID[chainId];
+      if (!chain) continue;
+      const stage = Math.floor(Number(rawStage));
+      if (Number.isFinite(stage) && stage > 0) {
+        storyProgress[chainId] = clampNumber(stage, 0, chain.chapters.length);
+      }
+    }
+  }
+
   const rawCores = Math.floor(Number(d.demonCores ?? 0));
   const demonCores = Number.isFinite(rawCores) && rawCores > 0 ? rawCores : 0;
 
@@ -274,6 +290,7 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
     crew,
     escorts,
     kingdomRep,
+    storyProgress,
     sectSkill,
     learnedSkills,
     discoveries,
@@ -291,6 +308,7 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
       crew: [...ship.crew],
       escorts: [...ship.escorts],
       kingdomRep: { ...ship.kingdomRep },
+      storyProgress: { ...ship.storyProgress },
       sectSkill: ship.sectSkill,
       learnedSkills: [...ship.learnedSkills],
       discoveries: [...ship.discoveries],
@@ -328,10 +346,22 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
       }
     }
   }
+  const storyProgress: Record<string, number> = {};
+  if (ext.storyProgress && typeof ext.storyProgress === 'object') {
+    for (const [chainId, rawStage] of Object.entries(ext.storyProgress)) {
+      const chain = STORY_CHAIN_BY_ID[chainId];
+      if (!chain) continue;
+      const stage = Math.floor(Number(rawStage));
+      if (Number.isFinite(stage) && stage > 0) {
+        storyProgress[chainId] = clampNumber(stage, 0, chain.chapters.length);
+      }
+    }
+  }
   ship.shipClass = cls;
   ship.escorts = escorts;
   ship.escortCooldowns = escorts.map(() => 0);
   ship.kingdomRep = kingdomRep;
+  ship.storyProgress = storyProgress;
   ship.cargoCap = cargoCapForShip(cls, escorts);
   ship.crewCap = def.crewCap;
   ship.cargoItems = { ...ext.cargoItems };
@@ -384,6 +414,8 @@ app.get('/api/health', (_req, res) => {
     weather: world.weather,
     timeOfDay: Number(world.timeOfDay.toFixed(3)),
     bossAlive: Boolean(world.ships.get('boss-demon-dreadnought')?.alive),
+    serpentAlive: Boolean(world.ships.get(SEA_SERPENT_ID)?.alive),
+    storyChainsCount: STORY_CHAINS.length,
     marketBoomPort: world.marketEvent?.portId ?? null,
     seaEncounterId: world.seaEncounter?.id ?? null,
   });

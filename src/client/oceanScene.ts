@@ -74,6 +74,11 @@ interface ShipRig {
   lastShipClass: ShipClassId;
   lastKind: ShipKind;
   lastIsBoss: boolean;
+  isSeaSerpent: boolean;
+  serpentSegments: THREE.Object3D[];
+  serpentBaseZ: number[];
+  serpentBaseY: number[];
+  serpentSplashTimer: number;
   lastSpeed: number;
   lastLang: LangCode;
   targetPos: THREE.Vector3;
@@ -1562,7 +1567,8 @@ export class OceanScene {
       } else if (
         rig.lastShipClass !== s.shipClass ||
         rig.lastKind !== s.kind ||
-        rig.lastIsBoss !== Boolean(s.isBoss)
+        rig.lastIsBoss !== Boolean(s.isBoss) ||
+        rig.isSeaSerpent !== Boolean(s.isSeaSerpent)
       ) {
         this.rebuildShipRigGeometry(rig, s);
       }
@@ -3367,6 +3373,11 @@ export class OceanScene {
       lastShipClass: ship.shipClass,
       lastKind: ship.kind,
       lastIsBoss: Boolean(ship.isBoss),
+      isSeaSerpent: Boolean(ship.isSeaSerpent),
+      serpentSegments: [],
+      serpentBaseZ: [],
+      serpentBaseY: [],
+      serpentSplashTimer: 0,
       lastSpeed: ship.speed,
       lastLang: this.lang,
       targetPos: new THREE.Vector3(ship.x, 0, ship.z),
@@ -3410,10 +3421,21 @@ export class OceanScene {
       lh.mat.dispose();
     }
     rig.lanternHalos.length = 0;
+    rig.serpentSegments.length = 0;
+    rig.serpentBaseZ.length = 0;
+    rig.serpentBaseY.length = 0;
     rig.hullPivot.scale.setScalar(1.0);
+    rig.braceRing.scale.setScalar(1.0);
+    rig.hpSprite.position.set(0, 34, 0);
     rig.lastShipClass = ship.shipClass;
     rig.lastKind = ship.kind;
     rig.lastIsBoss = Boolean(ship.isBoss);
+    rig.isSeaSerpent = Boolean(ship.isSeaSerpent);
+
+    if (rig.isSeaSerpent) {
+      this.buildSeaSerpentGeometry(rig);
+      return;
+    }
 
     const isDemon = ship.kind === 'demon';
     const isBoss = Boolean(ship.isBoss);
@@ -4254,6 +4276,291 @@ export class OceanScene {
     }
   }
 
+  /**
+   * Builds the articulated 7-segment Emerald-Jade & Gold-Crested Sea Serpent (滄海玄蛟)
+   * model inside `rig.hullPivot`, populating `rig.serpentSegments` for sinuous wave animation.
+   */
+  private buildSeaSerpentGeometry(rig: ShipRig): void {
+    const hp = rig.hullPivot;
+
+    const jadeScaleMat = new THREE.MeshStandardMaterial({
+      color: 0x0d7a5f,
+      emissive: 0x063d30,
+      emissiveIntensity: 0.36,
+      roughness: 0.28,
+      metalness: 0.34,
+    });
+    const darkJadeMat = new THREE.MeshStandardMaterial({
+      color: 0x064e3b,
+      emissive: 0x03261d,
+      emissiveIntensity: 0.28,
+      roughness: 0.38,
+      metalness: 0.26,
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0x92400e,
+      emissiveIntensity: 0.26,
+      roughness: 0.24,
+      metalness: 0.78,
+    });
+    const goldFinMat = new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.45,
+      roughness: 0.28,
+      metalness: 0.48,
+      side: THREE.DoubleSide,
+    });
+    const eyeMat = new THREE.MeshStandardMaterial({
+      color: 0xffd54f,
+      emissive: 0xffab00,
+      emissiveIntensity: 1.6,
+      roughness: 0.12,
+      metalness: 0.1,
+    });
+    const fangMat = new THREE.MeshStandardMaterial({
+      color: 0xfff8dc,
+      roughness: 0.25,
+      metalness: 0.15,
+    });
+
+    const segmentCount = 7;
+    const spacing = 7.5;
+    const headBaseZ = 15.0;
+    const baseYs = [4.2, 3.1, 2.4, 2.1, 1.9, 1.7, 1.8];
+
+    for (let idx = 0; idx < segmentCount; idx++) {
+      const seg = new THREE.Group();
+      const baseZ = headBaseZ - idx * spacing;
+      const baseY = baseYs[idx];
+      seg.position.set(0, baseY, baseZ);
+
+      if (idx === 0) {
+        // --- HEAD (seg 0, +Z forward) ---
+        // Sculpted emerald-jade cranium
+        const cranium = new THREE.Mesh(new THREE.DodecahedronGeometry(3.5, 1), jadeScaleMat);
+        cranium.scale.set(1.06, 0.88, 1.32);
+        cranium.castShadow = true;
+        cranium.receiveShadow = true;
+        seg.add(cranium);
+
+        // Tapered upper snout thrusting along +Z
+        const snout = new THREE.Mesh(new THREE.ConeGeometry(2.45, 6.2, 6), jadeScaleMat);
+        snout.rotation.x = Math.PI / 2;
+        snout.scale.set(1.0, 1.0, 0.72);
+        snout.position.set(0, 0.22, 4.7);
+        snout.castShadow = true;
+        seg.add(snout);
+
+        // Golden nasal ridge along snout
+        const snoutRidge = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.55, 4.6), goldMat);
+        snoutRidge.position.set(0, 1.45, 3.8);
+        snoutRidge.rotation.x = 0.14;
+        seg.add(snoutRidge);
+
+        // Fierce lower jaw + golden under-chin plate + fangs
+        const lowerJaw = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.95, 5.0), darkJadeMat);
+        lowerJaw.position.set(0, -1.3, 3.6);
+        lowerJaw.rotation.x = 0.16;
+        seg.add(lowerJaw);
+
+        const chinPlate = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.4, 4.2), goldMat);
+        chinPlate.position.set(0, -1.75, 3.5);
+        chinPlate.rotation.x = 0.16;
+        seg.add(chinPlate);
+
+        for (const side of [-1, 1]) {
+          // Fangs
+          const fang = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.35, 5), fangMat);
+          fang.position.set(side * 1.05, -0.55, 5.6);
+          fang.rotation.x = Math.PI;
+          seg.add(fang);
+
+          // Glowing amber-gold eyes under sculpted dark brow ridges
+          const brow = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.45, 1.85), darkJadeMat);
+          brow.position.set(side * 2.1, 1.6, 2.55);
+          brow.rotation.z = side * -0.25;
+          seg.add(brow);
+
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.66, 10, 8), eyeMat);
+          eye.position.set(side * 2.05, 0.98, 2.75);
+          seg.add(eye);
+
+          // Twin curved golden horns sweeping up and back
+          const hornBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.72, 3.8, 7), goldMat);
+          hornBase.position.set(side * 1.85, 2.95, -0.85);
+          hornBase.rotation.x = -0.72;
+          hornBase.rotation.z = side * -0.32;
+          hornBase.castShadow = true;
+          seg.add(hornBase);
+
+          const hornTip = new THREE.Mesh(new THREE.ConeGeometry(0.44, 4.2, 7), goldMat);
+          hornTip.position.set(side * 2.75, 4.7, -3.55);
+          hornTip.rotation.x = -1.08;
+          hornTip.rotation.z = side * -0.22;
+          hornTip.castShadow = true;
+          seg.add(hornTip);
+
+          // Sweeping golden dragon whiskers / barbels
+          const whisker = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.04, 5.4, 6), goldFinMat);
+          whisker.position.set(side * 2.35, -0.15, 3.6);
+          whisker.rotation.z = side * 1.12;
+          whisker.rotation.y = side * -0.52;
+          seg.add(whisker);
+        }
+
+        // Dorsal mane crest radiating behind the crown
+        for (let ci = 0; ci < 5; ci++) {
+          const crestLen = 4.6 - ci * 0.48;
+          const crest = new THREE.Mesh(
+            new THREE.ConeGeometry(0.62 - ci * 0.06, crestLen, 4),
+            ci % 2 === 0 ? goldFinMat : darkJadeMat
+          );
+          crest.position.set(0, 2.85 - ci * 0.14, -0.4 - ci * 1.05);
+          crest.rotation.x = -0.52 - ci * 0.06;
+          crest.castShadow = true;
+          seg.add(crest);
+        }
+
+        // Silky emerald-gold radial glow sprite crowning the head
+        const headGlowMat = new THREE.SpriteMaterial({
+          map: this.texPack.softGlowMap,
+          color: 0x34d399,
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const headGlow = new THREE.Sprite(headGlowMat);
+        headGlow.position.set(0, 1.4, 1.8);
+        headGlow.scale.setScalar(16.5);
+        seg.add(headGlow);
+        rig.lanternHalos.push({ mesh: headGlow, mat: headGlowMat, baseScale: 16.5 });
+      } else if (idx < segmentCount - 1) {
+        // --- BODY (seg 1..5, tapering along -Z) ---
+        const taper = 1.0 - (idx - 1) * 0.13;
+
+        // Stretched emerald-jade armored scale segment
+        const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(3.4 * taper, 14, 12), jadeScaleMat);
+        bodyMesh.scale.set(0.95, 0.88, 1.56);
+        bodyMesh.castShadow = true;
+        bodyMesh.receiveShadow = true;
+        seg.add(bodyMesh);
+
+        // Dark jade armored scale collar arch
+        const scaleArch = new THREE.Mesh(
+          new THREE.TorusGeometry(2.75 * taper, 0.44 * taper, 6, 12, Math.PI),
+          darkJadeMat
+        );
+        scaleArch.position.set(0, 0.35 * taper, 0.9 * taper);
+        seg.add(scaleArch);
+
+        // Golden underbelly armored plate
+        const belly = new THREE.Mesh(
+          new THREE.CylinderGeometry(2.45 * taper, 2.25 * taper, 6.4 * taper, 8),
+          goldMat
+        );
+        belly.rotation.x = Math.PI / 2;
+        belly.scale.set(0.92, 1.0, 0.36);
+        belly.position.set(0, -1.85 * taper, 0);
+        seg.add(belly);
+
+        // Sharp golden dorsal fin spines along the top
+        for (let si = 0; si < 2; si++) {
+          const spineZ = si === 0 ? 1.55 * taper : -1.45 * taper;
+          const spineH = (si === 0 ? 4.2 : 3.5) * taper;
+          const spine = new THREE.Mesh(
+            new THREE.ConeGeometry(0.58 * taper, spineH, 4),
+            si === 0 ? goldFinMat : goldMat
+          );
+          spine.position.set(0, 2.75 * taper, spineZ);
+          spine.rotation.x = -0.46;
+          spine.castShadow = true;
+          seg.add(spine);
+        }
+
+        // Flared lateral jade-gold pectoral/flank fins on seg 1 & seg 3
+        if (idx === 1 || idx === 3) {
+          const finScale = idx === 1 ? 1.0 : 0.72;
+          for (const side of [-1, 1]) {
+            const flankFin = new THREE.Mesh(
+              new THREE.ConeGeometry(1.15 * finScale, 5.4 * finScale, 4),
+              goldFinMat
+            );
+            flankFin.position.set(side * 3.5 * taper, -0.25 * taper, -0.6 * taper);
+            flankFin.rotation.z = side * 1.24;
+            flankFin.rotation.y = side * -0.58;
+            flankFin.scale.set(1.0, 1.0, 0.28);
+            seg.add(flankFin);
+          }
+        }
+      } else {
+        // --- TAIL (seg 6): sweeping flared caudal tail fin ---
+        const tailShaft = new THREE.Mesh(new THREE.ConeGeometry(1.75, 8.6, 8), jadeScaleMat);
+        tailShaft.rotation.x = -Math.PI / 2;
+        tailShaft.position.set(0, 0, -0.8);
+        tailShaft.castShadow = true;
+        seg.add(tailShaft);
+
+        const tailBelly = new THREE.Mesh(new THREE.ConeGeometry(1.2, 6.2, 6), goldMat);
+        tailBelly.rotation.x = -Math.PI / 2;
+        tailBelly.scale.set(0.85, 1.0, 0.35);
+        tailBelly.position.set(0, -0.75, 0.4);
+        seg.add(tailBelly);
+
+        // Sweeping multi-vane crescent caudal fin (upper, center, lower blades)
+        const upperBlade = new THREE.Mesh(new THREE.ConeGeometry(1.75, 9.2, 4), goldFinMat);
+        upperBlade.position.set(0, 2.55, -5.8);
+        upperBlade.rotation.x = -1.12;
+        upperBlade.scale.set(0.24, 1.0, 1.0);
+        upperBlade.castShadow = true;
+        seg.add(upperBlade);
+
+        const midBlade = new THREE.Mesh(new THREE.ConeGeometry(1.5, 8.4, 4), jadeScaleMat);
+        midBlade.position.set(0, 0.35, -6.4);
+        midBlade.rotation.x = -Math.PI / 2;
+        midBlade.scale.set(0.22, 1.0, 1.0);
+        seg.add(midBlade);
+
+        const lowerBlade = new THREE.Mesh(new THREE.ConeGeometry(1.45, 7.6, 4), goldFinMat);
+        lowerBlade.position.set(0, -1.75, -5.4);
+        lowerBlade.rotation.x = -2.02;
+        lowerBlade.scale.set(0.24, 1.0, 1.0);
+        seg.add(lowerBlade);
+      }
+
+      hp.add(seg);
+      rig.serpentSegments.push(seg);
+      rig.serpentBaseZ.push(baseZ);
+      rig.serpentBaseY.push(baseY);
+    }
+
+    // Pulsing emerald-gold water aura ring around the serpent
+    const serpentRing = new THREE.Mesh(
+      new THREE.RingGeometry(17.5, 22.8, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.66,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    serpentRing.rotation.x = -Math.PI / 2;
+    serpentRing.position.y = 1.15;
+    rig.root.add(serpentRing);
+    rig.demonAuraRing = serpentRing;
+
+    rig.sternWakeOffset = 28.0;
+    rig.bowWakeOffset = 18.0;
+    rig.halfBeam = 5.2;
+    rig.braceRing.scale.setScalar(1.6);
+    rig.hpSprite.position.set(0, 22, 0);
+    rig.hpSprite.scale.set(25, 6.0, 1);
+  }
+
   private rebuildShipEscorts(rig: ShipRig, escorts: EscortKind[]): void {
     for (const em of rig.escortMeshes) {
       rig.root.remove(em);
@@ -4482,17 +4789,25 @@ export class OceanScene {
     const h = rig.hpBarCanvas.height;
     ctx.clearRect(0, 0, w, h);
 
+    const isSerpent = rig.isSeaSerpent;
+
     // Backing pill
-    ctx.fillStyle = isBoss
-      ? 'rgba(12, 24, 52, 0.90)'
-      : kind === 'demon'
-        ? 'rgba(26, 11, 44, 0.82)'
-        : 'rgba(10, 24, 38, 0.76)';
+    ctx.fillStyle = isSerpent
+      ? 'rgba(6, 36, 32, 0.92)'
+      : isBoss
+        ? 'rgba(12, 24, 52, 0.90)'
+        : kind === 'demon'
+          ? 'rgba(26, 11, 44, 0.82)'
+          : 'rgba(10, 24, 38, 0.76)';
     ctx.beginPath();
     ctx.roundRect(14, 6, w - 28, h - 14, 13);
     ctx.fill();
 
-    if (isBoss) {
+    if (isSerpent) {
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.95)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if (isBoss) {
       ctx.strokeStyle = 'rgba(92, 246, 255, 0.92)';
       ctx.lineWidth = 3;
       ctx.stroke();
@@ -4503,20 +4818,22 @@ export class OceanScene {
     }
 
     const badge = SHIP_CLASS_BADGE[shipClass]?.[this.lang] ?? '';
-    const prefix = isBoss ? '☠ ' : badge ? `[${badge}] ` : '';
+    const prefix = isSerpent ? '🐉 ' : isBoss ? '☠ ' : badge ? `[${badge}] ` : '';
     const labelText = `${prefix}${name.slice(0, 16)}`;
 
     ctx.font = 'bold 20px "Noto Sans TC", system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = isBoss
-      ? '#7ef9ff'
-      : kind === 'demon'
-        ? '#82f7ff'
-        : kind === 'pirate'
-          ? '#ff9288'
-          : kind === 'merchant'
-            ? '#ffe082'
-            : '#f4f8fb';
+    ctx.fillStyle = isSerpent
+      ? '#6ee7b7'
+      : isBoss
+        ? '#7ef9ff'
+        : kind === 'demon'
+          ? '#82f7ff'
+          : kind === 'pirate'
+            ? '#ff9288'
+            : kind === 'merchant'
+              ? '#ffe082'
+              : '#f4f8fb';
     ctx.fillText(labelText, w * 0.5, 34);
 
     // HP bar track
@@ -4527,15 +4844,17 @@ export class OceanScene {
 
     // HP bar fill
     const clamped = Math.max(0, Math.min(1, ratio));
-    ctx.fillStyle = isBoss
-      ? '#4ef6ff'
-      : kind === 'demon'
-        ? '#b76eff'
-        : clamped > 0.5
-          ? '#34d399'
-          : clamped > 0.25
-            ? '#f59e0b'
-            : '#ef4444';
+    ctx.fillStyle = isSerpent
+      ? '#34d399'
+      : isBoss
+        ? '#4ef6ff'
+        : kind === 'demon'
+          ? '#b76eff'
+          : clamped > 0.5
+            ? '#34d399'
+            : clamped > 0.25
+              ? '#f59e0b'
+              : '#ef4444';
     ctx.fillRect(barX, 46, barW * clamped, 11);
 
     rig.hpBarTex.needsUpdate = true;
@@ -5124,11 +5443,53 @@ export class OceanScene {
         }
       }
 
-      // Pulsing demon / boss spectral aura ring
+      // Pulsing demon / boss / sea serpent spectral aura ring
       if (rig.demonAuraRing) {
-        rig.demonAuraRing.rotation.z += dt * (rig.lastIsBoss ? 1.6 : 1.2);
-        const baseRingOp = rig.lastIsBoss ? 0.56 : 0.4;
+        const isBigAura = rig.lastIsBoss || rig.isSeaSerpent;
+        rig.demonAuraRing.rotation.z += dt * (isBigAura ? 1.6 : 1.2);
+        const baseRingOp = isBigAura ? 0.56 : 0.4;
         (rig.demonAuraRing.material as THREE.MeshBasicMaterial).opacity = baseRingOp + Math.sin(t * 3.6) * 0.18;
+      }
+
+      // Articulated 7-segment Sea Serpent (滄海玄蛟) sinuous swimming motion & frothy emerald-white splashes (zero allocations)
+      if (rig.isSeaSerpent && rig.serpentSegments.length > 0) {
+        const segLen = rig.serpentSegments.length;
+        for (let idx = 0; idx < segLen; idx++) {
+          const seg = rig.serpentSegments[idx];
+          const baseY = rig.serpentBaseY[idx];
+          seg.position.x = Math.sin(t * 3.6 - idx * 0.72) * (1.2 + idx * 0.75);
+          seg.position.y = baseY + Math.cos(t * 2.8 - idx * 0.65) * (0.9 + idx * 0.28);
+          seg.rotation.y = Math.cos(t * 3.6 - idx * 0.72) * 0.24;
+          seg.rotation.x = -Math.sin(t * 2.8 - idx * 0.65) * 0.11;
+        }
+
+        if (rig.root.visible) {
+          rig.serpentSplashTimer -= dt;
+          if (rig.serpentSplashTimer <= 0) {
+            rig.serpentSplashTimer = 0.14 + Math.random() * 0.14;
+            const segIdx = Math.floor(Math.random() * segLen);
+            const seg = rig.serpentSegments[segIdx];
+            this.scratchVecA.copy(seg.position).applyMatrix4(rig.hullPivot.matrixWorld);
+            const sideSign = Math.random() < 0.5 ? -1 : 1;
+            this.spawnSoftPuff(
+              this.scratchVecA.x + (Math.random() - 0.5) * 2.6,
+              wy * 0.55 + 0.85,
+              this.scratchVecA.z + (Math.random() - 0.5) * 2.6,
+              (Math.random() - 0.5) * 5.2 + sideSign * 2.4,
+              2.8 + Math.random() * 2.6,
+              (Math.random() - 0.5) * 5.2,
+              0.78,
+              2.2,
+              7.2,
+              0.62,
+              Math.random() < 0.45 ? 0x6ee7b7 : 0xe6fff9,
+              6.5,
+              sideSign * 1.4,
+              1.1,
+              false
+            );
+          }
+        }
       }
 
       // Ironclad twin smokestack puffs (soft pooled billboard smoke drifting with wind)

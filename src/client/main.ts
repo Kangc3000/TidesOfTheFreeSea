@@ -52,6 +52,7 @@ import {
   SECT_SKILLS,
   SHIP_CLASSES,
   SHIP_CLASS_ORDER,
+  STORY_CHAINS,
   TRADE_GOOD_LIST,
   TRADE_GOODS,
   WHIRLPOOLS,
@@ -265,6 +266,8 @@ const leavePortBtn = reqEl<HTMLButtonElement>('leave-port-btn');
 const portTabsNav = reqEl('port-tabs');
 
 const portBuildingList = reqEl('port-building-list');
+const hearRumorBtn = reqEl<HTMLButtonElement>('hear-rumor-btn');
+const portRumorOutput = reqEl('port-rumor-output');
 const npcHeader = reqEl('npc-header');
 const npcGreeting = reqEl('npc-greeting');
 const npcLore = reqEl('npc-lore');
@@ -288,6 +291,8 @@ const crewSlotsSummary = reqEl('crew-slots-summary');
 const crewListEl = reqEl('crew-list');
 
 const activeQuestBox = reqEl('active-quest-box');
+const storySectionTitle = reqEl('story-section-title');
+const storyChainsList = reqEl('story-chains-list');
 const questListEl = reqEl('quest-list');
 
 const tavernPanel = reqEl('port-panel-tavern');
@@ -451,12 +456,18 @@ let lastNpcResult: { text: string; ok: boolean; seq: number } | null = null;
 let npcResultSeq = 0;
 let lastPortRenderSig = '';
 let lastPreviewPortId: string | null = null;
+let lastRumorPortId: string | null = null;
 let lastAuthStatusMode: 'guest' | 'signed' | 'custom' = 'guest';
 
-// Phase 3 & 6: Auto-Sail, Sea Chart & Weather HUD State
-type AutoSailTarget = { kind: 'port'; portId: string } | { kind: 'boss' } | { kind: 'encounter' };
+// Phase 3, 6 & 9: Auto-Sail, Sea Chart & Weather HUD State
+type AutoSailTarget =
+  | { kind: 'port'; portId: string }
+  | { kind: 'boss' }
+  | { kind: 'serpent' }
+  | { kind: 'encounter' };
 let autoSailTarget: AutoSailTarget | null = null;
 let selectedChartTarget: AutoSailTarget | null = null;
+let activeBossBannerTarget: 'boss' | 'serpent' = 'boss';
 let lastSeaChartDrawAt = 0;
 let lastWeatherPillSig = '';
 let lastAchSig = '';
@@ -750,6 +761,8 @@ function applyLanguage(): void {
 
   // Port modal tabs & headers
   leavePortBtn.textContent = `⚓ ${t(currentLang, 'btn_leave_port')}`;
+  hearRumorBtn.textContent = t(currentLang, 'btnHearRumor');
+  storySectionTitle.textContent = t(currentLang, 'storySectionTitle');
   for (const tabId of PORT_TAB_IDS) {
     const btn = document.getElementById(`tab-btn-${tabId}`);
     if (btn) btn.textContent = t(currentLang, `tab_${tabId}`);
@@ -1153,7 +1166,13 @@ function handlePortActionResult(res: PortActionResponse, actionType?: PortAction
   const resolvedAction = res.action ?? actionType;
   if (res.ok) {
     const msg = res.messageI18n ? loc(res.messageI18n, currentLang) : '';
-    if (msg) {
+    if (resolvedAction === 'hear_rumor') {
+      if (msg) {
+        portRumorOutput.textContent = msg;
+        portRumorOutput.classList.remove('hidden');
+      }
+      audio.playAutoSail();
+    } else if (msg) {
       if (resolvedAction === 'interact_npc' || activePortTab === 'town') {
         npcResultSeq += 1;
         lastNpcResult = { text: msg, ok: true, seq: npcResultSeq };
@@ -1164,7 +1183,14 @@ function handlePortActionResult(res: PortActionResponse, actionType?: PortAction
         resolvedAction !== 'buy_ship' &&
         resolvedAction !== 'upgrade'
       ) {
-        pushCallout(msg, resolvedAction === 'sell_good' || resolvedAction === 'claim_quest' ? 'bank' : 'info');
+        pushCallout(
+          msg,
+          resolvedAction === 'sell_good' ||
+            resolvedAction === 'claim_quest' ||
+            resolvedAction === 'advance_story'
+            ? 'bank'
+            : 'info',
+        );
       }
     }
     if (
@@ -1176,7 +1202,7 @@ function handlePortActionResult(res: PortActionResponse, actionType?: PortAction
       resolvedAction === 'equip_skill'
     ) {
       audio.playPickup();
-    } else if (resolvedAction === 'claim_quest') {
+    } else if (resolvedAction === 'claim_quest' || resolvedAction === 'advance_story') {
       audio.playBank();
     }
   } else {
@@ -1787,7 +1813,11 @@ enterPortBtn.addEventListener('click', () => {
 });
 bossCourseBtn.addEventListener('click', () => {
   audio.unlock();
-  startAutoSail({ kind: 'boss' });
+  startAutoSail({ kind: activeBossBannerTarget });
+});
+hearRumorBtn.addEventListener('click', () => {
+  audio.unlock();
+  void sendPortAction({ action: 'hear_rumor' });
 });
 autoSailCancelBtn.addEventListener('click', () => {
   audio.unlock();
@@ -1989,6 +2019,7 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     me.demonCores,
     me.inSafeHarbor ? 1 : 0,
     port ? (me.kingdomRep?.[port.kingdom] ?? 0) : 0,
+    JSON.stringify(me.storyProgress ?? {}),
     lastNpcResult?.seq ?? 0,
   ].join('|');
 }
@@ -2046,6 +2077,13 @@ function renderPortModalIfDirty(force = false): void {
     lastPreviewPortId = port?.id ?? null;
   }
 
+  // Hide harbor rumor output when switching ports or leaving harbor
+  if ((port?.id ?? null) !== lastRumorPortId) {
+    lastRumorPortId = port?.id ?? null;
+    portRumorOutput.classList.add('hidden');
+    portRumorOutput.textContent = '';
+  }
+
   updatePortHeaderMeta(me, port);
 
   const sig = computePortRenderSig(me, port);
@@ -2070,7 +2108,7 @@ function renderPortModalIfDirty(force = false): void {
       renderCrewTab(me, port);
       break;
     case 'quests':
-      renderQuestsTab(me);
+      renderQuestsTab(me, port);
       break;
     case 'tavern':
       renderDiscoveriesCard(me);
@@ -2141,6 +2179,7 @@ function renderDockRequiredNotice(container: HTMLElement): void {
 
 function renderTownTab(me: SerializedShip, port: PortDef | null): void {
   portBuildingList.innerHTML = '';
+  hearRumorBtn.disabled = !port;
   npcHeader.innerHTML = '';
   npcGreeting.textContent = '';
   npcLore.textContent = '';
@@ -2870,9 +2909,114 @@ function renderCrewTab(me: SerializedShip, port: PortDef | null): void {
   }
 }
 
-function renderQuestsTab(me: SerializedShip): void {
+function renderQuestsTab(me: SerializedShip, port: PortDef | null): void {
   activeQuestBox.innerHTML = '';
+  storyChainsList.innerHTML = '';
   questListEl.innerHTML = '';
+
+  // Phase 9: Multi-Stage Canon Sect Story Chains
+  storySectionTitle.textContent = t(currentLang, 'storySectionTitle');
+  for (const chain of STORY_CHAINS) {
+    const stage = me.storyProgress?.[chain.id] ?? 0;
+    const completed = stage >= chain.chapters.length;
+
+    const card = document.createElement('div');
+    card.className = completed ? 'story-card done' : 'story-card';
+
+    const head = document.createElement('div');
+    head.className = 'story-head';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;min-width:0;';
+    const titleEl = document.createElement('strong');
+    titleEl.textContent = loc(chain.title, currentLang);
+    const kingdomBadge = document.createElement('span');
+    kingdomBadge.className = 'ship-chip';
+    kingdomBadge.style.alignSelf = 'flex-start';
+    kingdomBadge.textContent = loc(KINGDOM_NAMES[chain.kingdom], currentLang);
+    titleWrap.append(titleEl, kingdomBadge);
+
+    const chapterPill = document.createElement('span');
+    chapterPill.className = completed ? 'badge badge-harbor' : 'tag-specialty';
+    chapterPill.textContent = completed
+      ? t(currentLang, 'storyCompleted')
+      : t(currentLang, 'storyChapterFmt')
+          .replace('{n}', String(stage + 1))
+          .replace('{total}', String(chain.chapters.length));
+    head.append(titleWrap, chapterPill);
+    card.appendChild(head);
+
+    if (completed) {
+      const doneText = document.createElement('p');
+      doneText.className = 'muted small';
+      doneText.style.margin = '0';
+      doneText.textContent = loc(chain.subtitle, currentLang);
+      card.appendChild(doneText);
+    } else {
+      const chapter = chain.chapters[stage];
+      const chapTitle = document.createElement('div');
+      chapTitle.style.cssText = 'font-weight:700;font-size:13px;color:#e6c87a;';
+      chapTitle.textContent = loc(chapter.title, currentLang);
+
+      const narrative = document.createElement('div');
+      narrative.className = 'story-narrative';
+      narrative.textContent = loc(chapter.narrative, currentLang);
+
+      const objective = document.createElement('div');
+      objective.className = 'small';
+      objective.style.color = '#d9e7f5';
+      objective.textContent = `🧭 ${loc(chapter.objective, currentLang)}`;
+
+      const rewards = document.createElement('div');
+      rewards.className = 'small';
+      rewards.style.color = '#fbbf24';
+      const rewardParts = [
+        `+${chapter.rewardGold} ${t(currentLang, 'unit_tael')}`,
+        `+${chapter.rewardRep} ${t(currentLang, 'repLabel')}`,
+      ];
+      if (chapter.rewardDemonCores) {
+        rewardParts.push(`+${chapter.rewardDemonCores} 🔮`);
+      }
+      rewards.textContent = rewardParts.join(' · ');
+
+      const actions = document.createElement('div');
+      actions.className = 'story-actions';
+
+      if (port && port.id === chapter.targetPortId) {
+        const advBtn = document.createElement('button');
+        advBtn.type = 'button';
+        advBtn.className = 'btn btn-sm btn-primary';
+        advBtn.textContent = t(currentLang, 'storyAdvanceBtn');
+        advBtn.addEventListener('click', () => {
+          void sendPortAction({ action: 'advance_story', storyId: chain.id });
+        });
+        actions.appendChild(advBtn);
+      } else {
+        const targetPort = PORT_BY_ID[chapter.targetPortId];
+        const targetPortName = targetPort ? loc(targetPort.name, currentLang) : chapter.targetPortId;
+
+        const hint = document.createElement('span');
+        hint.className = 'muted small';
+        hint.style.margin = '0';
+        hint.textContent = t(currentLang, 'storyNeedPortFmt').replace('{port}', targetPortName);
+
+        const plotBtn = document.createElement('button');
+        plotBtn.type = 'button';
+        plotBtn.className = 'btn btn-sm btn-secondary';
+        plotBtn.textContent = t(currentLang, 'storyPlotBtn');
+        plotBtn.addEventListener('click', () => {
+          closePortModal();
+          startAutoSail({ kind: 'port', portId: chapter.targetPortId });
+        });
+
+        actions.append(hint, plotBtn);
+      }
+
+      card.append(chapTitle, narrative, objective, rewards, actions);
+    }
+
+    storyChainsList.appendChild(card);
+  }
 
   const activeQuest = me.activeQuestId ? QUEST_BY_ID[me.activeQuestId] : undefined;
   if (activeQuest) {
@@ -3207,15 +3351,32 @@ function updateHud(snap: WorldSnapshot): void {
   updateWeatherHudPill(timeOfDay, weather, false);
   audio.updateAmbient(Math.min(1, (me?.speed ?? 0) / 70), weather);
 
-  // Phase 3: World Boss Top-Center Banner
-  const boss = snap.ships.find((s) => s.isBoss && s.alive) ?? null;
-  if (boss && hasLaunched) {
+  // Phase 3 & 9: World Boss Top-Center Banner (Dreadnought & Abyssal Jade Leviathan)
+  const dreadnought = snap.ships.find((s) => s.isBoss && !s.isSeaSerpent && s.alive) ?? null;
+  const serpent = snap.ships.find((s) => s.isSeaSerpent && s.alive) ?? null;
+  let bannerBoss: SerializedShip | null = dreadnought ?? serpent;
+  if (dreadnought && serpent && me) {
+    const dDread = Math.hypot(dreadnought.x - me.x, dreadnought.z - me.z);
+    const dSerp = Math.hypot(serpent.x - me.x, serpent.z - me.z);
+    if (dSerp <= 2200 && dSerp < dDread) {
+      bannerBoss = serpent;
+    }
+  }
+  activeBossBannerTarget = bannerBoss?.isSeaSerpent ? 'serpent' : 'boss';
+
+  if (bannerBoss && hasLaunched) {
+    const isSerp = Boolean(bannerBoss.isSeaSerpent);
     bossBanner.classList.remove('hidden');
-    bossBannerTitle.textContent = t(currentLang, 'bossBannerTitle');
-    const bossPct = boss.maxHp > 0 ? Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100)) : 0;
+    bossBannerTitle.textContent = isSerp
+      ? `🐉 ${t(currentLang, 'serpentName')}`
+      : t(currentLang, 'bossBannerTitle');
+    const bossPct =
+      bannerBoss.maxHp > 0 ? Math.max(0, Math.min(100, (bannerBoss.hp / bannerBoss.maxHp) * 100)) : 0;
     bossHpFill.style.width = `${bossPct}%`;
-    bossHpText.textContent = `${Math.ceil(boss.hp)} / ${boss.maxHp}`;
-    bossRewardHint.textContent = t(currentLang, 'bossRewardHint');
+    bossHpText.textContent = `${Math.ceil(bannerBoss.hp)} / ${bannerBoss.maxHp}`;
+    bossRewardHint.textContent = isSerp
+      ? t(currentLang, 'serpentRewardHint')
+      : t(currentLang, 'bossRewardHint');
     bossCourseBtn.textContent = t(currentLang, 'bossSetCourse');
   } else {
     bossBanner.classList.add('hidden');
@@ -3230,7 +3391,8 @@ function updateHud(snap: WorldSnapshot): void {
       timeOfDay,
       marketEvent: mev,
       seaEncounter: enc,
-      bossAlive: Boolean(boss),
+      bossAlive: Boolean(bannerBoss),
+      serpentAlive: Boolean(serpent),
       autoSailActive: autoSailTarget !== null,
       seaChartOpen: isSeaChartOpen(),
       projectiles: snap.projectiles.length,
@@ -3595,10 +3757,15 @@ function drawMinimap(snap: WorldSnapshot, me: SerializedShip | null): void {
     }
   }
 
-  // Nearby Ships & Demon Boss
+  // Nearby Ships, Demon Boss & Abyssal Jade Leviathan
   let bossShip: SerializedShip | null = null;
+  let serpentShip: SerializedShip | null = null;
   for (const s of snap.ships) {
     if (!s.alive || s.id === me?.id) continue;
+    if (s.isSeaSerpent) {
+      serpentShip = s;
+      continue;
+    }
     if (s.isBoss) {
       bossShip = s;
       continue;
@@ -3657,6 +3824,35 @@ function drawMinimap(snap: WorldSnapshot, me: SerializedShip | null): void {
       minimapCtx.closePath();
       minimapCtx.fill();
       minimapCtx.stroke();
+      minimapCtx.restore();
+    }
+  }
+
+  if (serpentShip) {
+    const sx = toPx(serpentShip.x);
+    const sy = toPy(serpentShip.z);
+    if (sx >= -12 && sx <= w + 12 && sy >= -12 && sy <= h + 12) {
+      minimapCtx.save();
+      minimapCtx.translate(sx, sy);
+      minimapCtx.fillStyle = 'rgba(16, 185, 129, 0.36)';
+      minimapCtx.beginPath();
+      minimapCtx.arc(0, 0, 8, 0, Math.PI * 2);
+      minimapCtx.fill();
+      minimapCtx.fillStyle = '#10b981';
+      minimapCtx.strokeStyle = '#fef08a';
+      minimapCtx.lineWidth = 1.3;
+      minimapCtx.beginPath();
+      minimapCtx.moveTo(0, -6);
+      minimapCtx.lineTo(6, 0);
+      minimapCtx.lineTo(0, 6);
+      minimapCtx.lineTo(-6, 0);
+      minimapCtx.closePath();
+      minimapCtx.fill();
+      minimapCtx.stroke();
+      minimapCtx.font = '8px system-ui, sans-serif';
+      minimapCtx.textAlign = 'center';
+      minimapCtx.textBaseline = 'middle';
+      minimapCtx.fillText('🐉', 0, 0.5);
       minimapCtx.restore();
     }
   }
@@ -4016,7 +4212,18 @@ function resolveAutoSailTarget(
     if (!enc) return null;
     return { x: enc.x, z: enc.z, name: loc(enc.titleI18n, currentLang), port: null, boss: null };
   }
-  const boss = lastSnapshot?.ships.find((s) => s.isBoss && s.alive) ?? null;
+  if (target.kind === 'serpent') {
+    const serpent = lastSnapshot?.ships.find((s) => s.isSeaSerpent && s.alive) ?? null;
+    if (!serpent) return null;
+    return {
+      x: serpent.x,
+      z: serpent.z,
+      name: t(currentLang, 'serpentName'),
+      port: null,
+      boss: serpent,
+    };
+  }
+  const boss = lastSnapshot?.ships.find((s) => s.isBoss && !s.isSeaSerpent && s.alive) ?? null;
   if (!boss) return null;
   return { x: boss.x, z: boss.z, name: t(currentLang, 'bossBannerTitle'), port: null, boss };
 }
@@ -4120,6 +4327,7 @@ function renderSeaChartLegend(): void {
   const items: { color: string; label: string; shape?: 'diamond' | 'ring' }[] = [
     { color: '#c83e32', label: t(currentLang, 'seaChartLegendYou') },
     { color: '#22d3ee', label: t(currentLang, 'seaChartLegendBoss'), shape: 'diamond' },
+    { color: '#10b981', label: t(currentLang, 'seaChartLegendSerpent'), shape: 'diamond' },
     { color: '#f87171', label: t(currentLang, 'seaChartLegendEncounter'), shape: 'ring' },
     { color: '#f59e0b', label: t(currentLang, 'seaChartLegendRelic') },
     { color: '#3b82f6', label: t(currentLang, 'seaChartLegendWhirlpool'), shape: 'ring' },
@@ -4151,7 +4359,7 @@ function renderSeaChartInspector(): void {
   }
 
   if (selectedChartTarget.kind === 'boss') {
-    const boss = snap?.ships.find((s) => s.isBoss && s.alive) ?? null;
+    const boss = snap?.ships.find((s) => s.isBoss && !s.isSeaSerpent && s.alive) ?? null;
     if (!boss) {
       selectedChartTarget = null;
       seaChartEmptyHint.textContent = t(currentLang, 'seaChartClickPort');
@@ -4180,6 +4388,40 @@ function renderSeaChartInspector(): void {
     )}</span><span class="chart-good-pill boss">🔮 ${escapeHtml(
       t(currentLang, 'hud_demon_cores'),
     )} ×2</span></div></div>`;
+    seaChartSailBtn.textContent = t(currentLang, 'bossSetCourse');
+    return;
+  }
+
+  if (selectedChartTarget.kind === 'serpent') {
+    const serpent = snap?.ships.find((s) => s.isSeaSerpent && s.alive) ?? null;
+    if (!serpent) {
+      selectedChartTarget = null;
+      seaChartEmptyHint.textContent = t(currentLang, 'seaChartClickPort');
+      seaChartEmptyHint.classList.remove('hidden');
+      seaChartDetail.classList.add('hidden');
+      return;
+    }
+    seaChartEmptyHint.classList.add('hidden');
+    seaChartDetail.classList.remove('hidden');
+
+    chartPortName.textContent = `🐉 ${t(currentLang, 'serpentName')}`;
+    chartPortKingdom.textContent = lt('西南深洋巨妖', '西南深洋巨妖', 'Abyssal Leviathan');
+    chartPortKingdom.className = 'badge badge-harbor';
+    chartPortBlurb.textContent = t(currentLang, 'serpentRewardHint');
+
+    const distZhang = me ? Math.round(Math.hypot(serpent.x - me.x, serpent.z - me.z) / 12) : 0;
+    chartPortDist.textContent = `${t(currentLang, 'seaChartDistance')}：${distZhang} ${t(
+      currentLang,
+      'seaChartUnitZhang',
+    )} · HP ${Math.ceil(serpent.hp)} / ${serpent.maxHp}`;
+    chartProfitBox.innerHTML = '';
+    chartGoodsSections.innerHTML = `<div class="chart-goods-group"><h4>${escapeHtml(
+      lt('討伐戰利品', '讨伐战利品', 'Bounty Rewards'),
+    )}</h4><div class="chart-goods-pills"><span class="chart-good-pill boss">💰 320 ${escapeHtml(
+      t(currentLang, 'unit_tael'),
+    )}</span><span class="chart-good-pill boss">🔮 ${escapeHtml(
+      t(currentLang, 'hud_demon_cores'),
+    )} ×1</span></div></div>`;
     seaChartSailBtn.textContent = t(currentLang, 'bossSetCourse');
     return;
   }
@@ -4371,8 +4613,21 @@ function handleSeaChartClick(e: MouseEvent): void {
     }
   }
 
+  // Check Abyssal Jade Leviathan (within 22px)
+  const serpent = lastSnapshot?.ships.find((s) => s.isSeaSerpent && s.alive) ?? null;
+  if (serpent) {
+    const sx = seaChartToPx(serpent.x);
+    const sy = seaChartToPy(serpent.z);
+    if (Math.hypot(cx - sx, cy - sy) <= 22) {
+      selectedChartTarget = { kind: 'serpent' };
+      renderSeaChartInspector();
+      drawSeaChart(lastSnapshot ?? createFallbackSnapshot(), lastSelfShip);
+      return;
+    }
+  }
+
   // Check Demon Boss
-  const boss = lastSnapshot?.ships.find((s) => s.isBoss && s.alive) ?? null;
+  const boss = lastSnapshot?.ships.find((s) => s.isBoss && !s.isSeaSerpent && s.alive) ?? null;
   if (boss) {
     const bx = seaChartToPx(boss.x);
     const by = seaChartToPy(boss.z);
@@ -4694,10 +4949,15 @@ function drawSeaChart(snap: WorldSnapshot, me: SerializedShip | null): void {
     }
   }
 
-  // 9. Live Ships & World Boss
+  // 9. Live Ships, World Boss & Abyssal Jade Leviathan
   let bossShip: SerializedShip | null = null;
+  let serpentShip: SerializedShip | null = null;
   for (const s of snap.ships) {
     if (!s.alive || s.id === me?.id) continue;
+    if (s.isSeaSerpent) {
+      serpentShip = s;
+      continue;
+    }
     if (s.isBoss) {
       bossShip = s;
       continue;
@@ -4751,6 +5011,43 @@ function drawSeaChart(snap: WorldSnapshot, me: SerializedShip | null): void {
     ctx.font = 'bold 10px "Noto Serif TC", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('☠', 0, 3.5);
+    ctx.restore();
+  }
+
+  if (serpentShip) {
+    const sx = seaChartToPx(serpentShip.x);
+    const sy = seaChartToPy(serpentShip.z);
+    const isSerpSel = selectedChartTarget?.kind === 'serpent';
+    ctx.save();
+    ctx.translate(sx, sy);
+    if (isSerpSel) {
+      ctx.strokeStyle = '#b91c1c';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 17, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.34)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#10b981';
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(0, -10.5);
+    ctx.lineTo(10.5, 0);
+    ctx.lineTo(0, 10.5);
+    ctx.lineTo(-10.5, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = 'bold 11px "Noto Serif TC", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🐉', 0, 0.5);
     ctx.restore();
   }
 

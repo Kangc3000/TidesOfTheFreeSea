@@ -31,12 +31,14 @@ import {
   MARKET_EVENT_POOL,
   MAX_ESCORTS,
   PORT_BY_ID,
+  PORT_RUMORS,
   PORTS,
   QUEST_BY_ID,
   SECT_SKILLS,
   SHIP_CLASSES,
   STARTER_PORT_ID,
   STARTER_TREASURY,
+  STORY_CHAIN_BY_ID,
   TRADE_GOODS,
   WHIRLPOOLS,
   WORLD_HALF_X,
@@ -103,6 +105,9 @@ const DEMON_MAX_WAYPOINT_Z = gridToWorldZ(13);
 const DEMON_BOSS_HOME_X = gridToWorldX(28);
 const DEMON_BOSS_HOME_Z = gridToWorldZ(6);
 export const DEMON_BOSS_ID = 'boss-demon-dreadnought';
+const SEA_SERPENT_HOME_X = gridToWorldX(14);
+const SEA_SERPENT_HOME_Z = gridToWorldZ(27);
+export const SEA_SERPENT_ID = 'boss-sea-serpent';
 
 const WEATHER_WEIGHTS: readonly { kind: WeatherKind; weight: number }[] = [
   { kind: 'clear', weight: 3 },
@@ -180,6 +185,7 @@ export interface CreateShipOptions {
   visitedEvents?: string[];
   demonCores?: number;
   kingdomRep?: Partial<Record<KingdomId, number>>;
+  storyProgress?: Record<string, number>;
 }
 
 // ---------------------------------------------------------------------------
@@ -541,6 +547,17 @@ export function createShip(opts: CreateShipOptions): ShipState {
       }
     }
   }
+  const storyProgress: Record<string, number> = {};
+  if (opts.storyProgress) {
+    for (const [chainId, rawStage] of Object.entries(opts.storyProgress)) {
+      const chain = STORY_CHAIN_BY_ID[chainId];
+      if (!chain) continue;
+      const stage = Math.floor(Number(rawStage));
+      if (Number.isFinite(stage) && stage > 0) {
+        storyProgress[chainId] = clampNumber(stage, 0, chain.chapters.length);
+      }
+    }
+  }
 
   return {
     id: opts.id,
@@ -600,6 +617,7 @@ export function createShip(opts: CreateShipOptions): ShipState {
         ? opts.formation
         : 'line',
     kingdomRep,
+    storyProgress,
     input: createEmptyInput(),
   };
 }
@@ -720,6 +738,36 @@ export function spawnDemonBoss(world: WorldState): ShipState {
   boss.aiTargetZ = pos.z;
   world.ships.set(boss.id, boss);
   return boss;
+}
+
+export function spawnSeaSerpent(world: WorldState): ShipState {
+  const nudged = nudgeClearOfPorts(SEA_SERPENT_HOME_X, SEA_SERPENT_HOME_Z, 48, world.ports);
+  const pos = findNearestWater(nudged.x, nudged.z);
+  const serpent = createShip({
+    id: SEA_SERPENT_ID,
+    name: '滄海玄蛟・萬洋玄鱗',
+    kind: 'demon',
+    shipClass: 'treasure',
+    kingdom: 'outlaw',
+    color: '#10b981',
+    x: pos.x,
+    z: pos.z,
+    heading: Math.atan2(-pos.x, -pos.z),
+    hullUpgrade: 2,
+    cannonUpgrade: 2,
+    sailUpgrade: 2,
+  });
+  serpent.maxHp = 780;
+  serpent.hp = 780;
+  serpent.isBoss = true;
+  serpent.isSeaSerpent = true;
+  serpent.bossPulseCooldown = 12;
+  serpent.sailLevel = 2;
+  serpent.cargoGold = 220;
+  serpent.aiTargetX = pos.x;
+  serpent.aiTargetZ = pos.z;
+  world.ships.set(serpent.id, serpent);
+  return serpent;
 }
 
 function defaultAiCargoGold(kind: ShipKind): number {
@@ -863,6 +911,8 @@ export function createWorld(seedWindAngle = Math.PI * 0.28): WorldState {
     timeOfDay: 0.18,
     bossRespawnTimer: 0,
     bossDamageByShip: {},
+    serpentRespawnTimer: 0,
+    serpentDamageByShip: {},
     marketEvent: initialBoom
       ? {
           ...initialBoom,
@@ -905,6 +955,7 @@ export function createWorld(seedWindAngle = Math.PI * 0.28): WorldState {
   }
 
   spawnDemonBoss(world);
+  spawnSeaSerpent(world);
   spawnSeaEncounter(world);
 
   for (let i = 0; i < MIN_RELIC_CHESTS; i++) {
@@ -994,7 +1045,65 @@ function handleShipSunk(
     textI18n: sinkText,
   });
 
-  if (victim.isBoss) {
+  if (victim.isSeaSerpent) {
+    const defeatText = trilingual(
+      '【滄海玄蛟・萬洋玄鱗】已被討伐！所有參戰船長獲得 320 兩賞銀、聲望 +40、四國聲望 +15 與寒北妖核 ×1！',
+      '【沧海玄蛟・万洋玄鳞】已被讨伐！所有参战船长获得 320 两赏银、声望 +40、四国声望 +15 与寒北妖核 ×1！',
+      'Abyssal Sea Serpent slain! All contributing captains earn 320 taels, +40 Renown, +15 Four-Kingdom Rep & 1 Demon Core!',
+    );
+    world.pendingEvents.push({
+      type: 'boss_defeat',
+      x: victim.x,
+      y: 4,
+      z: victim.z,
+      shipId: attacker?.id,
+      targetId: victim.id,
+      amount: 320,
+      text: defeatText.en,
+      textI18n: defeatText,
+    });
+
+    for (const [shipId, dmgDealt] of Object.entries(world.serpentDamageByShip)) {
+      if (!dmgDealt || dmgDealt <= 0) continue;
+      const contributor = world.ships.get(shipId);
+      if (!contributor || contributor.kind !== 'player') continue;
+      contributor.treasuryGold += 320;
+      contributor.notoriety += 40;
+      contributor.demonCores += 1;
+      contributor.kingdomRep.republic = (contributor.kingdomRep.republic ?? 0) + 15;
+      contributor.kingdomRep.shuntian = (contributor.kingdomRep.shuntian ?? 0) + 15;
+      contributor.kingdomRep.moonrise = (contributor.kingdomRep.moonrise ?? 0) + 15;
+      contributor.kingdomRep.changfeng = (contributor.kingdomRep.changfeng ?? 0) + 15;
+      if (contributor.id !== attacker?.id && contributor.activeQuestId) {
+        const quest = QUEST_BY_ID[contributor.activeQuestId];
+        if (quest && quest.kind === 'bounty' && quest.targetShipKind === 'demon') {
+          const targetCount = quest.targetCount ?? 1;
+          contributor.questProgress = Math.min(targetCount, contributor.questProgress + 1);
+        }
+      }
+      if (contributor.uid) {
+        callbacks.onCaptainStateChanged?.(contributor);
+      }
+    }
+
+    const serpentRelics = [
+      { dx: -18, dz: -10, gold: 200 },
+      { dx: 18, dz: 12, gold: 200 },
+    ];
+    for (const d of serpentRelics) {
+      spawnFlotsamChest(world, {
+        x: clampNumber(victim.x + d.dx, -WORLD_CLAMP_X + 20, WORLD_CLAMP_X - 20),
+        z: clampNumber(victim.z + d.dz, -WORLD_CLAMP_Z + 20, WORLD_CLAMP_Z - 20),
+        gold: d.gold,
+        isPlunder: false,
+        isRelic: true,
+      });
+    }
+
+    world.serpentDamageByShip = {};
+    world.serpentRespawnTimer = 95;
+    world.ships.delete(victim.id);
+  } else if (victim.isBoss) {
     const defeatText = trilingual(
       '【玄冰七尾妖母艦】已被討伐！所有參戰船長獲得 350 兩賞銀、聲望 +45 與寒北妖核 ×2！',
       '【玄冰七尾妖母舰】已被讨伐！所有参战船长获得 350 两赏银、声望 +45 与寒北妖核 ×2！',
@@ -1069,7 +1178,9 @@ function applyDirectDamage(
   const dmg = Math.max(1, Math.round(rawDamage * (1 - red)));
   target.hp = Math.max(0, target.hp - dmg);
   target.lastAttackerId = attacker.id;
-  if (target.isBoss) {
+  if (target.isSeaSerpent) {
+    world.serpentDamageByShip[attacker.id] = (world.serpentDamageByShip[attacker.id] ?? 0) + dmg;
+  } else if (target.isBoss) {
     world.bossDamageByShip[attacker.id] = (world.bossDamageByShip[attacker.id] ?? 0) + dmg;
   }
   world.pendingEvents.push({
@@ -1824,6 +1935,81 @@ export function applyPortAction(
       };
     }
 
+    case 'advance_story': {
+      const storyId = payload.storyId;
+      const chain = storyId ? STORY_CHAIN_BY_ID[storyId] : undefined;
+      if (!storyId || !chain) {
+        return { ok: false, error: 'Unknown story chain.' };
+      }
+      const stage = ship.storyProgress[storyId] ?? 0;
+      if (stage >= chain.chapters.length) {
+        return { ok: false, error: 'Story chain already completed.' };
+      }
+      const chapter = chain.chapters[stage];
+      const targetPort = PORT_BY_ID[chapter.targetPortId];
+      const atTargetPort =
+        ship.dockedPortId === chapter.targetPortId ||
+        port?.id === chapter.targetPortId ||
+        (targetPort
+          ? Math.hypot(ship.x - targetPort.x, ship.z - targetPort.z) <= targetPort.harborRadius
+          : false);
+      if (!atTargetPort) {
+        const portLabel = targetPort ? targetPort.name.en : chapter.targetPortId;
+        return { ok: false, error: `Must be at ${portLabel} to advance this chapter.` };
+      }
+
+      ship.storyProgress[storyId] = stage + 1;
+      ship.treasuryGold += chapter.rewardGold;
+      ship.kingdomRep[chain.kingdom] =
+        (ship.kingdomRep[chain.kingdom] ?? 0) + chapter.rewardRep;
+      ship.notoriety += chapter.rewardNotoriety;
+      if (chapter.rewardDemonCores && chapter.rewardDemonCores > 0) {
+        ship.demonCores += chapter.rewardDemonCores;
+      }
+
+      const coreSuffixTW = chapter.rewardDemonCores ? `、妖核 ×${chapter.rewardDemonCores}` : '';
+      const coreSuffixCN = chapter.rewardDemonCores ? `、妖核 ×${chapter.rewardDemonCores}` : '';
+      const coreSuffixEN = chapter.rewardDemonCores
+        ? `, +${chapter.rewardDemonCores} Demon Cores`
+        : '';
+      const msg = trilingual(
+        `${chain.title['zh-TW']}・${chapter.title['zh-TW']}完成！獲得 ${chapter.rewardGold} 兩、勢力聲望 +${chapter.rewardRep}、名聲 +${chapter.rewardNotoriety}${coreSuffixTW}`,
+        `${chain.title['zh-CN']}・${chapter.title['zh-CN']}完成！获得 ${chapter.rewardGold} 两、势力声望 +${chapter.rewardRep}、名声 +${chapter.rewardNotoriety}${coreSuffixCN}`,
+        `${chain.title.en} — ${chapter.title.en} complete! +${chapter.rewardGold} taels, +${chapter.rewardRep} Rep, +${chapter.rewardNotoriety} Renown${coreSuffixEN}`,
+      );
+      const event: WorldEvent = {
+        type: 'discovery',
+        x: ship.x,
+        y: 5,
+        z: ship.z,
+        shipId: ship.id,
+        portId: chapter.targetPortId,
+        amount: chapter.rewardGold,
+        text: msg.en,
+        textI18n: msg,
+      };
+      world.pendingEvents.push(event);
+      return { ok: true, messageI18n: msg, event };
+    }
+
+    case 'hear_rumor': {
+      if (!port) {
+        return { ok: false, error: 'Must be docked at a port to hear tavern rumors.' };
+      }
+      const rumors = PORT_RUMORS[port.id];
+      if (!rumors || rumors.length === 0) {
+        return { ok: false, error: 'No tavern rumors available at this port.' };
+      }
+      const rumor = rumors[world.tick % rumors.length];
+      const rumorKey = `rumor:${port.id}`;
+      if (!ship.visitedEvents.includes(rumorKey)) {
+        ship.visitedEvents.push(rumorKey);
+        ship.notoriety += 5;
+        ship.kingdomRep[port.kingdom] = (ship.kingdomRep[port.kingdom] ?? 0) + 3;
+      }
+      return { ok: true, messageI18n: rumor };
+    }
+
     default:
       return { ok: false, error: 'Unknown port action.' };
   }
@@ -1852,7 +2038,7 @@ function updateAiShip(world: WorldState, ship: ShipState, dt: number): void {
     if (ship.kind === 'merchant' && other.id !== ship.lastAttackerId) continue;
     if (ship.kind === 'pirate' && (other.kind === 'pirate' || other.kind === 'demon')) continue;
     if (ship.kind === 'demon' && (other.kind === 'demon' || other.kind === 'pirate')) continue;
-    if (ship.kind === 'demon' && other.z > DEMON_MIN_PATROL_Z + 40) continue;
+    if (ship.kind === 'demon' && !ship.isSeaSerpent && other.z > DEMON_MIN_PATROL_Z + 40) continue;
 
     const d = Math.hypot(other.x - ship.x, other.z - ship.z);
     if (d < bestDist) {
@@ -1896,15 +2082,23 @@ function updateAiShip(world: WorldState, ship: ShipState, dt: number): void {
     ship.sailLevel = ship.kind === 'merchant' ? 1 : 2;
     if (ship.aiTimer <= 0 || Math.hypot(ship.aiTargetX - ship.x, ship.aiTargetZ - ship.z) < 120) {
       ship.aiTimer = 10 + Math.random() * 10;
-      const hx = ship.isBoss ? DEMON_BOSS_HOME_X : (home?.homeX ?? gridToWorldX(30));
-      const hz = ship.isBoss ? DEMON_BOSS_HOME_Z : (home?.homeZ ?? gridToWorldZ(25));
-      const pr = ship.isBoss ? 900 : (home?.patrolRadius ?? 1200);
+      const hx = ship.isSeaSerpent
+        ? SEA_SERPENT_HOME_X
+        : ship.isBoss
+          ? DEMON_BOSS_HOME_X
+          : (home?.homeX ?? gridToWorldX(30));
+      const hz = ship.isSeaSerpent
+        ? SEA_SERPENT_HOME_Z
+        : ship.isBoss
+          ? DEMON_BOSS_HOME_Z
+          : (home?.homeZ ?? gridToWorldZ(25));
+      const pr = ship.isSeaSerpent ? 1100 : ship.isBoss ? 900 : (home?.patrolRadius ?? 1200);
       for (let t = 0; t < 32; t++) {
         const a = Math.random() * Math.PI * 2;
         const r = Math.random() * pr;
         const tx = clampNumber(hx + Math.sin(a) * r, -WORLD_CLAMP_X + 180, WORLD_CLAMP_X - 180);
         let tz = clampNumber(hz + Math.cos(a) * r, -WORLD_CLAMP_Z + 180, WORLD_CLAMP_Z - 180);
-        if (ship.kind === 'demon') {
+        if (ship.kind === 'demon' && !ship.isSeaSerpent) {
           tz = Math.min(tz, DEMON_MAX_WAYPOINT_Z);
         }
         if (!isLandWorld(tx, tz) && isClearOfPorts(tx, tz, 60, world.ports)) {
@@ -1919,8 +2113,8 @@ function updateAiShip(world: WorldState, ship: ShipState, dt: number): void {
     input.rudder = clampNumber(err * 1.6, -1, 1);
   }
 
-  // Keep northern demon warships in 寒北/北溟 waters
-  if (ship.kind === 'demon' && ship.z > DEMON_MIN_PATROL_Z) {
+  // Keep northern demon warships in 寒北/北溟 waters (Sea Serpent patrols southwest)
+  if (ship.kind === 'demon' && !ship.isSeaSerpent && ship.z > DEMON_MIN_PATROL_Z) {
     const northErr = normalizeAngle(Math.PI - ship.heading);
     input.rudder = clampNumber(northErr * 2.8, -1, 1);
     ship.sailLevel = 2;
@@ -2026,6 +2220,28 @@ export function stepSimulation(
     }
   }
 
+  // Legendary Sea Serpent respawn timer
+  if (world.serpentRespawnTimer > 0) {
+    world.serpentRespawnTimer = Math.max(0, world.serpentRespawnTimer - clampedDt);
+    if (world.serpentRespawnTimer <= 0 && !world.ships.has(SEA_SERPENT_ID)) {
+      const serpent = spawnSeaSerpent(world);
+      const spawnText = trilingual(
+        '西南深海暗潮翻湧！【滄海玄蛟・萬洋玄鱗】再度浮出萬洋海域！',
+        '西南深海暗潮翻涌！【沧海玄蛟・万洋玄鳞】再度浮出万洋海域！',
+        'Deep currents surge in the southwest! The Abyssal Sea Serpent has resurfaced!',
+      );
+      world.pendingEvents.push({
+        type: 'boss_spawn',
+        x: serpent.x,
+        y: 4,
+        z: serpent.z,
+        shipId: serpent.id,
+        text: spawnText.en,
+        textI18n: spawnText,
+      });
+    }
+  }
+
   const weatherWindDelta =
     world.weather === 'monsoon'
       ? 0.2
@@ -2104,7 +2320,7 @@ export function stepSimulation(
       updateAiShip(world, ship, clampedDt);
     }
 
-    // Northern Demon Dreadnought World Boss: Frost-Wave Pulse
+    // World Bosses: Frost-Wave Pulse (Demon Dreadnought) & Tidal Surge (Sea Serpent)
     if (ship.isBoss && ship.alive) {
       let playerNearby = false;
       for (const other of world.ships.values()) {
@@ -2115,28 +2331,36 @@ export function stepSimulation(
         }
       }
       if (playerNearby) {
-        ship.bossPulseCooldown = (ship.bossPulseCooldown ?? 10) - clampedDt;
+        const defaultCd = ship.isSeaSerpent ? 12 : 10;
+        ship.bossPulseCooldown = (ship.bossPulseCooldown ?? defaultCd) - clampedDt;
         if (ship.bossPulseCooldown <= 0) {
-          ship.bossPulseCooldown = 14;
-          const pulseText = trilingual(
-            '玄冰七尾妖母艦釋放寒溟凍浪！',
-            '玄冰七尾妖母舰释放寒溟冻浪！',
-            'Frost-Tail Dreadnought unleashes a Glacial Shockwave!',
-          );
+          const pulseDmg = ship.isSeaSerpent ? 32 : 36;
+          ship.bossPulseCooldown = ship.isSeaSerpent ? 15 : 14;
+          const pulseText = ship.isSeaSerpent
+            ? trilingual(
+                '滄海玄蛟掀動萬洋狂潮！',
+                '沧海玄蛟掀动万洋狂潮！',
+                'Abyssal Sea Serpent unleashes a Tidal Surge!',
+              )
+            : trilingual(
+                '玄冰七尾妖母艦釋放寒溟凍浪！',
+                '玄冰七尾妖母舰释放寒溟冻浪！',
+                'Frost-Tail Dreadnought unleashes a Glacial Shockwave!',
+              );
           world.pendingEvents.push({
             type: 'boss_pulse',
             x: ship.x,
             y: 2,
             z: ship.z,
             shipId: ship.id,
-            amount: 36,
+            amount: pulseDmg,
             text: pulseText.en,
             textI18n: pulseText,
           });
           for (const other of world.ships.values()) {
             if (other.kind !== 'player' || !other.alive || other.inSafeHarbor) continue;
             if (Math.hypot(other.x - ship.x, other.z - ship.z) <= 165) {
-              applyDirectDamage(world, ship, other, 36, callbacks);
+              applyDirectDamage(world, ship, other, pulseDmg, callbacks);
             }
           }
         }
@@ -2629,7 +2853,10 @@ export function stepSimulation(
           const finalDmg = Math.max(1, Math.round(p.damage * (1 - totalRed)));
           ship.hp = Math.max(0, ship.hp - finalDmg);
           ship.lastAttackerId = p.ownerId;
-          if (ship.isBoss && attacker) {
+          if (ship.isSeaSerpent && attacker) {
+            world.serpentDamageByShip[attacker.id] =
+              (world.serpentDamageByShip[attacker.id] ?? 0) + finalDmg;
+          } else if (ship.isBoss && attacker) {
             world.bossDamageByShip[attacker.id] =
               (world.bossDamageByShip[attacker.id] ?? 0) + finalDmg;
           }
@@ -2719,9 +2946,11 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       respawnTimer: Math.round(s.respawnTimer * 10) / 10,
       windMult: Math.round(s.windMult * 100) / 100,
       isBoss: !!s.isBoss,
+      isSeaSerpent: !!s.isSeaSerpent,
       escorts: [...s.escorts],
       formation: s.formation,
       kingdomRep: { ...s.kingdomRep },
+      storyProgress: { ...s.storyProgress },
     };
   });
 

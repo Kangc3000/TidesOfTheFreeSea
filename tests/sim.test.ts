@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   DEMON_BOSS_ID,
+  SEA_SERPENT_ID,
   WORLD_HALF_X,
   WORLD_HALF_Z,
   activateSectSkill,
@@ -33,6 +34,7 @@ import {
   PORTS,
   QUEST_BY_ID,
   STARTER_TREASURY,
+  STORY_CHAINS,
   getKingdomRank,
   getPortBuyPrice,
   getPortSellPrice,
@@ -1092,6 +1094,250 @@ function testFleetFormationsAtSea(): void {
   assert.strictEqual(serializedWedge?.formation, 'wedge', 'serializeWorld must include ship formation');
 }
 
+function testSeaSerpentLifecycle(): void {
+  const world = createWorld(0);
+  const serpent = world.ships.get(SEA_SERPENT_ID);
+  assert.ok(serpent, 'Abyssal Sea Serpent world boss must exist on createWorld(0)');
+  assert.strictEqual(serpent.alive, true, 'Sea Serpent must spawn alive');
+  assert.strictEqual(serpent.isSeaSerpent, true, 'Sea Serpent must have isSeaSerpent === true');
+  assert.strictEqual(serpent.isBoss, true, 'Sea Serpent must have isBoss === true');
+  assert.strictEqual(serpent.maxHp, 780, 'Sea Serpent must have maxHp === 780');
+
+  // Isolate serpent and test player to avoid unrelated AI interference
+  for (const id of Array.from(world.ships.keys())) {
+    if (id !== SEA_SERPENT_ID) {
+      world.ships.delete(id);
+    }
+  }
+
+  const player = createShip({
+    id: 'p-serpent-hunter',
+    name: 'SerpentSlayer',
+    color: '#10b981',
+    x: serpent.x + 90,
+    z: serpent.z,
+    heading: Math.PI / 2,
+    treasuryGold: 100,
+  });
+  player.learnedSkills = ['tiangong_volley'];
+  player.sectSkill = 'tiangong_volley';
+  assert.strictEqual(player.inSafeHarbor, false, 'Player near serpent must be outside safe harbor');
+  world.ships.set(player.id, player);
+
+  const playerHpBefore = player.hp;
+  serpent.bossPulseCooldown = 0.05;
+  const pulseEvents = stepSimulation(world, 0.1);
+
+  assert.ok(
+    pulseEvents.some((e) => e.type === 'boss_pulse' && e.shipId === SEA_SERPENT_ID),
+    'A boss_pulse event should be emitted when player is nearby',
+  );
+  assert.ok(
+    player.hp < playerHpBefore,
+    `Expected player HP (${player.hp}) < ${playerHpBefore} after Tidal Surge`,
+  );
+
+  // Deal lethal damage to the serpent via tiangong_volley skill
+  const goldBefore = player.treasuryGold;
+  const notorietyBefore = player.notoriety;
+  const coresBefore = player.demonCores;
+  const repBefore = {
+    republic: player.kingdomRep.republic,
+    shuntian: player.kingdomRep.shuntian,
+    moonrise: player.kingdomRep.moonrise,
+    changfeng: player.kingdomRep.changfeng,
+  };
+
+  serpent.hp = 10;
+  serpent.braceCooldown = 10;
+  player.x = serpent.x + 90;
+  player.z = serpent.z;
+  player.skillCooldown = 0;
+  player.input.useSkill = true;
+
+  const defeatEvents = stepSimulation(world, 0.05);
+
+  assert.ok(
+    defeatEvents.some((e) => e.type === 'boss_defeat' && e.targetId === SEA_SERPENT_ID),
+    'A boss_defeat event should be emitted when Sea Serpent is slain',
+  );
+  assert.strictEqual(
+    player.treasuryGold,
+    goldBefore + 320,
+    'Contributing player should receive +320 treasuryGold',
+  );
+  assert.ok(
+    player.notoriety >= notorietyBefore + 40,
+    `Expected player notoriety to increase by at least 40 (got +${player.notoriety - notorietyBefore})`,
+  );
+  assert.strictEqual(
+    player.demonCores,
+    coresBefore + 1,
+    'Contributing player should receive +1 demonCores',
+  );
+  assert.strictEqual(
+    player.kingdomRep.republic,
+    repBefore.republic + 15,
+    'Expected +15 republic rep on Sea Serpent defeat',
+  );
+  assert.strictEqual(
+    player.kingdomRep.shuntian,
+    repBefore.shuntian + 15,
+    'Expected +15 shuntian rep on Sea Serpent defeat',
+  );
+  assert.strictEqual(
+    player.kingdomRep.moonrise,
+    repBefore.moonrise + 15,
+    'Expected +15 moonrise rep on Sea Serpent defeat',
+  );
+  assert.strictEqual(
+    player.kingdomRep.changfeng,
+    repBefore.changfeng + 15,
+    'Expected +15 changfeng rep on Sea Serpent defeat',
+  );
+  assert.ok(
+    world.serpentRespawnTimer > 0,
+    `Expected world.serpentRespawnTimer > 0, got ${world.serpentRespawnTimer}`,
+  );
+  assert.strictEqual(
+    world.ships.has(SEA_SERPENT_ID),
+    false,
+    'Defeated Sea Serpent should be removed until respawn',
+  );
+
+  // Fast-forward serpent respawn timer and verify serpent respawns alive with boss_spawn event
+  world.serpentRespawnTimer = 0.05;
+  const respawnEvents = stepSimulation(world, 0.1);
+
+  assert.ok(
+    respawnEvents.some((e) => e.type === 'boss_spawn' && e.shipId === SEA_SERPENT_ID),
+    'A boss_spawn event should be emitted on Sea Serpent respawn',
+  );
+  const respawnedSerpent = world.ships.get(SEA_SERPENT_ID);
+  assert.ok(respawnedSerpent, 'Respawned Sea Serpent should exist in world.ships');
+  assert.strictEqual(respawnedSerpent.alive, true);
+  assert.strictEqual(respawnedSerpent.isSeaSerpent, true);
+  assert.strictEqual(respawnedSerpent.isBoss, true);
+}
+
+function testCanonStoryChainProgression(): void {
+  assert.strictEqual(STORY_CHAINS.length, 4, 'Expected 4 canonical story chains');
+
+  const silvercross = PORT_BY_ID['silvercross'];
+  const jianchao = PORT_BY_ID['jianchao'];
+  assert.ok(silvercross && jianchao, 'silvercross and jianchao ports must exist');
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const dockWater = findNearestWater(silvercross.x + 100, silvercross.z);
+  const player = createShip({
+    id: 'p-story-traveler',
+    name: 'ShushanEnvoy',
+    color: '#236ea8',
+    x: dockWater.x,
+    z: dockWater.z,
+    treasuryGold: 100,
+  });
+  world.ships.set(player.id, player);
+  stepSimulation(world, 0.05);
+  assert.strictEqual(player.dockedPortId, 'silvercross', 'Player must be docked at silvercross');
+
+  const goldBefore = player.treasuryGold;
+  const ch1Res = applyPortAction(world, player, {
+    action: 'advance_story',
+    storyId: 'shushan_blade',
+  });
+  assert.strictEqual(ch1Res.ok, true, `advance_story ch1 failed: ${ch1Res.error}`);
+  assert.strictEqual(player.storyProgress['shushan_blade'], 1);
+  assert.strictEqual(
+    player.treasuryGold,
+    goldBefore + 140,
+    'Expected +140 treasuryGold after Chapter 1 of shushan_blade',
+  );
+  assert.ok(
+    player.kingdomRep.shuntian >= 10,
+    `Expected kingdomRep.shuntian >= 10, got ${player.kingdomRep.shuntian}`,
+  );
+
+  // Attempt to advance Chapter 2 while still at silvercross -> must fail
+  const ch2Fail = applyPortAction(world, player, {
+    action: 'advance_story',
+    storyId: 'shushan_blade',
+  });
+  assert.strictEqual(ch2Fail.ok, false, 'Advancing Chapter 2 while still at silvercross must fail');
+
+  // Move player into jianchao discovery harbor
+  const jianchaoWater = findNearestWater(jianchao.x + 100, jianchao.z);
+  player.x = jianchaoWater.x;
+  player.z = jianchaoWater.z;
+  stepSimulation(world, 0.1);
+
+  const ch2Res = applyPortAction(world, player, {
+    action: 'advance_story',
+    storyId: 'shushan_blade',
+  });
+  assert.strictEqual(ch2Res.ok, true, `advance_story ch2 at jianchao failed: ${ch2Res.error}`);
+  assert.strictEqual(player.storyProgress['shushan_blade'], 2);
+}
+
+function testPortRumorsDiscoveryBonus(): void {
+  const jinding = PORT_BY_ID['jinding'];
+  assert.ok(jinding, 'jinding port must exist');
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const dockWater = findNearestWater(jinding.x + 100, jinding.z);
+  const player = createShip({
+    id: 'p-rumor-listener',
+    name: 'TavernListener',
+    color: '#c9962a',
+    x: dockWater.x,
+    z: dockWater.z,
+  });
+  world.ships.set(player.id, player);
+  stepSimulation(world, 0.05);
+  assert.strictEqual(player.dockedPortId, 'jinding', 'Player must be docked at jinding');
+
+  const notorietyBefore = player.notoriety;
+  const repBefore = player.kingdomRep.republic;
+
+  const firstRumor = applyPortAction(world, player, { action: 'hear_rumor' });
+  assert.strictEqual(firstRumor.ok, true, `hear_rumor 1st call failed: ${firstRumor.error}`);
+  assert.ok(
+    firstRumor.messageI18n &&
+      firstRumor.messageI18n['zh-TW'] &&
+      firstRumor.messageI18n['zh-CN'] &&
+      firstRumor.messageI18n.en,
+    'hear_rumor must return localized messageI18n',
+  );
+  assert.strictEqual(
+    player.notoriety,
+    notorietyBefore + 5,
+    'First hear_rumor at jinding should increase notoriety by 5',
+  );
+  assert.strictEqual(
+    player.kingdomRep.republic,
+    repBefore + 3,
+    'First hear_rumor at jinding should increase kingdomRep.republic by 3',
+  );
+
+  // Second call at jinding -> deduplicated bonus
+  const secondRumor = applyPortAction(world, player, { action: 'hear_rumor' });
+  assert.strictEqual(secondRumor.ok, true, `hear_rumor 2nd call failed: ${secondRumor.error}`);
+  assert.strictEqual(
+    player.notoriety,
+    notorietyBefore + 5,
+    'Second hear_rumor at jinding must not award duplicate notoriety',
+  );
+  assert.strictEqual(
+    player.kingdomRep.republic,
+    repBefore + 3,
+    'Second hear_rumor at jinding must not award duplicate kingdomRep.republic',
+  );
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -1111,4 +1357,7 @@ testNewOfficialPorts12();
 testKingdomReputationRanksAndPerks();
 testSeaEncounterSpawnAndRescue();
 testFleetFormationsAtSea();
-console.log('ALL_SIM_TESTS_PASSED (19/19)');
+testSeaSerpentLifecycle();
+testCanonStoryChainProgression();
+testPortRumorsDiscoveryBonus();
+console.log('ALL_SIM_TESTS_PASSED (22/22)');

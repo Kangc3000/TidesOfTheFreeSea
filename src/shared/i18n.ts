@@ -1090,6 +1090,60 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '四国国士 (声望 80)',
     en: 'Realm Envoy (80 Rep)',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 9: Canon Sect Storylines, Harbor Rumors & Abyssal Jade Leviathan
+  // -------------------------------------------------------------------------
+  storySectionTitle: {
+    'zh-TW': '四國門派奇遇主線',
+    'zh-CN': '四国门派奇遇主线',
+    en: 'Canon Sect Storylines',
+  },
+  storyChapterFmt: {
+    'zh-TW': '第 {n} / {total} 幕',
+    'zh-CN': '第 {n} / {total} 幕',
+    en: 'Chapter {n} / {total}',
+  },
+  storyCompleted: {
+    'zh-TW': '已圓滿完結',
+    'zh-CN': '已圆满完结',
+    en: 'Chronicle Complete',
+  },
+  storyAdvanceBtn: {
+    'zh-TW': '推進劇情・領取賞賜',
+    'zh-CN': '推进剧情・领取赏赐',
+    en: 'Advance Chapter',
+  },
+  storyPlotBtn: {
+    'zh-TW': '航線指引',
+    'zh-CN': '航线指引',
+    en: 'Plot Course',
+  },
+  storyNeedPortFmt: {
+    'zh-TW': '請航行至 {port} 推進',
+    'zh-CN': '请航行至 {port} 推进',
+    en: 'Sail to {port} to advance',
+  },
+  btnHearRumor: {
+    'zh-TW': '🍵 打聽本港江湖傳聞',
+    'zh-CN': '🍵 打听本港江湖传闻',
+    en: '🍵 Hear Harbor Rumors',
+  },
+  serpentName: {
+    'zh-TW': '滄海玄蛟・萬洋玄鱗',
+    'zh-CN': '沧海玄蛟・万洋玄鳞',
+    en: 'Abyssal Jade Leviathan',
+  },
+  serpentRewardHint: {
+    'zh-TW': '參戰同享 320 兩、1 妖核與四國聲望',
+    'zh-CN': '参战同享 320 两、1 妖核与四国声望',
+    en: 'Shared Bounty: 320 silver, 1 Core & Realm Rep',
+  },
+  seaChartLegendSerpent: {
+    'zh-TW': '滄海玄蛟',
+    'zh-CN': '沧海玄蛟',
+    en: 'Sea Leviathan',
+  },
 };
 
 export function t(
