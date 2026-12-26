@@ -22,6 +22,7 @@ import {
   UPGRADE_LABELS,
   type CaptainProfileData,
   type CrewId,
+  type FleetFormation,
   type KingdomId,
   type LangCode,
   type LocalizedText,
@@ -222,6 +223,7 @@ const hudSailState = reqEl('hud-sail-state');
 const minimapCanvas = reqEl<HTMLCanvasElement>('minimap-canvas');
 const minimapCtx = minimapCanvas.getContext('2d')!;
 const seaChartBtn = reqEl<HTMLButtonElement>('sea-chart-btn');
+const formationBtn = reqEl<HTMLButtonElement>('formation-btn');
 const drawerToggleBtn = reqEl<HTMLButtonElement>('drawer-toggle-btn');
 const muteBtn = reqEl<HTMLButtonElement>('mute-btn');
 const accountBtn = reqEl<HTMLButtonElement>('account-btn');
@@ -296,6 +298,8 @@ const lblCodexSects = reqEl('lbl-codex-sects');
 const codexSectsVal = reqEl('codex-sects-val');
 const lblCodexFleet = reqEl('lbl-codex-fleet');
 const codexFleetVal = reqEl('codex-fleet-val');
+const codexAchTitle = reqEl('codex-ach-title');
+const codexAchievementsEl = reqEl('codex-achievements');
 const lblLbTitle = reqEl('lbl-lb-title');
 const leaderboardNote = reqEl('leaderboard-note');
 const lbSignInBtn = reqEl<HTMLButtonElement>('lb-signin-btn');
@@ -455,6 +459,7 @@ let autoSailTarget: AutoSailTarget | null = null;
 let selectedChartTarget: AutoSailTarget | null = null;
 let lastSeaChartDrawAt = 0;
 let lastWeatherPillSig = '';
+let lastAchSig = '';
 
 function createFallbackSnapshot(): WorldSnapshot {
   return {
@@ -760,6 +765,9 @@ function applyLanguage(): void {
   lblCodexPorts.textContent = t(currentLang, 'codexPortsVisited');
   lblCodexSects.textContent = t(currentLang, 'codexSectsLearned');
   lblCodexFleet.textContent = t(currentLang, 'codexFleetSize');
+  codexAchTitle.textContent = t(currentLang, 'achTitle');
+  updateFormationButton(lastSelfShip?.formation ?? 'line');
+  renderMaritimeHonors(lastSelfShip);
   lblLbTitle.textContent = t(currentLang, 'tavern_leaderboard_title');
   lblTavernTitle.textContent = lt('酒館情報榜', '酒馆情报榜', 'Tavern Rumor Board');
   tavernInput.placeholder = lt(
@@ -1665,6 +1673,13 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  if (e.code === 'KeyV' && !isPortModalOpen() && !isSeaChartOpen()) {
+    e.preventDefault();
+    audio.unlock();
+    cycleFleetFormation();
+    return;
+  }
+
   if (isPortModalOpen() || isSeaChartOpen()) {
     // Keep ship safe and steady while browsing harbor services or sea chart
     return;
@@ -1781,6 +1796,10 @@ autoSailCancelBtn.addEventListener('click', () => {
 seaChartBtn.addEventListener('click', () => {
   audio.unlock();
   toggleSeaChartModal();
+});
+formationBtn.addEventListener('click', () => {
+  audio.unlock();
+  cycleFleetFormation();
 });
 minimapCanvas.style.cursor = 'pointer';
 minimapCanvas.addEventListener('click', () => {
@@ -3154,6 +3173,10 @@ function updateHud(snap: WorldSnapshot): void {
   codexSectsVal.textContent = `${me?.learnedSkills?.length ?? 0} / 7`;
   codexFleetVal.textContent = `${me?.escorts?.length ?? 0} / ${MAX_ESCORTS}`;
 
+  // Phase 8: Tactical Fleet Formation & Maritime Honors
+  updateFormationButton(me?.formation ?? 'line');
+  renderMaritimeHonors(me);
+
   // Phase 4: Clickable Market Boom HUD Ticker
   const mev = snap.marketEvent ?? null;
   if (mev && hasLaunched) {
@@ -3809,6 +3832,66 @@ function updateWeatherHudPill(timeOfDay: number, weather: WeatherKind, force = f
   const phaseInfo = TIME_PHASE_UI[phase];
   const weatherKey = WEATHER_KEY_MAP[weather] ?? 'weatherClear';
   hudWeatherPill.textContent = `${phaseInfo.icon} ${t(currentLang, phaseInfo.key)} · ${t(currentLang, weatherKey)}`;
+}
+
+function updateFormationButton(f: FleetFormation): void {
+  const icon = f === 'wedge' ? '⚔️' : f === 'crane' ? '🛡️' : '⛵';
+  const short =
+    f === 'wedge'
+      ? t(currentLang, 'formationShortWedge')
+      : f === 'crane'
+      ? t(currentLang, 'formationShortCrane')
+      : t(currentLang, 'formationShortLine');
+  const fullTitle =
+    f === 'wedge'
+      ? t(currentLang, 'formationWedge')
+      : f === 'crane'
+      ? t(currentLang, 'formationCrane')
+      : t(currentLang, 'formationLine');
+  formationBtn.textContent = `${icon} ${short} (V)`;
+  formationBtn.title = fullTitle;
+}
+
+function cycleFleetFormation(): void {
+  const cur: FleetFormation = lastSelfShip?.formation ?? 'line';
+  const order: FleetFormation[] = ['line', 'wedge', 'crane'];
+  const next = order[(order.indexOf(cur) + 1) % order.length];
+  audio.playAutoSail();
+  void sendPortAction({ action: 'set_formation', formation: next });
+}
+
+function renderMaritimeHonors(me: SerializedShip | null): void {
+  const achievements: { key: string; icon: string; unlocked: boolean }[] = [
+    { key: 'achExplorer', icon: '🧭', unlocked: (me?.discoveries?.length ?? 1) >= 6 },
+    {
+      key: 'achSlayer',
+      icon: '⚔️',
+      unlocked: (me?.shipsSunk ?? 0) >= 3 || (me?.demonCores ?? 0) >= 1,
+    },
+    { key: 'achTycoon', icon: '💰', unlocked: (me?.treasuryGold ?? 0) >= 1000 },
+    { key: 'achAdmiral', icon: '⚓', unlocked: (me?.escorts?.length ?? 0) >= 2 },
+    { key: 'achMaster', icon: '⚡', unlocked: (me?.learnedSkills?.length ?? 0) >= 2 },
+    {
+      key: 'achNoble',
+      icon: '👑',
+      unlocked: Object.values(me?.kingdomRep ?? {}).some((v) => v >= 80),
+    },
+  ];
+  let mask = 0;
+  achievements.forEach((a, i) => {
+    if (a.unlocked) mask |= 1 << i;
+  });
+  const sig = `${currentLang}|${mask}`;
+  if (sig === lastAchSig) return;
+  lastAchSig = sig;
+  codexAchievementsEl.innerHTML = achievements
+    .map(
+      (a) =>
+        `<span class="ach-pill${a.unlocked ? ' unlocked' : ''}">${a.icon} ${escapeHtml(
+          t(currentLang, a.key),
+        )}</span>`,
+    )
+    .join('');
 }
 
 function spawnFloatingFx(

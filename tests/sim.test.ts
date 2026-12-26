@@ -12,7 +12,9 @@ import {
   findNearestDockablePort,
   findNearestWater,
   fireBroadside,
+  getFormationModifiers,
   getTimePhase,
+  serializeWorld,
   spawnFlotsamChest,
   stepSimulation,
 } from '../src/shared/sim';
@@ -1010,6 +1012,86 @@ function testSeaEncounterSpawnAndRescue(): void {
   );
 }
 
+function testFleetFormationsAtSea(): void {
+  assert.strictEqual(getFormationModifiers('line').speedMult, 1.12);
+  assert.strictEqual(getFormationModifiers('wedge').dmgMult, 1.15);
+  assert.strictEqual(getFormationModifiers('crane').incomingDmgReduction, 0.15);
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const lineShip = createShip({
+    id: 'p-form-line',
+    name: 'LineVanguard',
+    color: '#236ea8',
+    x: openSea.x,
+    z: openSea.z,
+    heading: Math.PI / 2,
+  });
+  const wedgeShip = createShip({
+    id: 'p-form-wedge',
+    name: 'WedgeSpear',
+    color: '#c83e32',
+    x: openSea.x,
+    z: openSea.z + 80,
+    heading: Math.PI / 2,
+  });
+
+  // Verify ships at open sea are NOT docked and default to 'line'
+  assert.strictEqual(lineShip.dockedPortId, null, 'Ship at open sea must not be docked');
+  assert.strictEqual(lineShip.formation, 'line', 'Default formation must be line');
+
+  // Switch formations at open sea via applyPortAction
+  const toWedge = applyPortAction(world, lineShip, {
+    action: 'set_formation',
+    formation: 'wedge',
+  });
+  assert.strictEqual(toWedge.ok, true, `set_formation wedge failed: ${toWedge.error}`);
+  assert.strictEqual(lineShip.formation, 'wedge');
+  assert.ok(toWedge.messageI18n?.['zh-TW'] && toWedge.messageI18n?.['zh-CN'] && toWedge.messageI18n?.en);
+
+  const toCrane = applyPortAction(world, lineShip, {
+    action: 'set_formation',
+    formation: 'crane',
+  });
+  assert.strictEqual(toCrane.ok, true, `set_formation crane failed: ${toCrane.error}`);
+  assert.strictEqual(lineShip.formation, 'crane');
+
+  const toLine = applyPortAction(world, lineShip, {
+    action: 'set_formation',
+    formation: 'line',
+  });
+  assert.strictEqual(toLine.ok, true, `set_formation line failed: ${toLine.error}`);
+  assert.strictEqual(lineShip.formation, 'line');
+
+  // Set wedgeShip to 'wedge' at open sea
+  const setWedge = applyPortAction(world, wedgeShip, {
+    action: 'set_formation',
+    formation: 'wedge',
+  });
+  assert.strictEqual(setWedge.ok, true);
+  assert.strictEqual(wedgeShip.formation, 'wedge');
+
+  lineShip.sailLevel = 2;
+  wedgeShip.sailLevel = 2;
+  world.ships.set(lineShip.id, lineShip);
+  world.ships.set(wedgeShip.id, wedgeShip);
+
+  for (let i = 0; i < 20; i++) {
+    stepSimulation(world, 0.05);
+  }
+
+  assert.ok(
+    lineShip.speed > wedgeShip.speed,
+    `Line formation speed (${lineShip.speed.toFixed(2)}) must exceed wedge formation speed (${wedgeShip.speed.toFixed(2)}) under identical sail & wind`,
+  );
+
+  const snap = serializeWorld(world, []);
+  const serializedWedge = snap.ships.find((s) => s.id === wedgeShip.id);
+  assert.strictEqual(serializedWedge?.formation, 'wedge', 'serializeWorld must include ship formation');
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -1028,4 +1110,5 @@ testFantatopiaMapAndLandCollision();
 testNewOfficialPorts12();
 testKingdomReputationRanksAndPerks();
 testSeaEncounterSpawnAndRescue();
-console.log('ALL_SIM_TESTS_PASSED (18/18)');
+testFleetFormationsAtSea();
+console.log('ALL_SIM_TESTS_PASSED (19/19)');

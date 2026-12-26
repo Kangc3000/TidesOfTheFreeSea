@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type {
   ChestState,
   EscortKind,
+  FleetFormation,
   LangCode,
   PortDef,
   SectSkillId,
@@ -62,6 +63,7 @@ interface ShipRig {
   sternLanternZ: number;
   escortSignature: string;
   escortMeshes: THREE.Group[];
+  formation: FleetFormation;
   hpBarCanvas: HTMLCanvasElement;
   hpBarCtx: CanvasRenderingContext2D;
   hpBarTex: THREE.CanvasTexture;
@@ -1581,6 +1583,8 @@ export class OceanScene {
         rig.hullTrimMat.color.set(s.color);
         rig.lastColor = s.color;
       }
+
+      rig.formation = s.formation ?? 'line';
 
       const escorts = s.escorts ?? [];
       const escortSig = escorts.join(',');
@@ -3352,6 +3356,7 @@ export class OceanScene {
       sternLanternZ: -9.2,
       escortSignature: '',
       escortMeshes: [],
+      formation: ship.formation ?? 'line',
       hpBarCanvas,
       hpBarCtx,
       hpBarTex,
@@ -4263,8 +4268,19 @@ export class OceanScene {
     for (let i = 0; i < count; i++) {
       const kind = escorts[i];
       const escortGroup = this.buildEscortShipMesh(kind, rig);
-      // Local V-formation slightly astern (-Z) on starboard (-X) and port (+X) flanks
-      escortGroup.position.set(i === 0 ? -13.5 : 13.5, 0, -10.5);
+      let initX: number;
+      let initZ: number;
+      if (rig.formation === 'wedge') {
+        initX = i === 0 ? -16.5 : 16.5;
+        initZ = -6.5;
+      } else if (rig.formation === 'crane') {
+        initX = i === 0 ? -12.5 : 12.5;
+        initZ = -10.5;
+      } else {
+        initX = 0;
+        initZ = i === 0 ? -19.5 : -34.5;
+      }
+      escortGroup.position.set(initX, 0, initZ);
       rig.root.add(escortGroup);
       rig.escortMeshes.push(escortGroup);
     }
@@ -5064,9 +5080,25 @@ export class OceanScene {
         rig.pennantMesh.rotation.y = rig.pennantAngle + flutter;
       }
 
-      // Gentle independent wave bobbing & roll for V-formation escort ships
+      // Smooth tactical formation positioning & independent wave bobbing/roll for escort ships
+      const formationLerp = Math.min(1, dt * 4.2);
       for (let ei = 0; ei < rig.escortMeshes.length; ei++) {
         const esc = rig.escortMeshes[ei];
+        let targetEscortX: number;
+        let targetEscortZ: number;
+        if (rig.formation === 'wedge') {
+          targetEscortX = ei === 0 ? -16.5 : 16.5;
+          targetEscortZ = -6.5;
+        } else if (rig.formation === 'crane') {
+          targetEscortX = ei === 0 ? -12.5 : 12.5;
+          targetEscortZ = -10.5;
+        } else {
+          targetEscortX = 0;
+          targetEscortZ = ei === 0 ? -19.5 : -34.5;
+        }
+        esc.position.x += (targetEscortX - esc.position.x) * formationLerp;
+        esc.position.z += (targetEscortZ - esc.position.z) * formationLerp;
+
         const phase = ei * 2.15 + rig.root.position.x * 0.05 + rig.root.position.z * 0.04;
         esc.position.y = Math.sin(t * 2.1 + phase) * 0.48 * waveAmp;
         esc.rotation.z = Math.sin(t * 1.65 + phase * 1.3) * 0.085 * waveAmp;

@@ -3,6 +3,7 @@ import type {
   ChestState,
   CrewId,
   EscortKind,
+  FleetFormation,
   KingdomId,
   LocalizedText,
   MarketEventState,
@@ -170,6 +171,7 @@ export interface CreateShipOptions {
   cargoItems?: Record<string, number>;
   crew?: CrewId[];
   escorts?: EscortKind[];
+  formation?: FleetFormation;
   sectSkill?: SectSkillId | null;
   learnedSkills?: SectSkillId[];
   discoveries?: string[];
@@ -316,13 +318,30 @@ function sailorSpeedMultiplier(ship: Pick<ShipState, 'crew'>): number {
   return 1 + ship.crew.filter((c) => c === 'sailor').length * 0.08;
 }
 
+export function getFormationModifiers(formation: FleetFormation): {
+  speedMult: number;
+  dmgMult: number;
+  incomingDmgReduction: number;
+} {
+  switch (formation) {
+    case 'wedge':
+      return { speedMult: 0.92, dmgMult: 1.15, incomingDmgReduction: 0 };
+    case 'crane':
+      return { speedMult: 0.94, dmgMult: 1.0, incomingDmgReduction: 0.15 };
+    case 'line':
+    default:
+      return { speedMult: 1.12, dmgMult: 1.0, incomingDmgReduction: 0 };
+  }
+}
+
 function damageReductionForShip(
-  ship: Pick<ShipState, 'shipClass' | 'crew' | 'braceTimer'>,
+  ship: Pick<ShipState, 'shipClass' | 'crew' | 'braceTimer' | 'formation'>,
 ): number {
   const classRed = SHIP_CLASSES[ship.shipClass].dmgReduction;
+  const formRed = getFormationModifiers(ship.formation).incomingDmgReduction;
   const guardRed = ship.crew.filter((c) => c === 'guard').length * 0.12;
   const braceRed = ship.braceTimer > 0 ? 0.35 : 0;
-  return Math.min(0.65, classRed + guardRed + braceRed);
+  return Math.min(0.55, classRed + formRed + guardRed + braceRed);
 }
 
 function isClearOfPorts(x: number, z: number, pad: number, ports: PortDef[]): boolean {
@@ -576,6 +595,10 @@ export function createShip(opts: CreateShipOptions): ShipState {
     windMult: 1,
     escorts,
     escortCooldowns,
+    formation:
+      opts.formation === 'line' || opts.formation === 'wedge' || opts.formation === 'crane'
+        ? opts.formation
+        : 'line',
     kingdomRep,
     input: createEmptyInput(),
   };
@@ -1095,7 +1118,9 @@ export function fireBroadside(world: WorldState, ship: ShipState, side: Broadsid
 
   const dir = side === 'port' ? portVector(ship.heading) : starboardVector(ship.heading);
   const fwd = forwardVector(ship.heading);
-  const dmg = cannonDamageForShip(ship);
+  const dmg = Math.round(
+    cannonDamageForShip(ship) * getFormationModifiers(ship.formation).dmgMult,
+  );
   const cannons = Math.max(1, SHIP_CLASSES[ship.shipClass].cannonsPerSide);
 
   for (let i = 0; i < cannons; i++) {
@@ -1291,6 +1316,33 @@ export function applyPortAction(
   ship: ShipState,
   payload: PortActionPayload,
 ): PortActionResult {
+  if (payload.action === 'set_formation') {
+    const f = payload.formation;
+    if (f !== 'line' && f !== 'wedge' && f !== 'crane') {
+      return { ok: false, error: 'Invalid fleet formation.' };
+    }
+    ship.formation = f;
+    const messageI18n =
+      f === 'line'
+        ? trilingual(
+            '已切換艦隊陣型：【一字長蛇陣】（航速 +12%）',
+            '已切换舰队阵型：【一字长蛇阵】（航速 +12%）',
+            'Fleet formation set: Line Astern (+12% Speed)',
+          )
+        : f === 'wedge'
+          ? trilingual(
+              '已切換艦隊陣型：【鋒矢突擊陣】（砲火傷害 +15%，航速 -8%）',
+              '已切换舰队阵型：【锋矢突击阵】（炮火伤害 +15%，航速 -8%）',
+              'Fleet formation set: Wedge Assault (+15% Cannon DMG, -8% Speed)',
+            )
+          : trilingual(
+              '已切換艦隊陣型：【鶴翼防禦陣】（減傷 +15%，航速 -6%）',
+              '已切换舰队阵型：【鹤翼防御阵】（减伤 +15%，航速 -6%）',
+              'Fleet formation set: Crane Wing (+15% DMG Reduction, -6% Speed)',
+            );
+    return { ok: true, messageI18n };
+  }
+
   const port = findNearestDockablePort(ship.x, ship.z, world.ports);
 
   switch (payload.action) {
@@ -2147,7 +2199,9 @@ export function stepSimulation(
     const classDef = SHIP_CLASSES[ship.shipClass];
     const baseMax = classDef.baseSpeed + (ship.sailUpgrade - 1) * SPEED_PER_SAIL_LVL;
     const throttle = SAIL_THROTTLE[ship.sailLevel];
-    const targetSpeed = baseMax * throttle * windMult * sailorSpeedMultiplier(ship);
+    const formationMod = getFormationModifiers(ship.formation);
+    const targetSpeed =
+      baseMax * throttle * windMult * sailorSpeedMultiplier(ship) * formationMod.speedMult;
 
     const accelRate = targetSpeed > ship.speed ? 1.15 : 1.45;
     ship.speed += (targetSpeed - ship.speed) * (1 - Math.exp(-accelRate * clampedDt));
@@ -2376,7 +2430,9 @@ export function stepSimulation(
             vx: (dx / dist) * escortBallSpeed,
             vy: 5,
             vz: (dz / dist) * escortBallSpeed,
-            damage: escortDef.cannonDmg,
+            damage: Math.round(
+              escortDef.cannonDmg * getFormationModifiers(ship.formation).dmgMult,
+            ),
             life: 2.2,
           });
           world.pendingEvents.push({
@@ -2664,6 +2720,7 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       windMult: Math.round(s.windMult * 100) / 100,
       isBoss: !!s.isBoss,
       escorts: [...s.escorts],
+      formation: s.formation,
       kingdomRep: { ...s.kingdomRep },
     };
   });

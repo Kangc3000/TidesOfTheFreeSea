@@ -19,6 +19,7 @@ export type SectSkillId =
 
 export type CrewId = 'sailor' | 'guard' | 'veteran' | 'pcrew';
 export type EscortKind = 'trade_escort' | 'war_escort';
+export type FleetFormation = 'line' | 'wedge' | 'crane';
 export type UpgradeKind = 'hull' | 'cannon' | 'sail';
 export type BroadsideSide = 'port' | 'starboard';
 export type BuildingType = 'market' | 'sect' | 'hall' | 'tavern' | 'shipyard' | 'shrine';
@@ -235,6 +236,7 @@ export interface ShipState {
   bossPulseCooldown?: number;
   escorts: EscortKind[];
   escortCooldowns: number[];
+  formation: FleetFormation;
   kingdomRep: Record<KingdomId, number>;
   input: ShipInput;
 }
@@ -371,6 +373,7 @@ export interface SerializedShip {
   windMult: number;
   isBoss?: boolean;
   escorts: EscortKind[];
+  formation: FleetFormation;
   kingdomRep: Record<KingdomId, number>;
 }
 
@@ -425,6 +428,7 @@ export interface PortActionPayload {
     | 'dismiss_crew'
     | 'buy_escort'
     | 'dismiss_escort'
+    | 'set_formation'
     | 'interact_npc'
     | 'equip_skill'
     | 'accept_quest'
@@ -436,6 +440,7 @@ export interface PortActionPayload {
   crewId?: CrewId;
   escortKind?: EscortKind;
   escortIndex?: number;
+  formation?: FleetFormation;
   buildingId?: string;
   choiceId?: string;
   skillId?: SectSkillId;

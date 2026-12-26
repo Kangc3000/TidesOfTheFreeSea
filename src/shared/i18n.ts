@@ -1021,6 +1021,75 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '极致 (原生 2.5×)',
     en: 'Ultra (2.5×)',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 8: Fleet Formations & Maritime Honors (Achievements)
+  // -------------------------------------------------------------------------
+  formationLine: {
+    'zh-TW': '破浪縱陣 (+12% 航速)',
+    'zh-CN': '破浪纵阵 (+12% 航速)',
+    en: 'Line Ahead (+12% Speed)',
+  },
+  formationWedge: {
+    'zh-TW': '火網鋒矢 (+15% 砲傷)',
+    'zh-CN': '火网锋矢 (+15% 炮伤)',
+    en: 'Attack Wedge (+15% Dmg)',
+  },
+  formationCrane: {
+    'zh-TW': '護商鶴翼 (-15% 承傷)',
+    'zh-CN': '护商鹤翼 (-15% 承伤)',
+    en: 'Crane Guard (-15% Taken)',
+  },
+  formationShortLine: {
+    'zh-TW': '破浪縱陣',
+    'zh-CN': '破浪纵阵',
+    en: 'Line Ahead',
+  },
+  formationShortWedge: {
+    'zh-TW': '火網鋒矢',
+    'zh-CN': '火网锋矢',
+    en: 'Attack Wedge',
+  },
+  formationShortCrane: {
+    'zh-TW': '護商鶴翼',
+    'zh-CN': '护商鹤翼',
+    en: 'Crane Guard',
+  },
+  achTitle: {
+    'zh-TW': '萬洋航海勳章',
+    'zh-CN': '万洋航海勋章',
+    en: 'Maritime Honors',
+  },
+  achExplorer: {
+    'zh-TW': '四海行者 (6 港)',
+    'zh-CN': '四海行者 (6 港)',
+    en: 'Sea Explorer (6 Ports)',
+  },
+  achSlayer: {
+    'zh-TW': '斬妖先鋒 (擊沉 3 艦)',
+    'zh-CN': '斩妖先锋 (击沉 3 舰)',
+    en: 'Demon Vanguard (3 Sunk)',
+  },
+  achTycoon: {
+    'zh-TW': '萬商巨賈 (1000 兩)',
+    'zh-CN': '万商巨贾 (1000 两)',
+    en: 'Grand Merchant (1000+)',
+  },
+  achAdmiral: {
+    'zh-TW': '艦隊提督 (2 副艦)',
+    'zh-CN': '舰队提督 (2 副舰)',
+    en: 'Fleet Admiral (2 Escorts)',
+  },
+  achMaster: {
+    'zh-TW': '宗門傳人 (2 絕學)',
+    'zh-CN': '宗门传人 (2 绝学)',
+    en: 'Sect Disciple (2 Arts)',
+  },
+  achNoble: {
+    'zh-TW': '四國國士 (聲望 80)',
+    'zh-CN': '四国国士 (声望 80)',
+    en: 'Realm Envoy (80 Rep)',
+  },
 };
 
 export function t(
