@@ -1144,6 +1144,50 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '沧海玄蛟',
     en: 'Sea Leviathan',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 10 (v1.0): Bulk Market Actions, Shipyard Repair & Combat Lock HUD
+  // -------------------------------------------------------------------------
+  marketBuyMax: {
+    'zh-TW': '買滿',
+    'zh-CN': '买满',
+    en: 'Buy Max',
+  },
+  marketSellAll: {
+    'zh-TW': '全售',
+    'zh-CN': '全售',
+    en: 'Sell All',
+  },
+  shipyardRepairTitle: {
+    'zh-TW': '船體緊急修補',
+    'zh-CN': '船体紧急修补',
+    en: 'Emergency Hull Repair',
+  },
+  shipyardRepairBtn: {
+    'zh-TW': '🔧 修補船體（{cost} 兩）',
+    'zh-CN': '🔧 修补船体（{cost} 两）',
+    en: '🔧 Repair Hull ({cost} silver)',
+  },
+  shipyardRepairFree: {
+    'zh-TW': '🔧 免費修補船體',
+    'zh-CN': '🔧 免费修补船体',
+    en: '🔧 Free Hull Repair',
+  },
+  shipyardHullFull: {
+    'zh-TW': '船體完好無損',
+    'zh-CN': '船体完好无损',
+    en: 'Hull Full',
+  },
+  combatLockPort: {
+    'zh-TW': '🎯 左舷鎖定：{target}（按 Q 齊射！）',
+    'zh-CN': '🎯 左舷锁定：{target}（按 Q 齐射！）',
+    en: '🎯 Port Lock: {target} (Press Q!)',
+  },
+  combatLockStarboard: {
+    'zh-TW': '🎯 右舷鎖定：{target}（按 E 齊射！）',
+    'zh-CN': '🎯 右舷锁定：{target}（按 E 齐射！）',
+    en: '🎯 Starboard Lock: {target} (Press E!)',
+  },
 };
 
 export function t(

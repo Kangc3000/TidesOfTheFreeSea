@@ -15,6 +15,7 @@ import {
   getTimePhase,
   normalizeAngle,
   reloadTimeForLevel,
+  repairHullCost,
   upgradeCost,
 } from '../shared/sim';
 import {
@@ -233,6 +234,7 @@ const calloutFeed = reqEl('callout-feed');
 const respawnBanner = reqEl('respawn-banner');
 const respawnTitle = reqEl('respawn-title');
 const respawnTimerEl = reqEl('respawn-timer');
+const hudCombatLock = reqEl('hud-combat-lock');
 
 const btnPort = reqEl<HTMLButtonElement>('btn-port');
 const lblBtnPort = reqEl('lbl-btn-port');
@@ -360,6 +362,12 @@ tavernPanel.insertBefore(discoveriesCard, tavernPanel.firstChild);
 const escortSection = document.createElement('div');
 escortSection.className = 'escort-section hidden';
 upgradeList.insertAdjacentElement('afterend', escortSection);
+
+// Phase 10 (v1.0): Shipyard Emergency Hull Repair card at top of Shipyard tab
+const shipyardPanel = reqEl('port-panel-shipyard');
+const repairCard = document.createElement('div');
+repairCard.className = 'repair-card';
+shipyardPanel.insertBefore(repairCard, shipyardClassList);
 
 // ---------------------------------------------------------------------------
 // Utility Helpers
@@ -1998,6 +2006,8 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     currentLang,
     port?.id ?? '',
     selectedBuildingId ?? '',
+    Math.ceil(me.hp),
+    me.maxHp,
     me.treasuryGold,
     me.cargoUsed,
     me.cargoCap,
@@ -2561,6 +2571,20 @@ function renderMarketTab(me: SerializedShip, port: PortDef | null): void {
       !port || cargoFree < 5 || me.treasuryGold < buyPrice * 5,
       () => void sendPortAction({ action: 'buy_good', goodId: good.id, qty: 5 }),
     );
+    const maxBuy = Math.min(
+      Math.max(0, me.cargoCap - me.cargoUsed),
+      Math.floor(me.treasuryGold / buyPrice),
+    );
+    const buyMaxBtn = document.createElement('button');
+    buyMaxBtn.type = 'button';
+    buyMaxBtn.className = 'btn btn-xs btn-bulk';
+    buyMaxBtn.textContent = t(currentLang, 'marketBuyMax');
+    buyMaxBtn.disabled = !port || maxBuy <= 0;
+    buyMaxBtn.addEventListener('click', () => {
+      void sendPortAction({ action: 'buy_good', goodId: good.id, qty: maxBuy });
+    });
+    actions.appendChild(buyMaxBtn);
+
     makeBtn(
       t(currentLang, 'btn_sell_1'),
       'btn-secondary',
@@ -2573,6 +2597,17 @@ function renderMarketTab(me: SerializedShip, port: PortDef | null): void {
       !port || owned < 1,
       () => void sendPortAction({ action: 'sell_good', goodId: good.id, qty: 999 }),
     );
+    if (owned > 0) {
+      const sellAllBtn = document.createElement('button');
+      sellAllBtn.type = 'button';
+      sellAllBtn.className = 'btn btn-xs btn-bulk';
+      sellAllBtn.textContent = t(currentLang, 'marketSellAll');
+      sellAllBtn.disabled = !port;
+      sellAllBtn.addEventListener('click', () => {
+        void sendPortAction({ action: 'sell_good', goodId: good.id, qty: owned });
+      });
+      actions.appendChild(sellAllBtn);
+    }
 
     row.append(left, mid, actions);
     marketGoodsList.appendChild(row);
@@ -2580,6 +2615,35 @@ function renderMarketTab(me: SerializedShip, port: PortDef | null): void {
 }
 
 function renderShipyardTab(me: SerializedShip, port: PortDef | null): void {
+  repairCard.innerHTML = '';
+  const repairInfo = document.createElement('div');
+  repairInfo.style.cssText = 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;';
+  const repairTitle = document.createElement('strong');
+  repairTitle.textContent = t(currentLang, 'shipyardRepairTitle');
+  const repairHp = document.createElement('span');
+  repairHp.className = 'ship-chip';
+  repairHp.textContent = `${Math.ceil(me.hp)} / ${me.maxHp}`;
+  repairInfo.append(repairTitle, repairHp);
+
+  const repairBtn = document.createElement('button');
+  repairBtn.type = 'button';
+  repairBtn.className = 'btn btn-sm btn-primary';
+  if (me.hp >= me.maxHp) {
+    repairBtn.textContent = t(currentLang, 'shipyardHullFull');
+    repairBtn.disabled = true;
+  } else {
+    const free = port ? getKingdomRank(me.kingdomRep?.[port.kingdom] ?? 0).freeRepair : false;
+    const cost = repairHullCost(me, free);
+    repairBtn.textContent = free
+      ? t(currentLang, 'shipyardRepairFree')
+      : t(currentLang, 'shipyardRepairBtn').replace('{cost}', String(cost));
+    repairBtn.disabled = !port || me.treasuryGold < cost;
+    repairBtn.addEventListener('click', () => {
+      void sendPortAction({ action: 'repair_hull' });
+    });
+  }
+  repairCard.append(repairInfo, repairBtn);
+
   shipyardClassList.innerHTML = '';
   upgradeList.innerHTML = '';
 
@@ -3309,6 +3373,48 @@ function updateHud(snap: WorldSnapshot): void {
     if (isPortModalOpen()) {
       renderPortModalIfDirty(false);
     }
+  }
+
+  // Phase 10 (v1.0): Broadside Target Lock HUD Pill
+  if (hasLaunched && me && me.alive && !me.inSafeHarbor) {
+    const portX = Math.cos(me.heading);
+    const portZ = -Math.sin(me.heading);
+    const stbdX = -portX;
+    const stbdZ = -portZ;
+    let lockTarget: SerializedShip | null = null;
+    let lockSide: 'port' | 'starboard' = 'port';
+    let bestDist = Infinity;
+
+    for (const s of snap.ships) {
+      if (!s.alive || (s.kind !== 'pirate' && s.kind !== 'demon')) continue;
+      const dx = s.x - me.x;
+      const dz = s.z - me.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= 0.001 || dist > 205 || dist >= bestDist) continue;
+      const portDot = (dx * portX + dz * portZ) / dist;
+      const stbdDot = (dx * stbdX + dz * stbdZ) / dist;
+      if (portDot > 0.72) {
+        bestDist = dist;
+        lockTarget = s;
+        lockSide = 'port';
+      } else if (stbdDot > 0.72) {
+        bestDist = dist;
+        lockTarget = s;
+        lockSide = 'starboard';
+      }
+    }
+
+    if (lockTarget) {
+      hudCombatLock.textContent = t(
+        currentLang,
+        lockSide === 'port' ? 'combatLockPort' : 'combatLockStarboard',
+      ).replace('{target}', lockTarget.name);
+      hudCombatLock.classList.remove('hidden');
+    } else {
+      hudCombatLock.classList.add('hidden');
+    }
+  } else {
+    hudCombatLock.classList.add('hidden');
   }
 
   // Phase 4: HUD Escort Chip & Codex Summary

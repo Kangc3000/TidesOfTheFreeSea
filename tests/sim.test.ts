@@ -7,6 +7,7 @@ import {
   activateSectSkill,
   applyPortAction,
   applyUpgrade,
+  cargoUsedCount,
   computeWindMultiplier,
   createShip,
   createWorld,
@@ -15,6 +16,7 @@ import {
   fireBroadside,
   getFormationModifiers,
   getTimePhase,
+  repairHullCost,
   serializeWorld,
   spawnFlotsamChest,
   stepSimulation,
@@ -1338,6 +1340,96 @@ function testPortRumorsDiscoveryBonus(): void {
   );
 }
 
+function testShipyardHullRepair(): void {
+  const jinding = PORT_BY_ID['jinding'];
+  assert.ok(jinding, 'jinding port must exist');
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const dockWater = findNearestWater(jinding.x + 100, jinding.z);
+  const player = createShip({
+    id: 'p-hull-repair',
+    name: 'DrydockCaptain',
+    color: '#c9962a',
+    x: dockWater.x,
+    z: dockWater.z,
+    treasuryGold: 500,
+  });
+  world.ships.set(player.id, player);
+  stepSimulation(world, 0.05);
+  assert.strictEqual(player.dockedPortId, 'jinding', 'Player must be docked at jinding');
+
+  player.hp = player.maxHp - 60;
+  const cost = repairHullCost(player, false);
+  assert.strictEqual(cost, 27, `Expected repairHullCost to be 27, got ${cost}`);
+
+  const repairRes = applyPortAction(world, player, { action: 'repair_hull' });
+  assert.strictEqual(repairRes.ok, true, `repair_hull failed: ${repairRes.error}`);
+  assert.strictEqual(player.hp, player.maxHp, 'Player hull must be restored to maxHp');
+  assert.strictEqual(
+    player.treasuryGold,
+    500 - cost,
+    `Expected treasuryGold to be ${500 - cost}, got ${player.treasuryGold}`,
+  );
+  assert.strictEqual(repairRes.event?.type, 'upgrade', 'repair_hull should emit an upgrade event');
+
+  // Calling repair_hull again at full HP must fail
+  const fullRes = applyPortAction(world, player, { action: 'repair_hull' });
+  assert.strictEqual(fullRes.ok, false, 'repair_hull at full HP must fail');
+
+  // High kingdom reputation grants free repair
+  player.kingdomRep.republic = 90;
+  assert.strictEqual(getKingdomRank(player.kingdomRep.republic).freeRepair, true);
+  player.hp = player.maxHp - 40;
+  const goldBeforeFree = player.treasuryGold;
+  const freeRes = applyPortAction(world, player, { action: 'repair_hull' });
+  assert.strictEqual(freeRes.ok, true, `free repair_hull failed: ${freeRes.error}`);
+  assert.strictEqual(player.hp, player.maxHp, 'Free repair must restore hull to maxHp');
+  assert.strictEqual(
+    player.treasuryGold,
+    goldBeforeFree,
+    'Free repair must not deduct treasuryGold',
+  );
+}
+
+function testBulkMarketTradeAndMaxHold(): void {
+  const jinding = PORT_BY_ID['jinding'];
+  assert.ok(jinding, 'jinding port must exist');
+  const goodId = jinding.specialtyGoods[0];
+  assert.ok(goodId, 'jinding must have at least one specialty good');
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const dockWater = findNearestWater(jinding.x + 100, jinding.z);
+  const player = createShip({
+    id: 'p-bulk-trader',
+    name: 'BulkMerchant',
+    color: '#236ea8',
+    x: dockWater.x,
+    z: dockWater.z,
+    treasuryGold: 2000,
+  });
+  world.ships.set(player.id, player);
+  stepSimulation(world, 0.05);
+  assert.strictEqual(player.dockedPortId, 'jinding', 'Player must be docked at jinding');
+
+  const buyRes = applyPortAction(world, player, { action: 'buy_good', goodId, qty: 8 });
+  assert.strictEqual(buyRes.ok, true, `bulk buy_good failed: ${buyRes.error}`);
+  assert.strictEqual(player.cargoItems[goodId], 8, 'Expected 8 units of specialty good in hold');
+  assert.strictEqual(cargoUsedCount(player.cargoItems), 8, 'Expected cargoUsedCount === 8');
+
+  const sellRes = applyPortAction(world, player, { action: 'sell_good', goodId, qty: 8 });
+  assert.strictEqual(sellRes.ok, true, `bulk sell_good failed: ${sellRes.error}`);
+  assert.strictEqual(player.cargoItems[goodId] ?? 0, 0, 'Expected 0 units remaining after selling 8');
+  assert.strictEqual(cargoUsedCount(player.cargoItems), 0, 'Expected cargoUsedCount === 0');
+  assert.ok(
+    player.kingdomRep.republic >= 8,
+    `Expected kingdomRep.republic >= 8 after selling 8 units, got ${player.kingdomRep.republic}`,
+  );
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -1360,4 +1452,6 @@ testFleetFormationsAtSea();
 testSeaSerpentLifecycle();
 testCanonStoryChainProgression();
 testPortRumorsDiscoveryBonus();
-console.log('ALL_SIM_TESTS_PASSED (22/22)');
+testShipyardHullRepair();
+testBulkMarketTradeAndMaxHold();
+console.log('ALL_SIM_TESTS_PASSED (24/24)');

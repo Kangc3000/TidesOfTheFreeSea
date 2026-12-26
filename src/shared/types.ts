@@ -450,6 +450,7 @@ export interface PortActionPayload {
     | 'sell_good'
     | 'buy_ship'
     | 'upgrade'
+    | 'repair_hull'
     | 'hire_crew'
     | 'dismiss_crew'
     | 'buy_escort'

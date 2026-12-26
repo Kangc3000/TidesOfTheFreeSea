@@ -3147,6 +3147,474 @@ var CANON_AI_FLEET = [
     patrolRadius: 1050
   }
 ];
+var STORY_CHAINS = [
+  {
+    id: "shushan_blade",
+    kingdom: "shuntian",
+    title: {
+      "zh-TW": "\u300A\u528D\u6F6E\u9CF4\u6DF5\u30FB\u8700\u5C71\u554F\u528D\u9304\u300B",
+      "zh-CN": "\u300A\u5251\u6F6E\u9E23\u6E0A\u30FB\u8700\u5C71\u95EE\u5251\u5F55\u300B",
+      en: "Chronicle of Singing Blades \u2014 Mount Shu"
+    },
+    subtitle: {
+      "zh-TW": "\u5FAA\u9806\u5929\u5317\u5CB8\u9280\u6E21\u5206\u58C7\u4E4B\u8A17\uFF0C\u6A6B\u8D8A\u528D\u6F6E\u5B64\u5DBC\uFF0C\u63ED\u958B\u8700\u5C71\u528D\u8108\u8207\u6DF1\u6D77\u9748\u6F6E\u4E4B\u79D8\u3002",
+      "zh-CN": "\u5FAA\u987A\u5929\u5317\u5CB8\u94F6\u6E21\u5206\u575B\u4E4B\u6258\uFF0C\u6A2A\u8D8A\u5251\u6F6E\u5B64\u5C7F\uFF0C\u63ED\u5F00\u8700\u5C71\u5251\u8109\u4E0E\u6DF1\u6D77\u7075\u6F6E\u4E4B\u79D8\u3002",
+      en: "Answer the Silvercross Sanctuary summons, chart Sword-Tide Isle, and deliver the sword-resonance scroll to Qingzhou."
+    },
+    chapters: [
+      {
+        title: {
+          "zh-TW": "\u7B2C\u4E00\u5377\uFF1A\u9280\u6E21\u554F\u528D",
+          "zh-CN": "\u7B2C\u4E00\u5377\uFF1A\u94F6\u6E21\u95EE\u5251",
+          en: "Chapter I: Vigil at Silvercross"
+        },
+        narrative: {
+          "zh-TW": "\u9280\u6E21\u93AE\u5D16\u9802\u7684\u8700\u5C71\u5206\u58C7\u9577\u8001\u51CC\u96F2\u5B50\u5BDF\u89BA\u6771\u5357\u9748\u6F6E\u7570\u52D5\uFF0C\u8A17\u4F60\u5E36\u8D70\u4E00\u679A\u300C\u9752\u971C\u528D\u7B26\u300D\uFF0C\u67E5\u9A57\u6D77\u6F6E\u4E2D\u8FF4\u76EA\u7684\u53E4\u528D\u5171\u9CF4\u3002",
+          "zh-CN": "\u94F6\u6E21\u9547\u5D16\u9876\u7684\u8700\u5C71\u5206\u575B\u957F\u8001\u51CC\u4E91\u5B50\u5BDF\u89C9\u4E1C\u5357\u7075\u6F6E\u5F02\u52A8\uFF0C\u6258\u4F60\u5E26\u8D70\u4E00\u679A\u300C\u9752\u971C\u5251\u7B26\u300D\uFF0C\u67E5\u9A8C\u6D77\u6F6E\u4E2D\u56DE\u8361\u7684\u53E4\u5251\u5171\u9E23\u3002",
+          en: "Elder Lingyunzi at the Silvercross Sanctuary senses an arcane tremor in the southeastern tide and entrusts you with a Frost-Jade Sword Talisman."
+        },
+        objective: {
+          "zh-TW": "\u6CCA\u9760\u9806\u5929\u3010\u9280\u6E21\u93AE\u3011\u4E26\u5411\u8700\u5C71\u5206\u58C7\u9818\u53D6\u9752\u971C\u528D\u7B26",
+          "zh-CN": "\u6CCA\u9760\u987A\u5929\u3010\u94F6\u6E21\u9547\u3011\u5E76\u5411\u8700\u5C71\u5206\u575B\u9886\u53D6\u9752\u971C\u5251\u7B26",
+          en: "Dock at Silvercross Town to receive the Shushan Sword Talisman"
+        },
+        targetPortId: "silvercross",
+        rewardGold: 140,
+        rewardRep: 10,
+        rewardNotoriety: 10
+      },
+      {
+        title: {
+          "zh-TW": "\u7B2C\u4E8C\u5377\uFF1A\u9D9A\u5DBC\u807D\u6F6E",
+          "zh-CN": "\u7B2C\u4E8C\u5377\uFF1A\u9E57\u5C7F\u542C\u6F6E",
+          en: "Chapter II: Echoes of Osprey Islet"
+        },
+        narrative: {
+          "zh-TW": "\u62B5\u8FD1\u50B3\u8AAA\u4E2D\u7684\u528D\u6F6E\u5CF6\uFF08\u9D9A\u5DBC\uFF09\uFF0C\u9752\u971C\u528D\u7B26\u51CC\u7A7A\u6E05\u9CF4\uFF0C\u5D16\u58C1\u4E0A\u767E\u67C4\u6B98\u528D\u7ADF\u9F4A\u8072\u56DE\u61C9\uFF0C\u5316\u4F5C\u4E00\u9053\u6307\u5411\u9752\u5DDE\u7E3D\u58C7\u7684\u9748\u5149\u528D\u8B5C\uFF01",
+          "zh-CN": "\u62B5\u8FD1\u4F20\u8BF4\u4E2D\u7684\u5251\u6F6E\u5C9B\uFF08\u9E57\u5C7F\uFF09\uFF0C\u9752\u971C\u5251\u7B26\u51CC\u7A7A\u6E05\u9E23\uFF0C\u5D16\u58C1\u4E0A\u767E\u67C4\u6B8B\u5251\u7ADF\u9F50\u58F0\u56DE\u5E94\uFF0C\u5316\u4F5C\u4E00\u9053\u6307\u5411\u9752\u5DDE\u603B\u575B\u7684\u7075\u5149\u5251\u8C31\uFF01",
+          en: "Approaching Sword-Tide Isle (Osprey Islet), the talisman chimes in unison with a hundred cliffside blades, etching a luminous sword-chart."
+        },
+        objective: {
+          "zh-TW": "\u822A\u62B5\u6771\u5357\u79D8\u5883\u3010\u528D\u6F6E\u5CF6\uFF08\u9D9A\u5DBC\uFF09\u3011\u6D77\u57DF\u611F\u61C9\u53E4\u528D\u5171\u9CF4",
+          "zh-CN": "\u822A\u62B5\u4E1C\u5357\u79D8\u5883\u3010\u5251\u6F6E\u5C9B\uFF08\u9E57\u5C7F\uFF09\u3011\u6D77\u57DF\u611F\u5E94\u53E4\u5251\u5171\u9E23",
+          en: "Sail into the waters of Sword-Tide Isle to attune the ancient blades"
+        },
+        targetPortId: "jianchao",
+        rewardGold: 200,
+        rewardRep: 12,
+        rewardNotoriety: 15
+      },
+      {
+        title: {
+          "zh-TW": "\u7D42\u5377\uFF1A\u9752\u5DDE\u5448\u8B5C",
+          "zh-CN": "\u7EC8\u5377\uFF1A\u9752\u5DDE\u5448\u8C31",
+          en: "Chapter III: The Qingzhou Sword Ledger"
+        },
+        narrative: {
+          "zh-TW": "\u4F60\u5C07\u528D\u6F6E\u53E4\u8B5C\u5448\u4EA4\u9752\u5DDE\u8700\u5C71\u528D\u5EEC\uFF0C\u638C\u9580\u8B9A\u4F60\u4FE0\u6C23\u8CAB\u6D77\uFF0C\u6555\u5C01\u4F60\u70BA\u9806\u5929\u5BA2\u537F\u528D\u5546\uFF0C\u4E26\u4EE5\u91CD\u91D1\u539A\u79AE\u76F8\u916C\u3002",
+          "zh-CN": "\u4F60\u5C06\u5251\u6F6E\u53E4\u8C31\u5448\u4EA4\u9752\u5DDE\u8700\u5C71\u5251\u5E90\uFF0C\u638C\u95E8\u8D5E\u4F60\u4FA0\u6C14\u8D2F\u6D77\uFF0C\u6555\u5C01\u4F60\u4E3A\u987A\u5929\u5BA2\u537F\u5251\u5546\uFF0C\u5E76\u4EE5\u91CD\u91D1\u539A\u793C\u76F8\u916C\u3002",
+          en: "Presenting the resonant sword-chart at Qingzhou\u2019s Shushan Sword Pavilion earns you the sect\u2019s formal patronage and a generous Shuntian stipend."
+        },
+        objective: {
+          "zh-TW": "\u6CCA\u9760\u3010\u9752\u5DDE\u57CE\u3011\u5411\u8700\u5C71\u528D\u5EEC\u5448\u4EA4\u528D\u6F6E\u53E4\u8B5C",
+          "zh-CN": "\u6CCA\u9760\u3010\u9752\u5DDE\u57CE\u3011\u5411\u8700\u5C71\u5251\u5E90\u5448\u4EA4\u5251\u6F6E\u53E4\u8C31",
+          en: "Dock at Qingzhou City to deliver the Sword-Tide ledger"
+        },
+        targetPortId: "qingzhou",
+        rewardGold: 280,
+        rewardRep: 18,
+        rewardNotoriety: 20
+      }
+    ]
+  },
+  {
+    id: "moonrise_truth",
+    kingdom: "moonrise",
+    title: {
+      "zh-TW": "\u300A\u6708\u4E0B\u771F\u76F8\u30FB\u5F71\u6708\u5BC6\u5377\u300B",
+      "zh-CN": "\u300A\u6708\u4E0B\u771F\u76F8\u30FB\u5F71\u6708\u5BC6\u5377\u300B",
+      en: "Truth Beneath the Moon \u2014 Kagemoon Scroll"
+    },
+    subtitle: {
+      "zh-TW": "\u53D7\u6708\u4EAC\u5F71\u6708\u6D3E\u6708\u59EC\u6697\u53EC\uFF0C\u9060\u8D74\u8FF7\u9727\u5F71\u9322\u5CF6\u8FFD\u67E5\u820A\u671D\u5BC6\u5370\uFF0C\u63ED\u958B\u897F\u6D77\u5F71\u885B\u7684\u5875\u5C01\u5F80\u4E8B\u3002",
+      "zh-CN": "\u53D7\u6708\u4EAC\u5F71\u6708\u6D3E\u6708\u59EC\u6697\u53EC\uFF0C\u8FDC\u8D74\u8FF7\u96FE\u5F71\u94B1\u5C9B\u8FFD\u67E5\u65E7\u671D\u5BC6\u5370\uFF0C\u63ED\u5F00\u897F\u6D77\u5F71\u536B\u7684\u5C18\u5C01\u5F80\u4E8B\u3002",
+      en: "Heed Lady Yueji of the Shadow-Moon School, recover a forgotten seal from Shadow-Coin Isle, and return to Tsukikyo."
+    },
+    chapters: [
+      {
+        title: {
+          "zh-TW": "\u7B2C\u4E00\u5377\uFF1A\u6708\u59EC\u5BC6\u4EE4",
+          "zh-CN": "\u7B2C\u4E00\u5377\uFF1A\u6708\u59EC\u5BC6\u4EE4",
+          en: "Chapter I: Lady Yueji\u2019s Summons"
+        },
+        narrative: {
+          "zh-TW": "\u6708\u4EAC\u516B\u91CD\u6AFB\u4E0B\uFF0C\u5F71\u6708\u6D3E\u6708\u59EC\u4EA4\u4ED8\u4E00\u76DE\u7384\u6708\u71C8\u7C60\uFF0C\u547D\u4F60\u8D81\u591C\u9727\u6F5B\u5F80\u50B3\u8AAA\u4E2D\u7684\u5F71\u9322\u5CF6\uFF0C\u5C0B\u56DE\u5931\u843D\u591A\u5E74\u7684\u5F71\u6708\u5BC6\u5377\u3002",
+          "zh-CN": "\u6708\u4EAC\u516B\u91CD\u6A31\u4E0B\uFF0C\u5F71\u6708\u6D3E\u6708\u59EC\u4EA4\u4ED8\u4E00\u76CF\u7384\u6708\u706F\u7B3C\uFF0C\u547D\u4F60\u8D81\u591C\u96FE\u6F5C\u5F80\u4F20\u8BF4\u4E2D\u7684\u5F71\u94B1\u5C9B\uFF0C\u5BFB\u56DE\u5931\u843D\u591A\u5E74\u7684\u5F71\u6708\u5BC6\u5377\u3002",
+          en: "Beneath Tsukikyo\u2019s double-petalled sakura, Lady Yueji hands you a shadow-moon lantern to pierce the mists guarding Shadow-Coin Isle."
+        },
+        objective: {
+          "zh-TW": "\u6CCA\u9760\u6708\u51FA\u5E1D\u570B\u3010\u6708\u4EAC\u3011\u63A5\u53D7\u5F71\u6708\u6D3E\u5BC6\u4EE4",
+          "zh-CN": "\u6CCA\u9760\u6708\u51FA\u5E1D\u56FD\u3010\u6708\u4EAC\u3011\u63A5\u53D7\u5F71\u6708\u6D3E\u5BC6\u4EE4",
+          en: "Dock at Tsukikyo to receive the Shadow-Moon commission"
+        },
+        targetPortId: "tsukikyo",
+        rewardGold: 150,
+        rewardRep: 10,
+        rewardNotoriety: 10
+      },
+      {
+        title: {
+          "zh-TW": "\u7B2C\u4E8C\u5377\uFF1A\u5F71\u9322\u5C0B\u5370",
+          "zh-CN": "\u7B2C\u4E8C\u5377\uFF1A\u5F71\u94B1\u5BFB\u5370",
+          en: "Chapter II: Seal of Shadow-Coin Isle"
+        },
+        narrative: {
+          "zh-TW": "\u7A7F\u904E\u5F71\u9322\u5CF6\u5916\u570D\u8FF7\u5D50\uFF0C\u7384\u6708\u71C8\u7C60\u7167\u51FA\u7901\u7A74\u6697\u5323\uFF0C\u88E1\u982D\u5C01\u5B58\u8457\u820A\u671D\u6D77\u8CBF\u8207\u5F71\u6708\u6D3E\u7DE0\u7D50\u7684\u9280\u5370\u5BC6\u7D04\uFF01",
+          "zh-CN": "\u7A7F\u8FC7\u5F71\u94B1\u5C9B\u5916\u56F4\u8FF7\u5C9A\uFF0C\u7384\u6708\u706F\u7B3C\u7167\u51FA\u7901\u7A74\u6697\u5323\uFF0C\u91CC\u5934\u5C01\u5B58\u7740\u65E7\u671D\u6D77\u8D38\u4E0E\u5F71\u6708\u6D3E\u7F14\u7ED3\u7684\u94F6\u5370\u5BC6\u7EA6\uFF01",
+          en: "Guiding your ship into Shadow-Coin Isle\u2019s sea-mist, the lantern reveals a hidden reef coffer holding the silver-sealed Kagemoon treaty."
+        },
+        objective: {
+          "zh-TW": "\u822A\u62B5\u8FF7\u9727\u79D8\u5883\u3010\u5F71\u9322\u5CF6\u3011\u6D77\u57DF\u53D6\u56DE\u5F71\u6708\u5BC6\u5377",
+          "zh-CN": "\u822A\u62B5\u8FF7\u96FE\u79D8\u5883\u3010\u5F71\u94B1\u5C9B\u3011\u6D77\u57DF\u53D6\u56DE\u5F71\u6708\u5BC6\u5377",
+          en: "Sail to Shadow-Coin Isle to recover the Kagemoon scroll"
+        },
+        targetPortId: "yingqian",
+        rewardGold: 220,
+        rewardRep: 12,
+        rewardNotoriety: 15
+      },
+      {
+        title: {
+          "zh-TW": "\u7D42\u5377\uFF1A\u6AFB\u4E0B\u8986\u547D",
+          "zh-CN": "\u7EC8\u5377\uFF1A\u6A31\u4E0B\u8986\u547D",
+          en: "Chapter III: Return Under Sakura"
+        },
+        narrative: {
+          "zh-TW": "\u6708\u59EC\u6AA2\u8996\u9280\u5370\u5BC6\u5377\u5F8C\u5FAE\u5FAE\u9837\u9996\uFF1A\u300C\u897F\u6D77\u5F71\u885B\u6B20\u4F60\u4E00\u4EFD\u4EBA\u60C5\u3002\u300D\u6708\u4EAC\u7DAD\u65B0\u9662\u96A8\u5373\u8CDC\u4E88\u4F60\u5E1D\u570B\u901A\u5546\u79AE\u9047\u8207\u91CD\u8CDE\u3002",
+          "zh-CN": "\u6708\u59EC\u68C0\u89C6\u94F6\u5370\u5BC6\u5377\u540E\u5FAE\u5FAE\u9894\u9996\uFF1A\u300C\u897F\u6D77\u5F71\u536B\u6B20\u4F60\u4E00\u4EFD\u4EBA\u60C5\u3002\u300D\u6708\u4EAC\u7EF4\u65B0\u9662\u968F\u5373\u8D50\u4E88\u4F60\u5E1D\u56FD\u901A\u5546\u793C\u9047\u4E0E\u91CD\u8D4F\u3002",
+          en: 'Lady Yueji inspects the silver seal and bows: "The Shadow-Moon owes you a debt." Tsukikyo rewards you with imperial favor and bullion.'
+        },
+        objective: {
+          "zh-TW": "\u91CD\u8FD4\u3010\u6708\u4EAC\u3011\u5C07\u5F71\u6708\u5BC6\u5377\u4EA4\u4E88\u6708\u59EC",
+          "zh-CN": "\u91CD\u8FD4\u3010\u6708\u4EAC\u3011\u5C06\u5F71\u6708\u5BC6\u5377\u4EA4\u4E88\u6708\u59EC",
+          en: "Return to Tsukikyo to deliver the Kagemoon scroll"
+        },
+        targetPortId: "tsukikyo",
+        rewardGold: 300,
+        rewardRep: 18,
+        rewardNotoriety: 20
+      }
+    ]
+  },
+  {
+    id: "blacktide_ledger",
+    kingdom: "republic",
+    title: {
+      "zh-TW": "\u300A\u9ED1\u6F6E\u6697\u7D04\u30FB\u5343\u91D1\u5947\u8B00\u300B",
+      "zh-CN": "\u300A\u9ED1\u6F6E\u6697\u7EA6\u30FB\u5343\u91D1\u5947\u8C0B\u300B",
+      en: "The Blacktide Ledger \u2014 Sovereign Gambit"
+    },
+    subtitle: {
+      "zh-TW": "\u8FFD\u67E5\u91D1\u9F0E\u901A\u795E\u5225\u5CF6\u5931\u7ACA\u7684\u79D8\u5E33\uFF0C\u7D93\u5CF0\u5317\u5E02\u6838\u5C0D\u7DDA\u7D22\uFF0C\u76F4\u62B5\u6625\u96E8\u57CE\u622A\u65B7\u9ED1\u6F6E\u8D70\u79C1\u7DB2\u3002",
+      "zh-CN": "\u8FFD\u67E5\u91D1\u9F0E\u901A\u795E\u522B\u5C9B\u5931\u7A83\u7684\u79D8\u8D26\uFF0C\u7ECF\u5CF0\u5317\u5E02\u6838\u5BF9\u7EBF\u7D22\uFF0C\u76F4\u62B5\u6625\u96E8\u57CE\u622A\u65AD\u9ED1\u6F6E\u8D70\u79C1\u7F51\u3002",
+      en: "Trace a stolen Jinding ledger through Fengbei City to Chunyu City and outwit Blacktide smugglers."
+    },
+    chapters: [
+      {
+        title: {
+          "zh-TW": "\u7B2C\u4E00\u5377\uFF1A\u901A\u795E\u5931\u5E33",
+          "zh-CN": "\u7B2C\u4E00\u5377\uFF1A\u901A\u795E\u5931\u8D26",
+          en: "Chapter I: The Missing Ledger"
+        },
+        narrative: {
+          "zh-TW": "\u91D1\u9F0E\u5CF6\u9322\u80FD\u901A\u795E\u6D3E\u7E3D\u68E7\u9A5A\u50B3\u79D8\u5E33\u5931\u7ACA\uFF0C\u64DA\u5831\u4E00\u6279\u84CB\u6709\u9ED1\u6F6E\u6697\u5370\u7684\u79C1\u904B\u8CA8\u55AE\u5DF2\u6D41\u5411\u897F\u5357\u9577\u5CF0\u5546\u6E2F\u5CF0\u5317\u5E02\u3002",
+          "zh-CN": "\u91D1\u9F0E\u5C9B\u94B1\u80FD\u901A\u795E\u6D3E\u603B\u6808\u60CA\u4F20\u79D8\u8D26\u5931\u7A83\uFF0C\u636E\u62A5\u4E00\u6279\u76D6\u6709\u9ED1\u6F6E\u6697\u5370\u7684\u79C1\u8FD0\u8D27\u5355\u5DF2\u6D41\u5411\u897F\u5357\u957F\u5CF0\u5546\u6E2F\u5CF0\u5317\u5E02\u3002",
+          en: "The Coin-Transcendent Counting House on Jinding reports a stolen master ledger\u2014its Blacktide-stamped manifests were last seen heading toward Fengbei City."
+        },
+        objective: {
+          "zh-TW": "\u6CCA\u9760\u5546\u696D\u5171\u548C\u3010\u91D1\u9F0E\u5CF6\u3011\u63A5\u4E0B\u79D8\u5E33\u8FFD\u67E5\u59D4\u8A17",
+          "zh-CN": "\u6CCA\u9760\u5546\u4E1A\u5171\u548C\u3010\u91D1\u9F0E\u5C9B\u3011\u63A5\u4E0B\u79D8\u8D26\u8FFD\u67E5\u59D4\u6258",
+          en: "Dock at Jinding Island to accept the ledger investigation"
+        },
+        targetPortId: "jinding",
+        rewardGold: 160,
+        rewardRep: 10,
+        rewardNotoriety: 10
+      },
+      {
+        title: {
+          "zh-TW": "\u7B2C\u4E8C\u5377\uFF1A\u5CF0\u5317\u5C0D\u7C3F",
+          "zh-CN": "\u7B2C\u4E8C\u5377\uFF1A\u5CF0\u5317\u5BF9\u7C3F",
+          en: "Chapter II: Reckoning at Fengbei"
+        },
+        narrative: {
+          "zh-TW": "\u5728\u5CF0\u5317\u5E02\u78BC\u982D\u8336\u68DA\u88E1\uFF0C\u4F60\u622A\u7372\u4E86\u534A\u518A\u6697\u5E33\uFF0C\u5E33\u9801\u76F4\u6307\u9577\u5CF0\u6C11\u570B\u6625\u96E8\u57CE\u7684\u4E00\u6279\u8ECD\u706B\u79C1\u8CA8\uFF01",
+          "zh-CN": "\u5728\u5CF0\u5317\u5E02\u7801\u5934\u8336\u68DA\u91CC\uFF0C\u4F60\u622A\u83B7\u4E86\u534A\u518C\u6697\u8D26\uFF0C\u8D26\u9875\u76F4\u6307\u957F\u5CF0\u6C11\u56FD\u6625\u96E8\u57CE\u7684\u4E00\u6279\u519B\u706B\u79C1\u8D27\uFF01",
+          en: "At Fengbei City\u2019s harbor teahouse, you intercept half the ciphered ledger pointing directly to a contraband shipment bound for Chunyu City."
+        },
+        objective: {
+          "zh-TW": "\u6CCA\u9760\u9577\u5CF0\u3010\u5CF0\u5317\u5E02\u3011\u67E5\u6838\u9ED1\u6F6E\u6697\u5E33\u7DDA\u7D22",
+          "zh-CN": "\u6CCA\u9760\u957F\u5CF0\u3010\u5CF0\u5317\u5E02\u3011\u67E5\u6838\u9ED1\u6F6E\u6697\u8D26\u7EBF\u7D22",
+          en: "Dock at Fengbei City to verify the Blacktide trail"
+        },
+        targetPortId: "fengbei",
+        rewardGold: 230,
+        rewardRep: 12,
+        rewardNotoriety: 15
+      },
+      {
+        title: {
+          "zh-TW": "\u7D42\u5377\uFF1A\u6625\u96E8\u622A\u6F6E",
+          "zh-CN": "\u7EC8\u5377\uFF1A\u6625\u96E8\u622A\u6F6E",
+          en: "Chapter III: Gambit at Chunyu"
+        },
+        narrative: {
+          "zh-TW": "\u4F60\u8D95\u5728\u9ED1\u6F6E\u8D70\u79C1\u5BA2\u63A5\u8CA8\u524D\u65BC\u6625\u96E8\u57CE\u5C07\u6697\u5E33\u5448\u4EA4\u6D0B\u884C\u8207\u9739\u9742\u5802\uFF0C\u6210\u529F\u7C89\u788E\u9ED1\u6F6E\u6697\u7D04\uFF0C\u8D0F\u5F97\u5546\u696D\u5171\u548C\u91CD\u91D1\u5609\u734E\uFF01",
+          "zh-CN": "\u4F60\u8D76\u5728\u9ED1\u6F6E\u8D70\u79C1\u5BA2\u63A5\u8D27\u524D\u4E8E\u6625\u96E8\u57CE\u5C06\u6697\u8D26\u5448\u4EA4\u6D0B\u884C\u4E0E\u9739\u96F3\u5802\uFF0C\u6210\u529F\u7C89\u788E\u9ED1\u6F6E\u6697\u7EA6\uFF0C\u8D62\u5F97\u5546\u4E1A\u5171\u548C\u91CD\u91D1\u5609\u5956\uFF01",
+          en: "Delivering the ciphered ledger in Chunyu City foils the Blacktide smuggling ring, earning lavish Republic gold and prestige."
+        },
+        objective: {
+          "zh-TW": "\u6CCA\u9760\u9577\u5CF0\u6C11\u570B\u3010\u6625\u96E8\u57CE\u3011\u622A\u65B7\u9ED1\u6F6E\u6697\u7D04",
+          "zh-CN": "\u6CCA\u9760\u957F\u5CF0\u6C11\u56FD\u3010\u6625\u96E8\u57CE\u3011\u622A\u65AD\u9ED1\u6F6E\u6697\u7EA6",
+          en: "Dock at Chunyu City to close the Blacktide ledger case"
+        },
+        targetPortId: "chunyu",
+        rewardGold: 310,
+        rewardRep: 18,
+        rewardNotoriety: 20
+      }
+    ]
+  },
+  {
+    id: "jingbei_oath",
+    kingdom: "coalition",
+    title: {
+      "zh-TW": "\u300A\u9756\u5317\u76DF\u7D04\u30FB\u5BD2\u6E9F\u93AE\u5996\u8A18\u300B",
+      "zh-CN": "\u300A\u9756\u5317\u76DF\u7EA6\u30FB\u5BD2\u6E9F\u9547\u5996\u8BB0\u300B",
+      en: "The Jingbei Oath \u2014 Northern Demon Watch"
+    },
+    subtitle: {
+      "zh-TW": "\u81EA\u9F8D\u5317\u6587\u8056\u66F8\u9662\u9818\u53D6\u56DB\u570B\u76DF\u66F8\uFF0C\u5317\u4E0A\u9756\u5317\u6E2F\u5713\u684C\u5BA3\u8A93\uFF0C\u5171\u6297\u5BD2\u6E9F\u5996\u6F6E\u3002",
+      "zh-CN": "\u81EA\u9F99\u5317\u6587\u5723\u4E66\u9662\u9886\u53D6\u56DB\u56FD\u76DF\u4E66\uFF0C\u5317\u4E0A\u9756\u5317\u6E2F\u5706\u684C\u5BA3\u8A93\uFF0C\u5171\u6297\u5BD2\u6E9F\u5996\u6F6E\u3002",
+      en: "Carry the Four-Kingdom accord from Longbei north to Jingbei Fortress and stand the watch against the Northern Abyss."
+    },
+    chapters: [
+      {
+        title: {
+          "zh-TW": "\u7B2C\u4E00\u5377\uFF1A\u9F8D\u5317\u8ACB\u66F8",
+          "zh-CN": "\u7B2C\u4E00\u5377\uFF1A\u9F99\u5317\u8BF7\u4E66",
+          en: "Chapter I: The Longbei Dispatch"
+        },
+        narrative: {
+          "zh-TW": "\u9F8D\u5317\u57CE\u6587\u8056\u66F8\u9662\u8207\u5929\u9053\u76DF\u7834\u5EDF\u7686\u50B3\u4F86\u6025\u5831\uFF1A\u5BD2\u5317\u4E03\u5C3E\u5996\u8266\u6D3B\u52D5\u65E5\u71BE\uFF0C\u6025\u9700\u5FE0\u52C7\u8239\u9577\u8B77\u9001\u56DB\u570B\u806F\u9632\u88DC\u7D66\u5BC6\u4EE4\u5317\u4E0A\u3002",
+          "zh-CN": "\u9F99\u5317\u57CE\u6587\u5723\u4E66\u9662\u4E0E\u5929\u9053\u76DF\u7834\u5E99\u7686\u4F20\u6765\u6025\u62A5\uFF1A\u5BD2\u5317\u4E03\u5C3E\u5996\u8230\u6D3B\u52A8\u65E5\u70BD\uFF0C\u6025\u9700\u5FE0\u52C7\u8239\u957F\u62A4\u9001\u56DB\u56FD\u8054\u9632\u8865\u7ED9\u5BC6\u4EE4\u5317\u4E0A\u3002",
+          en: "Urgent dispatches from Longbei warn of surging northern demon fleets; you take charge of the Coalition supply writ bound for Jingbei."
+        },
+        objective: {
+          "zh-TW": "\u6CCA\u9760\u3010\u9F8D\u5317\u57CE\u3011\u9818\u53D6\u56DB\u570B\u806F\u9632\u5BC6\u4EE4",
+          "zh-CN": "\u6CCA\u9760\u3010\u9F99\u5317\u57CE\u3011\u9886\u53D6\u56DB\u56FD\u8054\u9632\u5BC6\u4EE4",
+          en: "Dock at Longbei City to collect the Coalition dispatch"
+        },
+        targetPortId: "longbei",
+        rewardGold: 180,
+        rewardRep: 12,
+        rewardNotoriety: 12
+      },
+      {
+        title: {
+          "zh-TW": "\u7B2C\u4E8C\u5377\uFF1A\u5BD2\u6E2F\u7ACB\u8A93",
+          "zh-CN": "\u7B2C\u4E8C\u5377\uFF1A\u5BD2\u6E2F\u7ACB\u8A93",
+          en: "Chapter II: Oath at the Round Table"
+        },
+        narrative: {
+          "zh-TW": "\u4F60\u885D\u7834\u5BD2\u9727\u62B5\u9054\u9756\u5317\u6E2F\uFF0C\u65BC\u93AE\u5996\u53F8\u5713\u684C\u5448\u4EA4\u9F8D\u5317\u5BC6\u4EE4\u3002\u97D3\u5CB3\u5927\u90FD\u7763\u7576\u5834\u6AA2\u95B1\u9632\u52D9\uFF0C\u9080\u4F60\u5171\u540C\u5B88\u671B\u5317\u6E9F\u9632\u7DDA\u3002",
+          "zh-CN": "\u4F60\u51B2\u7834\u5BD2\u96FE\u62B5\u8FBE\u9756\u5317\u6E2F\uFF0C\u4E8E\u9547\u5996\u53F8\u5706\u684C\u5448\u4EA4\u9F99\u5317\u5BC6\u4EE4\u3002\u97E9\u5CB3\u5927\u90FD\u7763\u5F53\u573A\u68C0\u9605\u9632\u52A1\uFF0C\u9080\u4F60\u5171\u540C\u5B88\u671B\u5317\u6E9F\u9632\u7EBF\u3002",
+          en: "Breaking through the frost-mist into Jingbei Harbor, you present the writ at the Coalition Round Table before Marshal Han Yue."
+        },
+        objective: {
+          "zh-TW": "\u6CCA\u9760\u3010\u9756\u5317\u6E2F\u3011\u5411\u93AE\u5996\u53F8\u5713\u684C\u905E\u4EA4\u806F\u9632\u5BC6\u4EE4",
+          "zh-CN": "\u6CCA\u9760\u3010\u9756\u5317\u6E2F\u3011\u5411\u9547\u5996\u53F8\u5706\u684C\u9012\u4EA4\u8054\u9632\u5BC6\u4EE4",
+          en: "Dock at Jingbei Fortress Port to deliver the Coalition writ"
+        },
+        targetPortId: "jingbei",
+        rewardGold: 260,
+        rewardRep: 15,
+        rewardNotoriety: 18
+      },
+      {
+        title: {
+          "zh-TW": "\u7D42\u5377\uFF1A\u7384\u6838\u93AE\u6D77",
+          "zh-CN": "\u7EC8\u5377\uFF1A\u7384\u6838\u9547\u6D77",
+          en: "Chapter III: Cores of the Northern Watch"
+        },
+        narrative: {
+          "zh-TW": "\u9756\u5317\u56DB\u570B\u806F\u9632\u6388\u4E88\u4F60\u300C\u93AE\u6D77\u5BA2\u537F\u300D\u5FBD\u8A18\uFF0C\u4E26\u81EA\u93AE\u5996\u5EAB\u4E2D\u64A5\u51FA\u5169\u679A\u7D14\u5316\u5BD2\u5317\u5996\u6838\u8207\u8C50\u539A\u8ECD\u9909\uFF0C\u5609\u52C9\u4F60\u885B\u8B77\u842C\u6D0B\u4E4B\u529F\uFF01",
+          "zh-CN": "\u9756\u5317\u56DB\u56FD\u8054\u9632\u6388\u4E88\u4F60\u300C\u9547\u6D77\u5BA2\u537F\u300D\u5FBD\u8BB0\uFF0C\u5E76\u81EA\u9547\u5996\u5E93\u4E2D\u62E8\u51FA\u4E24\u679A\u7EAF\u5316\u5BD2\u5317\u5996\u6838\u4E0E\u4E30\u539A\u519B\u9977\uFF0C\u5609\u52C9\u4F60\u536B\u62A4\u4E07\u6D0B\u4E4B\u529F\uFF01",
+          en: "The Jingbei Coalition names you Warden of the Northern Watch, awarding war silver and two purified Northern Demon Cores from the garrison vault!"
+        },
+        objective: {
+          "zh-TW": "\u65BC\u3010\u9756\u5317\u6E2F\u3011\u9818\u53D6\u93AE\u5996\u53F8\u5609\u734E\u8207\u5BD2\u5317\u5996\u6838",
+          "zh-CN": "\u4E8E\u3010\u9756\u5317\u6E2F\u3011\u9886\u53D6\u9547\u5996\u53F8\u5609\u5956\u4E0E\u5BD2\u5317\u5996\u6838",
+          en: "Claim the Coalition commendation & Demon Cores at Jingbei Port"
+        },
+        targetPortId: "jingbei",
+        rewardGold: 360,
+        rewardRep: 20,
+        rewardNotoriety: 25,
+        rewardDemonCores: 2
+      }
+    ]
+  }
+];
+var STORY_CHAIN_BY_ID = Object.fromEntries(
+  STORY_CHAINS.map((chain) => [chain.id, chain])
+);
+var PORT_RUMORS = {
+  jinding: [
+    {
+      "zh-TW": "\u9152\u9928\u8336\u5BA2\u4F4E\u8A9E\uFF1A\u300C\u9322\u80FD\u901A\u795E\u6D3E\u5728\u91D1\u9F0E\u5916\u7063\u53E6\u6709\u4E00\u5EA7\u300E\u901A\u795E\u5225\u5CF6\u300F\uFF0C\u5C08\u6536\u56DB\u570B\u73CD\u5947\u8207\u5996\u6838\uFF0C\u9023\u5546\u6703\u9577\u8001\u90FD\u4E0D\u8F15\u6613\u5916\u50B3\uFF01\u300D",
+      "zh-CN": "\u9152\u9986\u8336\u5BA2\u4F4E\u8BED\uFF1A\u300C\u94B1\u80FD\u901A\u795E\u6D3E\u5728\u91D1\u9F0E\u5916\u6E7E\u53E6\u6709\u4E00\u5EA7\u300E\u901A\u795E\u522B\u5C9B\u300F\uFF0C\u4E13\u6536\u56DB\u56FD\u73CD\u5947\u4E0E\u5996\u6838\uFF0C\u8FDE\u5546\u4F1A\u957F\u8001\u90FD\u4E0D\u8F7B\u6613\u5916\u4F20\uFF01\u300D",
+      en: 'Tavern whisper: "The Coin-Transcendent Sect keeps a private annex isle off Jinding where rare curios and demon cores change hands behind closed doors."'
+    },
+    {
+      "zh-TW": "\u8001\u8239\u9577\u62CD\u684C\u9053\uFF1A\u300C\u6628\u591C\u6D77\u904B\u5BA2\u8239\u300E\u5E73\u6D77\u865F\u300F\u9032\u6E2F\u6642\uFF0C\u8235\u624B\u767C\u8A93\u5728\u897F\u5357\u6DF1\u6D77\u671B\u898B\u4E00\u689D\u7FE1\u7FE0\u9C57\u5149\u7684\u300E\u6EC4\u6D77\u7384\u86DF\u300F\u7FFB\u6D6A\u800C\u904E\uFF01\u300D",
+      "zh-CN": "\u8001\u8239\u957F\u62CD\u684C\u9053\uFF1A\u300C\u6628\u591C\u6D77\u8FD0\u5BA2\u8239\u300E\u5E73\u6D77\u53F7\u300F\u8FDB\u6E2F\u65F6\uFF0C\u8235\u624B\u53D1\u8A93\u5728\u897F\u5357\u6DF1\u6D77\u671B\u89C1\u4E00\u6761\u7FE1\u7FE0\u9CDE\u5149\u7684\u300E\u6CA7\u6D77\u7384\u86DF\u300F\u7FFB\u6D6A\u800C\u8FC7\uFF01\u300D",
+      en: 'An old captain slams his cup: "The packet liner Pinghai docked last night\u2014her helmsman swears an emerald-scaled Sea Serpent breached in the southwest deep!"'
+    }
+  ],
+  qingzhou: [
+    {
+      "zh-TW": "\u78BC\u982D\u8AAA\u66F8\u4EBA\u64AB\u5C3A\u9053\uFF1A\u300C\u6BCF\u9022\u6708\u5713\u5927\u6F6E\uFF0C\u6771\u5357\u528D\u6F6E\u5CF6\u4E0A\u7684\u767E\u67C4\u53E4\u528D\u4FBF\u6703\u9F4A\u9CF4\uFF0C\u8700\u5C71\u5F1F\u5B50\u7E3D\u5728\u9752\u5DDE\u6311\u9078\u4EBA\u624B\u524D\u53BB\u807D\u6F6E\u554F\u528D\u3002\u300D",
+      "zh-CN": "\u7801\u5934\u8BF4\u4E66\u4EBA\u629A\u5C3A\u9053\uFF1A\u300C\u6BCF\u9022\u6708\u5706\u5927\u6F6E\uFF0C\u4E1C\u5357\u5251\u6F6E\u5C9B\u4E0A\u7684\u767E\u67C4\u53E4\u5251\u4FBF\u4F1A\u9F50\u9E23\uFF0C\u8700\u5C71\u5F1F\u5B50\u603B\u5728\u9752\u5DDE\u6311\u9009\u4EBA\u624B\u524D\u53BB\u542C\u6F6E\u95EE\u5251\u3002\u300D",
+      en: 'Harbor storyteller: "At spring tide, a hundred ancient blades sing on Sword-Tide Isle\u2014Shushan elders in Qingzhou always seek bold captains to chart it."'
+    },
+    {
+      "zh-TW": "\u6F15\u904B\u638C\u6AC3\u7B11\u8AC7\uFF1A\u300C\u628A\u91D1\u9F0E\u6D77\u9E7D\u904B\u4F86\u9752\u5DDE\uFF0C\u518D\u8F09\u4E00\u8239\u9806\u5929\u9326\u7DDE\u8207\u53E4\u7AAF\u74F7\u56DE\u91D1\u9F0E\u6216\u6708\u4EAC\uFF0C\u9019\u689D\u822A\u7DDA\u7A69\u8CFA\u4E0D\u8CE0\uFF01\u300D",
+      "zh-CN": "\u6F15\u8FD0\u638C\u67DC\u7B11\u8C08\uFF1A\u300C\u628A\u91D1\u9F0E\u6D77\u76D0\u8FD0\u6765\u9752\u5DDE\uFF0C\u518D\u8F7D\u4E00\u8239\u987A\u5929\u9526\u7F0E\u4E0E\u53E4\u7A91\u74F7\u56DE\u91D1\u9F0E\u6216\u6708\u4EAC\uFF0C\u8FD9\u6761\u822A\u7EBF\u7A33\u8D5A\u4E0D\u8D54\uFF01\u300D",
+      en: 'Canal factor\u2019s tip: "Bring Jinding sea salt east to Qingzhou, then haul Shuntian silk and royal porcelain back west\u2014pure profit every voyage!"'
+    }
+  ],
+  longbei: [
+    {
+      "zh-TW": "\u8336\u5BEE\u8001\u5352\u58D3\u4F4E\u8072\u97F3\uFF1A\u300C\u9F8D\u5317\u57CE\u5916\u7834\u5EDF\u4E43\u662F\u5929\u9053\u76DF\u7E3D\u8235\uFF0C\u770B\u9580\u7684\u807E\u5A46\u5A46\u8033\u6735\u96D6\u80CC\uFF0C\u5929\u4E0B\u56DB\u6D77\u7684\u6697\u6A01\u6D88\u606F\u537B\u9003\u4E0D\u904E\u5979\u7684\u773C\u775B\u3002\u300D",
+      "zh-CN": "\u8336\u5BEE\u8001\u5352\u538B\u4F4E\u58F0\u97F3\uFF1A\u300C\u9F99\u5317\u57CE\u5916\u7834\u5E99\u4E43\u662F\u5929\u9053\u76DF\u603B\u8235\uFF0C\u770B\u95E8\u7684\u804B\u5A46\u5A46\u8033\u6735\u867D\u80CC\uFF0C\u5929\u4E0B\u56DB\u6D77\u7684\u6697\u6869\u6D88\u606F\u5374\u9003\u4E0D\u8FC7\u5979\u7684\u773C\u775B\u3002\u300D",
+      en: 'Veteran in the teahouse: "That ruined temple outside Longbei is Tiandao League\u2019s true hall\u2014Granny Deaf at the gate may not hear thunder, yet she misses no secret at sea."'
+    },
+    {
+      "zh-TW": "\u7926\u5546\u559D\u4E86\u4E00\u53E3\u70C8\u9152\uFF1A\u300C\u91DC\u5C71\u7384\u9435\u904B\u53BB\u9756\u5317\u6E2F\u6700\u6436\u624B\uFF0C\u93AE\u5996\u53F8\u62FF\u5B83\u4FEE\u88DC\u9435\u6BBC\u8239\uFF0C\u51FA\u624B\u5411\u4F86\u95CA\u7DBD\uFF01\u300D",
+      "zh-CN": "\u77FF\u5546\u559D\u4E86\u4E00\u53E3\u70C8\u9152\uFF1A\u300C\u91DC\u5C71\u7384\u94C1\u8FD0\u53BB\u9756\u5317\u6E2F\u6700\u62A2\u624B\uFF0C\u9547\u5996\u53F8\u62FF\u5B83\u4FEE\u8865\u94C1\u58F3\u8239\uFF0C\u51FA\u624B\u5411\u6765\u9614\u7EF0\uFF01\u300D",
+      en: 'Ore broker\u2019s tip: "Fushan black iron fetches top silver up at Jingbei Fortress\u2014the Demon-Quelling Bureau buys every ingot for their ironclads."'
+    }
+  ],
+  tsukikyo: [
+    {
+      "zh-TW": "\u6AFB\u82B1\u9152\u8086\u7684\u6D6A\u4EBA\u4F4E\u8072\u9053\uFF1A\u300C\u5F71\u6708\u6D3E\u6708\u59EC\u8FD1\u65E5\u983B\u983B\u6D3E\u5FEB\u8239\u897F\u51FA\uFF0C\u807D\u8AAA\u8207\u8FF7\u9727\u4E2D\u7684\u5F71\u9322\u5CF6\u53E4\u5370\u6709\u95DC\uFF0C\u5C0B\u5E38\u8239\u96BB\u9760\u8FD1\u4FBF\u6703\u8FF7\u822A\u3002\u300D",
+      "zh-CN": "\u6A31\u82B1\u9152\u8086\u7684\u6D6A\u4EBA\u4F4E\u58F0\u9053\uFF1A\u300C\u5F71\u6708\u6D3E\u6708\u59EC\u8FD1\u65E5\u9891\u9891\u6D3E\u5FEB\u8239\u897F\u51FA\uFF0C\u542C\u8BF4\u4E0E\u8FF7\u96FE\u4E2D\u7684\u5F71\u94B1\u5C9B\u53E4\u5370\u6709\u5173\uFF0C\u5BFB\u5E38\u8239\u53EA\u9760\u8FD1\u4FBF\u4F1A\u8FF7\u822A\u3002\u300D",
+      en: 'Ronin at the sakura inn: "Lady Yueji of the Shadow-Moon has sent swift sloops toward Shadow-Coin Isle\u2014ordinary ships lose their bearings in its mist."'
+    },
+    {
+      "zh-TW": "\u8FF4\u8239\u8239\u982D\u7B11\u9053\uFF1A\u300C\u6708\u4EAC\u7684\u82B1\u971E\u79D8\u91C0\u8207\u9280\u898B\u5C71\u9280\u9320\u904B\u5F80\u5357\u65B9\u7684\u6625\u96E8\u57CE\u8207\u91D1\u9F0E\u5CF6\uFF0C\u7E3D\u80FD\u8CE3\u51FA\u8B93\u4EBA\u7B11\u958B\u61F7\u7684\u597D\u50F9\u9322\uFF01\u300D",
+      "zh-CN": "\u56DE\u8239\u8239\u5934\u7B11\u9053\uFF1A\u300C\u6708\u4EAC\u7684\u82B1\u971E\u79D8\u917F\u4E0E\u94F6\u89C1\u5C71\u94F6\u952D\u8FD0\u5F80\u5357\u65B9\u7684\u6625\u96E8\u57CE\u4E0E\u91D1\u9F0E\u5C9B\uFF0C\u603B\u80FD\u5356\u51FA\u8BA9\u4EBA\u7B11\u5F00\u6000\u7684\u597D\u4EF7\u94B1\uFF01\u300D",
+      en: 'Kaisen skipper grins: "Hanakasumi sake and Mount Ginmi silver ingots from Tsukikyo command princely margins down in Chunyu and Jinding!"'
+    }
+  ],
+  chunyu: [
+    {
+      "zh-TW": "\u9577\u5CF0\u9738\u62F3\u6A13\u5916\u7684\u6B66\u751F\u62B1\u62F3\u7B11\u9053\uFF1A\u300C\u54B1\u9738\u62F3\u6A13\u8207\u9739\u9742\u5802\u5411\u4F86\u4E0D\u6035\u9ED1\u6F6E\u6D77\u76DC\uFF0C\u53EA\u662F\u897F\u5357\u5916\u6D77\u8FD1\u4F86\u6709\u6EC4\u6D77\u7384\u86DF\u8208\u98A8\u4F5C\u6D6A\uFF0C\u51FA\u6D77\u5F97\u591A\u5099\u706B\u7832\uFF01\u300D",
+      "zh-CN": "\u957F\u5CF0\u9738\u62F3\u697C\u5916\u7684\u6B66\u751F\u62B1\u62F3\u7B11\u9053\uFF1A\u300C\u54B1\u9738\u62F3\u697C\u4E0E\u9739\u96F3\u5802\u5411\u6765\u4E0D\u6035\u9ED1\u6F6E\u6D77\u76D7\uFF0C\u53EA\u662F\u897F\u5357\u5916\u6D77\u8FD1\u6765\u6709\u6CA7\u6D77\u7384\u86DF\u5174\u98CE\u4F5C\u6D6A\uFF0C\u51FA\u6D77\u5F97\u591A\u5907\u706B\u70AE\uFF01\u300D",
+      en: 'Disciple outside Changfeng Hegemon-Fist Hall: "We fear no Blacktide corsair, yet the Abyssal Sea Serpent stirring the southwest deep demands heavy broadsides!"'
+    },
+    {
+      "zh-TW": "\u6D0B\u884C\u8CB7\u8FA6\u4F4E\u8072\u900F\u98A8\uFF1A\u300C\u807D\u8AAA\u9577\u5CF0\u6771\u5CB8\u85CF\u8457\u4E00\u8655\u7121\u8239\u5862\u7684\u79D8\u5BC6\u6F01\u6E21\u300E\u86C7\u86BA\u6E21\u300F\uFF0C\u53EA\u6709\u81EA\u99D5\u5FEB\u8239\u7684\u8001\u6D77\u5BA2\u6478\u5F97\u9032\u53BB\u3002\u300D",
+      "zh-CN": "\u6D0B\u884C\u4E70\u529E\u4F4E\u58F0\u900F\u98CE\uFF1A\u300C\u542C\u8BF4\u957F\u5CF0\u4E1C\u5CB8\u85CF\u7740\u4E00\u5904\u65E0\u8239\u575E\u7684\u79D8\u5BC6\u6E14\u6E21\u300E\u86C7\u86BA\u6E21\u300F\uFF0C\u53EA\u6709\u81EA\u9A7E\u5FEB\u8239\u7684\u8001\u6D77\u5BA2\u6478\u5F97\u8FDB\u53BB\u3002\u300D",
+      en: 'Guild comprador whispers: "A hidden fishing landing called Sheran Cove lies along Changfeng\u2019s eastern shore\u2014no ferries run there, only lone captains find it."'
+    }
+  ],
+  jingbei: [
+    {
+      "zh-TW": "\u93AE\u5996\u53F8\u6821\u5C09\u64E6\u62ED\u9577\u5200\u9053\uFF1A\u300C\u56DB\u570B\u4F7F\u7BC0\u6BCF\u5B63\u7686\u805A\u65BC\u9756\u5317\u76DF\u7D04\u5713\u684C\uFF0C\u51E1\u80FD\u64CA\u9000\u5317\u6E9F\u5996\u6BCD\u8266\u6216\u737B\u4E0A\u5BD2\u5317\u5996\u6838\u7684\u8239\u9577\uFF0C\u56DB\u570B\u7686\u6703\u539A\u52A0\u8912\u734E\uFF01\u300D",
+      "zh-CN": "\u9547\u5996\u53F8\u6821\u5C09\u64E6\u62ED\u957F\u5200\u9053\uFF1A\u300C\u56DB\u56FD\u4F7F\u8282\u6BCF\u5B63\u7686\u805A\u4E8E\u9756\u5317\u76DF\u7EA6\u5706\u684C\uFF0C\u51E1\u80FD\u51FB\u9000\u5317\u6E9F\u5996\u6BCD\u8230\u6216\u732E\u4E0A\u5BD2\u5317\u5996\u6838\u7684\u8239\u957F\uFF0C\u56DB\u56FD\u7686\u4F1A\u539A\u52A0\u8912\u5956\uFF01\u300D",
+      en: 'Garrison officer whets his blade: "Envoys of all Four Kingdoms meet at the Jingbei Round Table\u2014captains who slay the Dreadnought or deliver Demon Cores earn universal acclaim."'
+    },
+    {
+      "zh-TW": "\u5BD2\u6D77\u77AD\u671B\u624B\u54C8\u6C23\u9053\uFF1A\u300C\u5317\u65B9\u5BD2\u9727\u4E00\u964D\uFF0C\u8239\u901F\u4FBF\u6703\u9072\u6EEF\uFF0C\u552F\u6709\u9806\u98A8\u6EFF\u5E06\u6216\u501F\u6587\u8056\u66F8\u9662\u7684\u5947\u9580\u501F\u98A8\u9663\u65B9\u80FD\u7834\u9727\u800C\u884C\u3002\u300D",
+      "zh-CN": "\u5BD2\u6D77\u77AD\u671B\u624B\u54C8\u6C14\u9053\uFF1A\u300C\u5317\u65B9\u5BD2\u96FE\u4E00\u964D\uFF0C\u8239\u901F\u4FBF\u4F1A\u8FDF\u6EDE\uFF0C\u552F\u6709\u987A\u98CE\u6EE1\u5E06\u6216\u501F\u6587\u5723\u4E66\u9662\u7684\u5947\u95E8\u501F\u98CE\u9635\u65B9\u80FD\u7834\u96FE\u800C\u884C\u3002\u300D",
+      en: 'Northern lookout shivers: "When Frost Mist settles over the strait, only a broad reach\u2014or the Academy\u2019s Qimen Borrowed-Gale\u2014keeps a hull flying."'
+    }
+  ],
+  blacktide: [
+    {
+      "zh-TW": "\u9ED1\u6F6E\u9152\u9928\u88E1\u7368\u773C\u6C34\u624B\u7370\u7B11\uFF1A\u300C\u6D77\u76DC\u738B\u76DF\u7684\u898F\u77E9\u5F88\u7C21\u55AE\u2014\u2014\u60F3\u96C7\u6700\u6703\u64AC\u6C89\u8239\u6697\u683C\u7684\u9ED1\u6F6E\u6D77\u76DC\u773E\uFF0C\u5168\u842C\u6D0B\u5C31\u53EA\u6709\u9ED1\u6F6E\u4E4B\u6E2F\u627E\u5F97\u5230\uFF01\u300D",
+      "zh-CN": "\u9ED1\u6F6E\u9152\u9986\u91CC\u72EC\u773C\u6C34\u624B\u72DE\u7B11\uFF1A\u300C\u6D77\u76D7\u738B\u76DF\u7684\u89C4\u77E9\u5F88\u7B80\u5355\u2014\u2014\u60F3\u96C7\u6700\u4F1A\u64AC\u6C89\u8239\u6697\u683C\u7684\u9ED1\u6F6E\u6D77\u76D7\u4F17\uFF0C\u5168\u4E07\u6D0B\u5C31\u53EA\u6709\u9ED1\u6F6E\u4E4B\u6E2F\u627E\u5F97\u5230\uFF01\u300D",
+      en: 'One-eyed corsair cackles: "Want Blacktide raiders who know every hidden bullion locker on a sinking hull? You\u2019ll only hire \u2019em right here in Blacktide Haven!"'
+    },
+    {
+      "zh-TW": "\u8D70\u79C1\u8235\u624B\u58D3\u4F4E\u5E3D\u6CBF\uFF1A\u300C\u65B7\u9B42\u6C34\u9053\u5357\u5317\u5169\u6F29\u541E\u904E\u4E0D\u5C11\u8CAA\u5FC3\u5546\u8239\uFF0C\u4F46\u807D\u8AAA\u6EC4\u6D77\u7384\u86DF\u5B88\u8457\u7684\u897F\u5357\u6DF1\u6D77\u88E1\uFF0C\u6F02\u8457\u9023\u6D77\u76DC\u738B\u90FD\u773C\u7D05\u7684\u79D8\u5BF6\uFF01\u300D",
+      "zh-CN": "\u8D70\u79C1\u8235\u624B\u538B\u4F4E\u5E3D\u6CBF\uFF1A\u300C\u65AD\u9B42\u6C34\u9053\u5357\u5317\u4E24\u6F29\u541E\u8FC7\u4E0D\u5C11\u8D2A\u5FC3\u5546\u8239\uFF0C\u4F46\u542C\u8BF4\u6CA7\u6D77\u7384\u86DF\u5B88\u7740\u7684\u897F\u5357\u6DF1\u6D77\u91CC\uFF0C\u6F02\u7740\u8FDE\u6D77\u76D7\u738B\u90FD\u773C\u7EA2\u7684\u79D8\u5B9D\uFF01\u300D",
+      en: 'Smuggler tilts his hat: "Soul-Severing Strait\u2019s whirlpools swallow greedy hulls, yet the southwest deep haunted by the Sea Serpent holds relics even Pirate Kings covet."'
+    }
+  ],
+  jianchao: [
+    {
+      "zh-TW": "\u6D77\u98A8\u63A0\u904E\u9D9A\u5DBC\u5CED\u58C1\uFF0C\u6B98\u528D\u8F15\u9CF4\u5F77\u5F7F\u5728\u8A34\u8AAA\u767E\u5E74\u524D\u8700\u5C71\u5148\u8CE2\u65BC\u6B64\u65AC\u86DF\u93AE\u6D77\u7684\u820A\u4E8B\u3002",
+      "zh-CN": "\u6D77\u98CE\u63A0\u8FC7\u9E57\u5C7F\u5CED\u58C1\uFF0C\u6B8B\u5251\u8F7B\u9E23\u4EFF\u4F5B\u5728\u8BC9\u8BF4\u767E\u5E74\u524D\u8700\u5C71\u5148\u8D24\u4E8E\u6B64\u65A9\u86DF\u9547\u6D77\u7684\u65E7\u4E8B\u3002",
+      en: "Sea winds sweep across Osprey Islet\u2019s cliffs, humming through ancient blades that once stood watch over the eastern sea."
+    },
+    {
+      "zh-TW": "\u7901\u77F3\u9593\u523B\u8457\u4E00\u884C\u528D\u75D5\uFF1A\u300C\u528D\u9CF4\u6771\u5357\uFF0C\u8B5C\u6B78\u9752\u5DDE\u2014\u2014\u6709\u7DE3\u5BA2\u537F\u53EF\u6191\u6B64\u5370\u8D74\u9752\u5DDE\u528D\u5EEC\u8986\u547D\u3002\u300D",
+      "zh-CN": "\u7901\u77F3\u95F4\u523B\u7740\u4E00\u884C\u5251\u75D5\uFF1A\u300C\u5251\u9E23\u4E1C\u5357\uFF0C\u8C31\u5F52\u9752\u5DDE\u2014\u2014\u6709\u7F18\u5BA2\u537F\u53EF\u51ED\u6B64\u5370\u8D74\u9752\u5DDE\u5251\u5E90\u8986\u547D\u3002\u300D",
+      en: 'Sword-carved inscription on the cliff: "When blades sing in the southeast, bear the ledger back to Qingzhou\u2019s Sword Pavilion."'
+    }
+  ],
+  yingqian: [
+    {
+      "zh-TW": "\u6F6E\u9000\u6642\u9732\u51FA\u534A\u622A\u820A\u671D\u9285\u9322\u7891\uFF0C\u7891\u9670\u6697\u523B\u5F71\u6708\u7D0B\uFF0C\u4F3C\u8207\u6708\u4EAC\u5F71\u6708\u6D3E\u7684\u79D8\u53F2\u76F8\u9023\u3002",
+      "zh-CN": "\u6F6E\u9000\u65F6\u9732\u51FA\u534A\u622A\u65E7\u671D\u94DC\u94B1\u7891\uFF0C\u7891\u9634\u6697\u523B\u5F71\u6708\u7EB9\uFF0C\u4F3C\u4E0E\u6708\u4EAC\u5F71\u6708\u6D3E\u7684\u79D8\u53F2\u76F8\u8FDE\u3002",
+      en: "Low tide exposes a half-submerged coin stele bearing a Shadow-Moon crest linked to Tsukikyo\u2019s hidden chronicles."
+    },
+    {
+      "zh-TW": "\u6D77\u9727\u88E1\u96B1\u7D04\u50B3\u4F86\u53E4\u8001\u7B97\u76E4\u8072\uFF0C\u8001\u6C34\u624B\u7686\u8A00\u5F71\u9322\u5CF6\u66FE\u662F\u9322\u80FD\u901A\u795E\u6D3E\u8207\u6708\u51FA\u6697\u4F7F\u4EA4\u5272\u9280\u9320\u7684\u79D8\u6E2F\u3002",
+      "zh-CN": "\u6D77\u96FE\u91CC\u9690\u7EA6\u4F20\u6765\u53E4\u8001\u7B97\u76D8\u58F0\uFF0C\u8001\u6C34\u624B\u7686\u8A00\u5F71\u94B1\u5C9B\u66FE\u662F\u94B1\u80FD\u901A\u795E\u6D3E\u4E0E\u6708\u51FA\u6697\u4F7F\u4EA4\u5272\u94F6\u952D\u7684\u79D8\u6E2F\u3002",
+      en: "Phantom abacus clicks drift through the mist\u2014old salts say Shadow-Coin Isle was once a clandestine clearinghouse between Jinding and Moonrise."
+    }
+  ],
+  fengbei: [
+    {
+      "zh-TW": "\u5CF0\u5317\u5E02\u78BC\u982D\u7684\u8AAA\u66F8\u7FC1\u9053\uFF1A\u300C\u54B1\u9577\u5CF0\u5317\u6E2F\u5411\u4F86\u5546\u8CC8\u96F2\u96C6\uFF0C\u8FD1\u4F86\u537B\u5E38\u6709\u9ED1\u6F6E\u8D70\u79C1\u5BA2\u5728\u68E7\u623F\u6697\u6E21\u8CA8\u55AE\u3002\u300D",
+      "zh-CN": "\u5CF0\u5317\u5E02\u7801\u5934\u7684\u8BF4\u4E66\u7FC1\u9053\uFF1A\u300C\u54B1\u957F\u5CF0\u5317\u6E2F\u5411\u6765\u5546\u8D3E\u4E91\u96C6\uFF0C\u8FD1\u6765\u5374\u5E38\u6709\u9ED1\u6F6E\u8D70\u79C1\u5BA2\u5728\u6808\u623F\u6697\u6E21\u8D27\u5355\u3002\u300D",
+      en: 'Harbor chronicler at Fengbei City: "Changfeng\u2019s northern port bustles with trade\u2014yet Blacktide smugglers now swap ciphered manifests in the warehouses."'
+    },
+    {
+      "zh-TW": "\u904E\u8DEF\u5BA2\u8239\u300E\u5E73\u6D77\u865F\u300F\u7684\u6C34\u624B\u559D\u8457\u8336\u8AAA\uFF1A\u300C\u5F9E\u5CF0\u5317\u5E02\u51FA\u6E2F\u4E0D\u4E45\u4FBF\u903C\u8FD1\u6EC4\u6D77\u7384\u86DF\u51FA\u6C92\u7684\u897F\u5357\u6DF1\u6D77\uFF0C\u6700\u597D\u7D50\u4F34\u8B77\u822A\u518D\u95D6\uFF01\u300D",
+      "zh-CN": "\u8FC7\u8DEF\u5BA2\u8239\u300E\u5E73\u6D77\u53F7\u300F\u7684\u6C34\u624B\u559D\u7740\u8336\u8BF4\uFF1A\u300C\u4ECE\u5CF0\u5317\u5E02\u51FA\u6E2F\u4E0D\u4E45\u4FBF\u903C\u8FD1\u6CA7\u6D77\u7384\u86DF\u51FA\u6CA1\u7684\u897F\u5357\u6DF1\u6D77\uFF0C\u6700\u597D\u7ED3\u4F34\u62A4\u822A\u518D\u95EF\uFF01\u300D",
+      en: 'Sailor off the packet Pinghai warns: "Sailing out from Fengbei City puts you near the Abyssal Sea Serpent\u2019s hunting grounds\u2014bring escort frigates!"'
+    }
+  ],
+  silvercross: [
+    {
+      "zh-TW": "\u9280\u6E21\u6E21\u53E3\u7684\u8001\u6F01\u7FC1\u6307\u8457\u5317\u9762\u8AAA\uFF1A\u300C\u5929\u6C23\u6674\u6717\u6642\uFF0C\u5F9E\u9280\u6E21\u5317\u5D16\u80FD\u671B\u898B\u9756\u5317\u6E2F\u7684\u70FD\u706B\uFF0C\u4E5F\u80FD\u807D\u898B\u8700\u5C71\u5206\u58C7\u528D\u4FEE\u6668\u7DF4\u7684\u96F7\u9CF4\u3002\u300D",
+      "zh-CN": "\u94F6\u6E21\u6E21\u53E3\u7684\u8001\u6E14\u7FC1\u6307\u7740\u5317\u9762\u8BF4\uFF1A\u300C\u5929\u6C14\u6674\u6717\u65F6\uFF0C\u4ECE\u94F6\u6E21\u5317\u5D16\u80FD\u671B\u89C1\u9756\u5317\u6E2F\u7684\u70FD\u706B\uFF0C\u4E5F\u80FD\u542C\u89C1\u8700\u5C71\u5206\u575B\u5251\u4FEE\u6668\u7EC3\u7684\u96F7\u9E23\u3002\u300D",
+      en: 'Silvercross ferryman points north: "On clear mornings you can spot Jingbei\u2019s watch-beacons from our cliffs and hear Shushan adepts calling thunder."'
+    },
+    {
+      "zh-TW": "\u5546\u65C5\u8336\u8086\u6D41\u50B3\uFF1A\u300C\u51E1\u662F\u525B\u5F9E\u9280\u6E21\u93AE\u51FA\u767C\u7684\u8239\u9577\uFF0C\u82E5\u5148\u62DC\u8A2A\u8700\u5C71\u5206\u58C7\u9818\u4E0B\u554F\u528D\u4E4B\u8A17\uFF0C\u4FBF\u80FD\u4E00\u8DEF\u5F9E\u528D\u6F6E\u5CF6\u63DA\u540D\u81F3\u9752\u5DDE\uFF01\u300D",
+      "zh-CN": "\u5546\u65C5\u8336\u8086\u6D41\u4F20\uFF1A\u300C\u51E1\u662F\u521A\u4ECE\u94F6\u6E21\u9547\u51FA\u53D1\u7684\u8239\u957F\uFF0C\u82E5\u5148\u62DC\u8BBF\u8700\u5C71\u5206\u575B\u9886\u4E0B\u95EE\u5251\u4E4B\u6258\uFF0C\u4FBF\u80FD\u4E00\u8DEF\u4ECE\u5251\u6F6E\u5C9B\u626C\u540D\u81F3\u9752\u5DDE\uFF01\u300D",
+      en: 'Teahouse rumor: "Captains who accept the Silvercross Sanctuary\u2019s Sword-Tide quest earn renown all the way to Qingzhou City."'
+    }
+  ],
+  sheran: [
+    {
+      "zh-TW": "\u86C7\u86BA\u6E21\u7684\u96B1\u4E16\u6F01\u7236\u64FA\u624B\u9053\uFF1A\u300C\u6B64\u5730\u7121\u5B98\u7A05\u3001\u7121\u8239\u5862\uFF0C\u552F\u7368\u5076\u723E\u6F02\u4F86\u897F\u5357\u6DF1\u6D77\u7384\u86DF\u892A\u4E0B\u7684\u9748\u9C57\u8207\u53E4\u8239\u6B98\u5BF6\u3002\u300D",
+      "zh-CN": "\u86C7\u86BA\u6E21\u7684\u9690\u4E16\u6E14\u7236\u6446\u624B\u9053\uFF1A\u300C\u6B64\u5730\u65E0\u5B98\u7A0E\u3001\u65E0\u8239\u575E\uFF0C\u552F\u72EC\u5076\u5C14\u6F02\u6765\u897F\u5357\u6DF1\u6D77\u7384\u86DF\u892A\u4E0B\u7684\u7075\u9CDE\u4E0E\u53E4\u8239\u6B8B\u5B9D\u3002\u300D",
+      en: 'Reclusive fisherman at Sheran Cove: "No harbor taxes or shipyards here\u2014just quiet shelter and the occasional relic washed in from the Sea Serpent\u2019s trench."'
+    },
+    {
+      "zh-TW": "\u6E21\u53E3\u77F3\u5C4B\u7559\u8457\u6C5F\u6E56\u524D\u8F29\u7684\u58A8\u8DE1\uFF1A\u300C\u5317\u671B\u6625\u96E8\u9738\u62F3\u6A13\uFF0C\u6771\u907F\u9ED1\u6F6E\u65B7\u9B42\u6F29\uFF0C\u81EA\u99D5\u5B64\u821F\u8005\u53EF\u5728\u6B64\u907F\u98A8\u6574\u5E06\u3002\u300D",
+      "zh-CN": "\u6E21\u53E3\u77F3\u5C4B\u7559\u7740\u6C5F\u6E56\u524D\u8F88\u7684\u58A8\u8FF9\uFF1A\u300C\u5317\u671B\u6625\u96E8\u9738\u62F3\u697C\uFF0C\u4E1C\u907F\u9ED1\u6F6E\u65AD\u9B42\u6F29\uFF0C\u81EA\u9A7E\u5B64\u821F\u8005\u53EF\u5728\u6B64\u907F\u98CE\u6574\u5E06\u3002\u300D",
+      en: 'Brush-note on the cove hut: "North lies Chunyu\u2019s Hegemon-Fist Hall, east the Soul-Severing whirlpools\u2014lone captains shelter safe within Sheran Cove."'
+    }
+  ]
+};
 
 // src/shared/sim.ts
 var WORLD_CLAMP_X = WORLD_HALF_X - 60;
@@ -3186,6 +3654,9 @@ var DEMON_MAX_WAYPOINT_Z = gridToWorldZ(13);
 var DEMON_BOSS_HOME_X = gridToWorldX(28);
 var DEMON_BOSS_HOME_Z = gridToWorldZ(6);
 var DEMON_BOSS_ID = "boss-demon-dreadnought";
+var SEA_SERPENT_HOME_X = gridToWorldX(14);
+var SEA_SERPENT_HOME_Z = gridToWorldZ(27);
+var SEA_SERPENT_ID = "boss-sea-serpent";
 var WEATHER_WEIGHTS = [
   { kind: "clear", weight: 3 },
   { kind: "monsoon", weight: 3 },
@@ -3302,6 +3773,10 @@ function reloadTimeForLevel(cannonUpgrade) {
 function upgradeCost(currentLevel) {
   if (currentLevel >= UPGRADE_MAX_LEVEL) return 0;
   return UPGRADE_BASE_COST * Math.max(1, currentLevel);
+}
+function repairHullCost(ship, freeRepair = false) {
+  if (ship.hp >= ship.maxHp || freeRepair) return 0;
+  return Math.max(10, Math.ceil((ship.maxHp - ship.hp) * 0.45));
 }
 function veteranMultiplier(ship) {
   return 1 + ship.crew.filter((c) => c === "veteran").length * 0.18;
@@ -3486,6 +3961,17 @@ function createShip(opts) {
       }
     }
   }
+  const storyProgress = {};
+  if (opts.storyProgress) {
+    for (const [chainId, rawStage] of Object.entries(opts.storyProgress)) {
+      const chain = STORY_CHAIN_BY_ID[chainId];
+      if (!chain) continue;
+      const stage = Math.floor(Number(rawStage));
+      if (Number.isFinite(stage) && stage > 0) {
+        storyProgress[chainId] = clampNumber(stage, 0, chain.chapters.length);
+      }
+    }
+  }
   return {
     id: opts.id,
     uid: opts.uid ?? null,
@@ -3541,6 +4027,7 @@ function createShip(opts) {
     escortCooldowns,
     formation: opts.formation === "line" || opts.formation === "wedge" || opts.formation === "crane" ? opts.formation : "line",
     kingdomRep,
+    storyProgress,
     input: createEmptyInput()
   };
 }
@@ -3642,6 +4129,35 @@ function spawnDemonBoss(world2) {
   boss.aiTargetZ = pos.z;
   world2.ships.set(boss.id, boss);
   return boss;
+}
+function spawnSeaSerpent(world2) {
+  const nudged = nudgeClearOfPorts(SEA_SERPENT_HOME_X, SEA_SERPENT_HOME_Z, 48, world2.ports);
+  const pos = findNearestWater(nudged.x, nudged.z);
+  const serpent = createShip({
+    id: SEA_SERPENT_ID,
+    name: "\u6EC4\u6D77\u7384\u86DF\u30FB\u842C\u6D0B\u7384\u9C57",
+    kind: "demon",
+    shipClass: "treasure",
+    kingdom: "outlaw",
+    color: "#10b981",
+    x: pos.x,
+    z: pos.z,
+    heading: Math.atan2(-pos.x, -pos.z),
+    hullUpgrade: 2,
+    cannonUpgrade: 2,
+    sailUpgrade: 2
+  });
+  serpent.maxHp = 780;
+  serpent.hp = 780;
+  serpent.isBoss = true;
+  serpent.isSeaSerpent = true;
+  serpent.bossPulseCooldown = 12;
+  serpent.sailLevel = 2;
+  serpent.cargoGold = 220;
+  serpent.aiTargetX = pos.x;
+  serpent.aiTargetZ = pos.z;
+  world2.ships.set(serpent.id, serpent);
+  return serpent;
 }
 function defaultAiCargoGold(kind) {
   if (kind === "merchant") return 85;
@@ -3769,6 +4285,8 @@ function createWorld(seedWindAngle = Math.PI * 0.28) {
     timeOfDay: 0.18,
     bossRespawnTimer: 0,
     bossDamageByShip: {},
+    serpentRespawnTimer: 0,
+    serpentDamageByShip: {},
     marketEvent: initialBoom ? {
       ...initialBoom,
       goodIds: [...initialBoom.goodIds],
@@ -3807,6 +4325,7 @@ function createWorld(seedWindAngle = Math.PI * 0.28) {
     world2.ships.set(ship.id, ship);
   }
   spawnDemonBoss(world2);
+  spawnSeaSerpent(world2);
   spawnSeaEncounter(world2);
   for (let i = 0; i < MIN_RELIC_CHESTS; i++) {
     spawnRelicChest(world2);
@@ -3876,7 +4395,62 @@ function handleShipSunk(world2, attacker, victim, callbacks = {}) {
     text: sinkText.en,
     textI18n: sinkText
   });
-  if (victim.isBoss) {
+  if (victim.isSeaSerpent) {
+    const defeatText = trilingual(
+      "\u3010\u6EC4\u6D77\u7384\u86DF\u30FB\u842C\u6D0B\u7384\u9C57\u3011\u5DF2\u88AB\u8A0E\u4F10\uFF01\u6240\u6709\u53C3\u6230\u8239\u9577\u7372\u5F97 320 \u5169\u8CDE\u9280\u3001\u8072\u671B +40\u3001\u56DB\u570B\u8072\u671B +15 \u8207\u5BD2\u5317\u5996\u6838 \xD71\uFF01",
+      "\u3010\u6CA7\u6D77\u7384\u86DF\u30FB\u4E07\u6D0B\u7384\u9CDE\u3011\u5DF2\u88AB\u8BA8\u4F10\uFF01\u6240\u6709\u53C2\u6218\u8239\u957F\u83B7\u5F97 320 \u4E24\u8D4F\u94F6\u3001\u58F0\u671B +40\u3001\u56DB\u56FD\u58F0\u671B +15 \u4E0E\u5BD2\u5317\u5996\u6838 \xD71\uFF01",
+      "Abyssal Sea Serpent slain! All contributing captains earn 320 taels, +40 Renown, +15 Four-Kingdom Rep & 1 Demon Core!"
+    );
+    world2.pendingEvents.push({
+      type: "boss_defeat",
+      x: victim.x,
+      y: 4,
+      z: victim.z,
+      shipId: attacker?.id,
+      targetId: victim.id,
+      amount: 320,
+      text: defeatText.en,
+      textI18n: defeatText
+    });
+    for (const [shipId, dmgDealt] of Object.entries(world2.serpentDamageByShip)) {
+      if (!dmgDealt || dmgDealt <= 0) continue;
+      const contributor = world2.ships.get(shipId);
+      if (!contributor || contributor.kind !== "player") continue;
+      contributor.treasuryGold += 320;
+      contributor.notoriety += 40;
+      contributor.demonCores += 1;
+      contributor.kingdomRep.republic = (contributor.kingdomRep.republic ?? 0) + 15;
+      contributor.kingdomRep.shuntian = (contributor.kingdomRep.shuntian ?? 0) + 15;
+      contributor.kingdomRep.moonrise = (contributor.kingdomRep.moonrise ?? 0) + 15;
+      contributor.kingdomRep.changfeng = (contributor.kingdomRep.changfeng ?? 0) + 15;
+      if (contributor.id !== attacker?.id && contributor.activeQuestId) {
+        const quest = QUEST_BY_ID[contributor.activeQuestId];
+        if (quest && quest.kind === "bounty" && quest.targetShipKind === "demon") {
+          const targetCount = quest.targetCount ?? 1;
+          contributor.questProgress = Math.min(targetCount, contributor.questProgress + 1);
+        }
+      }
+      if (contributor.uid) {
+        callbacks.onCaptainStateChanged?.(contributor);
+      }
+    }
+    const serpentRelics = [
+      { dx: -18, dz: -10, gold: 200 },
+      { dx: 18, dz: 12, gold: 200 }
+    ];
+    for (const d of serpentRelics) {
+      spawnFlotsamChest(world2, {
+        x: clampNumber(victim.x + d.dx, -WORLD_CLAMP_X + 20, WORLD_CLAMP_X - 20),
+        z: clampNumber(victim.z + d.dz, -WORLD_CLAMP_Z + 20, WORLD_CLAMP_Z - 20),
+        gold: d.gold,
+        isPlunder: false,
+        isRelic: true
+      });
+    }
+    world2.serpentDamageByShip = {};
+    world2.serpentRespawnTimer = 95;
+    world2.ships.delete(victim.id);
+  } else if (victim.isBoss) {
     const defeatText = trilingual(
       "\u3010\u7384\u51B0\u4E03\u5C3E\u5996\u6BCD\u8266\u3011\u5DF2\u88AB\u8A0E\u4F10\uFF01\u6240\u6709\u53C3\u6230\u8239\u9577\u7372\u5F97 350 \u5169\u8CDE\u9280\u3001\u8072\u671B +45 \u8207\u5BD2\u5317\u5996\u6838 \xD72\uFF01",
       "\u3010\u7384\u51B0\u4E03\u5C3E\u5996\u6BCD\u8230\u3011\u5DF2\u88AB\u8BA8\u4F10\uFF01\u6240\u6709\u53C2\u6218\u8239\u957F\u83B7\u5F97 350 \u4E24\u8D4F\u94F6\u3001\u58F0\u671B +45 \u4E0E\u5BD2\u5317\u5996\u6838 \xD72\uFF01",
@@ -3941,7 +4515,9 @@ function applyDirectDamage(world2, attacker, target, rawDamage, callbacks) {
   const dmg = Math.max(1, Math.round(rawDamage * (1 - red)));
   target.hp = Math.max(0, target.hp - dmg);
   target.lastAttackerId = attacker.id;
-  if (target.isBoss) {
+  if (target.isSeaSerpent) {
+    world2.serpentDamageByShip[attacker.id] = (world2.serpentDamageByShip[attacker.id] ?? 0) + dmg;
+  } else if (target.isBoss) {
     world2.bossDamageByShip[attacker.id] = (world2.bossDamageByShip[attacker.id] ?? 0) + dmg;
   }
   world2.pendingEvents.push({
@@ -4314,6 +4890,36 @@ function applyPortAction(world2, ship, payload) {
       world2.pendingEvents.push(event);
       return { ok: true, messageI18n: msg, event };
     }
+    case "repair_hull": {
+      if (!port2) return { ok: false, error: "Must be docked at a port to repair hull." };
+      if (ship.hp >= ship.maxHp) {
+        return { ok: false, error: "Hull is already at full integrity." };
+      }
+      const freeRepair = getKingdomRank(ship.kingdomRep[port2.kingdom] ?? 0).freeRepair;
+      const cost = repairHullCost(ship, freeRepair);
+      if (ship.treasuryGold < cost) {
+        return { ok: false, error: "Not enough silver in treasury." };
+      }
+      ship.treasuryGold -= cost;
+      ship.hp = ship.maxHp;
+      const msg = trilingual(
+        `\u8239\u9AD4\u5DF2\u65BC ${port2.name["zh-TW"]} \u4FEE\u88DC\u5B8C\u597D\uFF01`,
+        `\u8239\u4F53\u5DF2\u4E8E ${port2.name["zh-CN"]} \u4FEE\u8865\u5B8C\u597D\uFF01`,
+        `Hull fully repaired at ${port2.name.en}!`
+      );
+      const event = {
+        type: "upgrade",
+        x: ship.x,
+        y: 4,
+        z: ship.z,
+        shipId: ship.id,
+        amount: cost,
+        text: msg.en,
+        textI18n: msg
+      };
+      world2.pendingEvents.push(event);
+      return { ok: true, messageI18n: msg, event };
+    }
     case "hire_crew": {
       if (!port2) return { ok: false, error: "Must be docked at a port to recruit crew." };
       const crewId = payload.crewId;
@@ -4599,6 +5205,69 @@ function applyPortAction(world2, ship, payload) {
         )
       };
     }
+    case "advance_story": {
+      const storyId = payload.storyId;
+      const chain = storyId ? STORY_CHAIN_BY_ID[storyId] : void 0;
+      if (!storyId || !chain) {
+        return { ok: false, error: "Unknown story chain." };
+      }
+      const stage = ship.storyProgress[storyId] ?? 0;
+      if (stage >= chain.chapters.length) {
+        return { ok: false, error: "Story chain already completed." };
+      }
+      const chapter = chain.chapters[stage];
+      const targetPort = PORT_BY_ID[chapter.targetPortId];
+      const atTargetPort = ship.dockedPortId === chapter.targetPortId || port2?.id === chapter.targetPortId || (targetPort ? Math.hypot(ship.x - targetPort.x, ship.z - targetPort.z) <= targetPort.harborRadius : false);
+      if (!atTargetPort) {
+        const portLabel = targetPort ? targetPort.name.en : chapter.targetPortId;
+        return { ok: false, error: `Must be at ${portLabel} to advance this chapter.` };
+      }
+      ship.storyProgress[storyId] = stage + 1;
+      ship.treasuryGold += chapter.rewardGold;
+      ship.kingdomRep[chain.kingdom] = (ship.kingdomRep[chain.kingdom] ?? 0) + chapter.rewardRep;
+      ship.notoriety += chapter.rewardNotoriety;
+      if (chapter.rewardDemonCores && chapter.rewardDemonCores > 0) {
+        ship.demonCores += chapter.rewardDemonCores;
+      }
+      const coreSuffixTW = chapter.rewardDemonCores ? `\u3001\u5996\u6838 \xD7${chapter.rewardDemonCores}` : "";
+      const coreSuffixCN = chapter.rewardDemonCores ? `\u3001\u5996\u6838 \xD7${chapter.rewardDemonCores}` : "";
+      const coreSuffixEN = chapter.rewardDemonCores ? `, +${chapter.rewardDemonCores} Demon Cores` : "";
+      const msg = trilingual(
+        `${chain.title["zh-TW"]}\u30FB${chapter.title["zh-TW"]}\u5B8C\u6210\uFF01\u7372\u5F97 ${chapter.rewardGold} \u5169\u3001\u52E2\u529B\u8072\u671B +${chapter.rewardRep}\u3001\u540D\u8072 +${chapter.rewardNotoriety}${coreSuffixTW}`,
+        `${chain.title["zh-CN"]}\u30FB${chapter.title["zh-CN"]}\u5B8C\u6210\uFF01\u83B7\u5F97 ${chapter.rewardGold} \u4E24\u3001\u52BF\u529B\u58F0\u671B +${chapter.rewardRep}\u3001\u540D\u58F0 +${chapter.rewardNotoriety}${coreSuffixCN}`,
+        `${chain.title.en} \u2014 ${chapter.title.en} complete! +${chapter.rewardGold} taels, +${chapter.rewardRep} Rep, +${chapter.rewardNotoriety} Renown${coreSuffixEN}`
+      );
+      const event = {
+        type: "discovery",
+        x: ship.x,
+        y: 5,
+        z: ship.z,
+        shipId: ship.id,
+        portId: chapter.targetPortId,
+        amount: chapter.rewardGold,
+        text: msg.en,
+        textI18n: msg
+      };
+      world2.pendingEvents.push(event);
+      return { ok: true, messageI18n: msg, event };
+    }
+    case "hear_rumor": {
+      if (!port2) {
+        return { ok: false, error: "Must be docked at a port to hear tavern rumors." };
+      }
+      const rumors = PORT_RUMORS[port2.id];
+      if (!rumors || rumors.length === 0) {
+        return { ok: false, error: "No tavern rumors available at this port." };
+      }
+      const rumor = rumors[world2.tick % rumors.length];
+      const rumorKey = `rumor:${port2.id}`;
+      if (!ship.visitedEvents.includes(rumorKey)) {
+        ship.visitedEvents.push(rumorKey);
+        ship.notoriety += 5;
+        ship.kingdomRep[port2.kingdom] = (ship.kingdomRep[port2.kingdom] ?? 0) + 3;
+      }
+      return { ok: true, messageI18n: rumor };
+    }
     default:
       return { ok: false, error: "Unknown port action." };
   }
@@ -4620,7 +5289,7 @@ function updateAiShip(world2, ship, dt) {
     if (ship.kind === "merchant" && other.id !== ship.lastAttackerId) continue;
     if (ship.kind === "pirate" && (other.kind === "pirate" || other.kind === "demon")) continue;
     if (ship.kind === "demon" && (other.kind === "demon" || other.kind === "pirate")) continue;
-    if (ship.kind === "demon" && other.z > DEMON_MIN_PATROL_Z + 40) continue;
+    if (ship.kind === "demon" && !ship.isSeaSerpent && other.z > DEMON_MIN_PATROL_Z + 40) continue;
     const d = Math.hypot(other.x - ship.x, other.z - ship.z);
     if (d < bestDist) {
       bestDist = d;
@@ -4660,15 +5329,15 @@ function updateAiShip(world2, ship, dt) {
     ship.sailLevel = ship.kind === "merchant" ? 1 : 2;
     if (ship.aiTimer <= 0 || Math.hypot(ship.aiTargetX - ship.x, ship.aiTargetZ - ship.z) < 120) {
       ship.aiTimer = 10 + Math.random() * 10;
-      const hx = ship.isBoss ? DEMON_BOSS_HOME_X : home?.homeX ?? gridToWorldX(30);
-      const hz = ship.isBoss ? DEMON_BOSS_HOME_Z : home?.homeZ ?? gridToWorldZ(25);
-      const pr = ship.isBoss ? 900 : home?.patrolRadius ?? 1200;
+      const hx = ship.isSeaSerpent ? SEA_SERPENT_HOME_X : ship.isBoss ? DEMON_BOSS_HOME_X : home?.homeX ?? gridToWorldX(30);
+      const hz = ship.isSeaSerpent ? SEA_SERPENT_HOME_Z : ship.isBoss ? DEMON_BOSS_HOME_Z : home?.homeZ ?? gridToWorldZ(25);
+      const pr = ship.isSeaSerpent ? 1100 : ship.isBoss ? 900 : home?.patrolRadius ?? 1200;
       for (let t = 0; t < 32; t++) {
         const a = Math.random() * Math.PI * 2;
         const r = Math.random() * pr;
         const tx = clampNumber(hx + Math.sin(a) * r, -WORLD_CLAMP_X + 180, WORLD_CLAMP_X - 180);
         let tz = clampNumber(hz + Math.cos(a) * r, -WORLD_CLAMP_Z + 180, WORLD_CLAMP_Z - 180);
-        if (ship.kind === "demon") {
+        if (ship.kind === "demon" && !ship.isSeaSerpent) {
           tz = Math.min(tz, DEMON_MAX_WAYPOINT_Z);
         }
         if (!isLandWorld(tx, tz) && isClearOfPorts(tx, tz, 60, world2.ports)) {
@@ -4682,7 +5351,7 @@ function updateAiShip(world2, ship, dt) {
     const err = normalizeAngle(desired - ship.heading);
     input.rudder = clampNumber(err * 1.6, -1, 1);
   }
-  if (ship.kind === "demon" && ship.z > DEMON_MIN_PATROL_Z) {
+  if (ship.kind === "demon" && !ship.isSeaSerpent && ship.z > DEMON_MIN_PATROL_Z) {
     const northErr = normalizeAngle(Math.PI - ship.heading);
     input.rudder = clampNumber(northErr * 2.8, -1, 1);
     ship.sailLevel = 2;
@@ -4757,6 +5426,26 @@ function stepSimulation(world2, dt, callbacks = {}) {
         y: 4,
         z: boss.z,
         shipId: boss.id,
+        text: spawnText.en,
+        textI18n: spawnText
+      });
+    }
+  }
+  if (world2.serpentRespawnTimer > 0) {
+    world2.serpentRespawnTimer = Math.max(0, world2.serpentRespawnTimer - clampedDt);
+    if (world2.serpentRespawnTimer <= 0 && !world2.ships.has(SEA_SERPENT_ID)) {
+      const serpent = spawnSeaSerpent(world2);
+      const spawnText = trilingual(
+        "\u897F\u5357\u6DF1\u6D77\u6697\u6F6E\u7FFB\u6E67\uFF01\u3010\u6EC4\u6D77\u7384\u86DF\u30FB\u842C\u6D0B\u7384\u9C57\u3011\u518D\u5EA6\u6D6E\u51FA\u842C\u6D0B\u6D77\u57DF\uFF01",
+        "\u897F\u5357\u6DF1\u6D77\u6697\u6F6E\u7FFB\u6D8C\uFF01\u3010\u6CA7\u6D77\u7384\u86DF\u30FB\u4E07\u6D0B\u7384\u9CDE\u3011\u518D\u5EA6\u6D6E\u51FA\u4E07\u6D0B\u6D77\u57DF\uFF01",
+        "Deep currents surge in the southwest! The Abyssal Sea Serpent has resurfaced!"
+      );
+      world2.pendingEvents.push({
+        type: "boss_spawn",
+        x: serpent.x,
+        y: 4,
+        z: serpent.z,
+        shipId: serpent.id,
         text: spawnText.en,
         textI18n: spawnText
       });
@@ -4838,10 +5527,16 @@ function stepSimulation(world2, dt, callbacks = {}) {
         }
       }
       if (playerNearby) {
-        ship.bossPulseCooldown = (ship.bossPulseCooldown ?? 10) - clampedDt;
+        const defaultCd = ship.isSeaSerpent ? 12 : 10;
+        ship.bossPulseCooldown = (ship.bossPulseCooldown ?? defaultCd) - clampedDt;
         if (ship.bossPulseCooldown <= 0) {
-          ship.bossPulseCooldown = 14;
-          const pulseText = trilingual(
+          const pulseDmg = ship.isSeaSerpent ? 32 : 36;
+          ship.bossPulseCooldown = ship.isSeaSerpent ? 15 : 14;
+          const pulseText = ship.isSeaSerpent ? trilingual(
+            "\u6EC4\u6D77\u7384\u86DF\u6380\u52D5\u842C\u6D0B\u72C2\u6F6E\uFF01",
+            "\u6CA7\u6D77\u7384\u86DF\u6380\u52A8\u4E07\u6D0B\u72C2\u6F6E\uFF01",
+            "Abyssal Sea Serpent unleashes a Tidal Surge!"
+          ) : trilingual(
             "\u7384\u51B0\u4E03\u5C3E\u5996\u6BCD\u8266\u91CB\u653E\u5BD2\u6E9F\u51CD\u6D6A\uFF01",
             "\u7384\u51B0\u4E03\u5C3E\u5996\u6BCD\u8230\u91CA\u653E\u5BD2\u6E9F\u51BB\u6D6A\uFF01",
             "Frost-Tail Dreadnought unleashes a Glacial Shockwave!"
@@ -4852,14 +5547,14 @@ function stepSimulation(world2, dt, callbacks = {}) {
             y: 2,
             z: ship.z,
             shipId: ship.id,
-            amount: 36,
+            amount: pulseDmg,
             text: pulseText.en,
             textI18n: pulseText
           });
           for (const other of world2.ships.values()) {
             if (other.kind !== "player" || !other.alive || other.inSafeHarbor) continue;
             if (Math.hypot(other.x - ship.x, other.z - ship.z) <= 165) {
-              applyDirectDamage(world2, ship, other, 36, callbacks);
+              applyDirectDamage(world2, ship, other, pulseDmg, callbacks);
             }
           }
         }
@@ -5267,7 +5962,9 @@ function stepSimulation(world2, dt, callbacks = {}) {
           const finalDmg = Math.max(1, Math.round(p.damage * (1 - totalRed)));
           ship.hp = Math.max(0, ship.hp - finalDmg);
           ship.lastAttackerId = p.ownerId;
-          if (ship.isBoss && attacker) {
+          if (ship.isSeaSerpent && attacker) {
+            world2.serpentDamageByShip[attacker.id] = (world2.serpentDamageByShip[attacker.id] ?? 0) + finalDmg;
+          } else if (ship.isBoss && attacker) {
             world2.bossDamageByShip[attacker.id] = (world2.bossDamageByShip[attacker.id] ?? 0) + finalDmg;
           }
           world2.pendingEvents.push({
@@ -5347,9 +6044,11 @@ function serializeWorld(world2, events) {
       respawnTimer: Math.round(s.respawnTimer * 10) / 10,
       windMult: Math.round(s.windMult * 100) / 100,
       isBoss: !!s.isBoss,
+      isSeaSerpent: !!s.isSeaSerpent,
       escorts: [...s.escorts],
       formation: s.formation,
-      kingdomRep: { ...s.kingdomRep }
+      kingdomRep: { ...s.kingdomRep },
+      storyProgress: { ...s.storyProgress }
     };
   });
   return {
@@ -5481,6 +6180,7 @@ function defaultExtendedSave() {
     crew: [],
     escorts: [],
     kingdomRep: createDefaultKingdomRep(),
+    storyProgress: {},
     sectSkill: null,
     learnedSkills: [],
     discoveries: [],
@@ -5549,6 +6249,17 @@ async function loadCaptainExtendedSave(uid) {
       }
     }
   }
+  const storyProgress = {};
+  if (d.storyProgress && typeof d.storyProgress === "object" && !Array.isArray(d.storyProgress)) {
+    for (const [chainId, rawStage] of Object.entries(d.storyProgress)) {
+      const chain = STORY_CHAIN_BY_ID[chainId];
+      if (!chain) continue;
+      const stage = Math.floor(Number(rawStage));
+      if (Number.isFinite(stage) && stage > 0) {
+        storyProgress[chainId] = clampNumber(stage, 0, chain.chapters.length);
+      }
+    }
+  }
   const rawCores = Math.floor(Number(d.demonCores ?? 0));
   const demonCores = Number.isFinite(rawCores) && rawCores > 0 ? rawCores : 0;
   return {
@@ -5557,6 +6268,7 @@ async function loadCaptainExtendedSave(uid) {
     crew,
     escorts,
     kingdomRep,
+    storyProgress,
     sectSkill,
     learnedSkills,
     discoveries,
@@ -5573,6 +6285,7 @@ async function persistCaptainExtendedSave(ship) {
       crew: [...ship.crew],
       escorts: [...ship.escorts],
       kingdomRep: { ...ship.kingdomRep },
+      storyProgress: { ...ship.storyProgress },
       sectSkill: ship.sectSkill,
       learnedSkills: [...ship.learnedSkills],
       discoveries: [...ship.discoveries],
@@ -5600,10 +6313,22 @@ function applyExtendedSaveToShip(ship, ext) {
       }
     }
   }
+  const storyProgress = {};
+  if (ext.storyProgress && typeof ext.storyProgress === "object") {
+    for (const [chainId, rawStage] of Object.entries(ext.storyProgress)) {
+      const chain = STORY_CHAIN_BY_ID[chainId];
+      if (!chain) continue;
+      const stage = Math.floor(Number(rawStage));
+      if (Number.isFinite(stage) && stage > 0) {
+        storyProgress[chainId] = clampNumber(stage, 0, chain.chapters.length);
+      }
+    }
+  }
   ship.shipClass = cls;
   ship.escorts = escorts;
   ship.escortCooldowns = escorts.map(() => 0);
   ship.kingdomRep = kingdomRep;
+  ship.storyProgress = storyProgress;
   ship.cargoCap = cargoCapForShip(cls, escorts);
   ship.crewCap = def.crewCap;
   ship.cargoItems = { ...ext.cargoItems };
@@ -5653,6 +6378,8 @@ app.get("/api/health", (_req, res) => {
     weather: world.weather,
     timeOfDay: Number(world.timeOfDay.toFixed(3)),
     bossAlive: Boolean(world.ships.get("boss-demon-dreadnought")?.alive),
+    serpentAlive: Boolean(world.ships.get(SEA_SERPENT_ID)?.alive),
+    storyChainsCount: STORY_CHAINS.length,
     marketBoomPort: world.marketEvent?.portId ?? null,
     seaEncounterId: world.seaEncounter?.id ?? null
   });

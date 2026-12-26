@@ -88,6 +88,7 @@ interface ShipRig {
   windMult: number;
   windBuffTimer: number;
   wakeTimer: number;
+  damageSmokeTimer: number;
 }
 
 interface PortBannerRecord {
@@ -682,6 +683,13 @@ export class OceanScene {
   private readonly encounterCore: THREE.Mesh;
   private readonly encounterCoreMat: THREE.MeshBasicMaterial;
 
+  // Dynamic 3D Port & Starboard Broadside Firing Arcs (reusable ocean-surface sectors)
+  private readonly broadsideArcGroup: THREE.Group;
+  private readonly portArcMesh: THREE.Mesh;
+  private readonly portArcMat: THREE.MeshBasicMaterial;
+  private readonly starboardArcMesh: THREE.Mesh;
+  private readonly starboardArcMat: THREE.MeshBasicMaterial;
+
   private readonly worldGeoGroup = new THREE.Group();
   private ports: PortDef[] = [];
   private whirlpools: WhirlpoolDef[] = [];
@@ -1244,6 +1252,50 @@ export class OceanScene {
     this.encounterBeaconGroup.add(this.encounterCore);
 
     this.scene.add(this.encounterBeaconGroup);
+
+    // Dynamic 3D Port & Starboard Broadside Firing Arcs (reusable water-surface sectors)
+    // In sim.ts: forward = (sin h, cos h), port = (+cos h, -sin h) -> local +X; starboard = (-cos h, +sin h) -> local -X.
+    // RingGeometry after rotateX(-PI/2) maps theta=0 to local +X (port) and theta=PI to local -X (starboard).
+    this.broadsideArcGroup = new THREE.Group();
+    this.broadsideArcGroup.visible = false;
+    const broadsideHalfCone = 0.6; // +/-34.4 deg
+    const portArcGeo = new THREE.RingGeometry(18, 175, 24, 1, -broadsideHalfCone, broadsideHalfCone * 2);
+    portArcGeo.rotateX(-Math.PI / 2);
+    this.portArcMat = new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      transparent: true,
+      opacity: 0.15,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.portArcMesh = new THREE.Mesh(portArcGeo, this.portArcMat);
+    this.portArcMesh.position.y = 0.85;
+    this.portArcMesh.renderOrder = 2;
+    this.broadsideArcGroup.add(this.portArcMesh);
+
+    const starboardArcGeo = new THREE.RingGeometry(
+      18,
+      175,
+      24,
+      1,
+      Math.PI - broadsideHalfCone,
+      broadsideHalfCone * 2
+    );
+    starboardArcGeo.rotateX(-Math.PI / 2);
+    this.starboardArcMat = new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      transparent: true,
+      opacity: 0.15,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.starboardArcMesh = new THREE.Mesh(starboardArcGeo, this.starboardArcMat);
+    this.starboardArcMesh.position.y = 0.85;
+    this.starboardArcMesh.renderOrder = 2;
+    this.broadsideArcGroup.add(this.starboardArcMesh);
+    this.scene.add(this.broadsideArcGroup);
 
     // Build procedural Sky/Ocean PMREM environment map and apply default 'high' graphics quality
     this.buildProceduralEnvMap();
@@ -3387,6 +3439,7 @@ export class OceanScene {
       windMult: typeof ship.windMult === 'number' && Number.isFinite(ship.windMult) ? ship.windMult : 1,
       windBuffTimer: ship.windBuffTimer,
       wakeTimer: 0,
+      damageSmokeTimer: 0,
     };
 
     this.rebuildShipRigGeometry(rig, ship);
@@ -5604,6 +5657,135 @@ export class OceanScene {
       this.playerDeckLight.intensity += (0 - this.playerDeckLight.intensity) * (1 - Math.exp(-6 * dt));
     }
 
+    // 5c. Dynamic 3D Port & Starboard Broadside Firing Arcs (zero per-frame allocations)
+    let meShip: SerializedShip | null = null;
+    if (this.localPlayerId && this.latestSnapshot) {
+      const snapShips = this.latestSnapshot.ships;
+      for (let i = 0; i < snapShips.length; i++) {
+        if (snapShips[i].id === this.localPlayerId) {
+          meShip = snapShips[i];
+          break;
+        }
+      }
+    }
+    if (!meShip || !meShip.alive || meShip.inSafeHarbor || !localRig || !localRig.root.visible || this.previewPort) {
+      this.broadsideArcGroup.visible = false;
+    } else {
+      const meX = localRig.root.position.x;
+      const meZ = localRig.root.position.z;
+      const h = localRig.root.rotation.y;
+      const portNx = Math.cos(h);
+      const portNz = -Math.sin(h);
+      let hasNearbyHostile = false;
+      let portLocked = false;
+      let starboardLocked = false;
+      const snapShips = this.latestSnapshot!.ships;
+      const nearRangeSq = 320 * 320;
+      const lockRangeSq = 205 * 205;
+      for (let i = 0; i < snapShips.length; i++) {
+        const other = snapShips[i];
+        if (!other.alive) continue;
+        if (other.kind !== 'pirate' && other.kind !== 'demon') continue;
+        const dx = other.x - meX;
+        const dz = other.z - meZ;
+        const distSq = dx * dx + dz * dz;
+        if (distSq <= nearRangeSq) {
+          hasNearbyHostile = true;
+          if (distSq > 0.0001 && distSq <= lockRangeSq) {
+            const invDist = 1 / Math.sqrt(distSq);
+            const dotPort = (dx * portNx + dz * portNz) * invDist;
+            if (dotPort > 0.72) {
+              portLocked = true;
+            } else if (dotPort < -0.72) {
+              starboardLocked = true;
+            }
+          }
+        }
+      }
+
+      if (!hasNearbyHostile) {
+        this.broadsideArcGroup.visible = false;
+      } else {
+        this.broadsideArcGroup.visible = true;
+        this.broadsideArcGroup.position.set(meX, 0, meZ);
+        this.broadsideArcGroup.rotation.y = h;
+        const lockOpacity = 0.34 + 0.08 * Math.sin(t * 7);
+        if (portLocked) {
+          this.portArcMat.color.setHex(0xff6b4a);
+          this.portArcMat.opacity = lockOpacity;
+        } else {
+          this.portArcMat.color.setHex(0x34d399);
+          this.portArcMat.opacity = 0.15;
+        }
+        if (starboardLocked) {
+          this.starboardArcMat.color.setHex(0xff6b4a);
+          this.starboardArcMat.opacity = lockOpacity;
+        } else {
+          this.starboardArcMat.color.setHex(0x34d399);
+          this.starboardArcMat.opacity = 0.15;
+        }
+      }
+    }
+
+    // 5d. Ship Damage Smoke & Critical Fire Sparks on crippled non-serpent vessels (zero allocations)
+    if (this.latestSnapshot) {
+      const snapShips = this.latestSnapshot.ships;
+      const dmgWindDx = Math.sin(this.windAngle) * 3.6;
+      const dmgWindDz = Math.cos(this.windAngle) * 3.6;
+      for (let i = 0; i < snapShips.length; i++) {
+        const s = snapShips[i];
+        if (!s.alive || s.isSeaSerpent) continue;
+        const hpRatio = s.hp / Math.max(1, s.maxHp);
+        if (hpRatio >= 0.5) continue;
+        const rig = this.shipRigs.get(s.id);
+        if (!rig || !rig.root.visible || rig.isSeaSerpent) continue;
+
+        rig.damageSmokeTimer -= dt;
+        if (rig.damageSmokeTimer <= 0) {
+          rig.damageSmokeTimer = hpRatio < 0.25 ? 0.22 : 0.48;
+          const baseX = rig.root.position.x + (Math.random() - 0.5) * rig.halfBeam * 1.1;
+          const baseY = rig.root.position.y + 3.8 + Math.random() * 1.4;
+          const baseZ = rig.root.position.z + (Math.random() - 0.5) * rig.halfBeam * 1.6;
+          this.spawnSoftPuff(
+            baseX,
+            baseY,
+            baseZ,
+            dmgWindDx + (Math.random() - 0.5) * 1.4,
+            3.8 + Math.random() * 1.6,
+            dmgWindDz + (Math.random() - 0.5) * 1.4,
+            1.35,
+            1.8,
+            6.8,
+            hpRatio < 0.25 ? 0.68 : 0.52,
+            0x3b424c,
+            -0.9,
+            (Math.random() - 0.5) * 1.2,
+            0.45,
+            false
+          );
+          if (hpRatio < 0.25) {
+            this.spawnSoftPuff(
+              baseX + (Math.random() - 0.5) * 1.8,
+              baseY + 0.4,
+              baseZ + (Math.random() - 0.5) * 1.8,
+              dmgWindDx * 0.75 + (Math.random() - 0.5) * 2.8,
+              5.6 + Math.random() * 2.8,
+              dmgWindDz * 0.75 + (Math.random() - 0.5) * 2.8,
+              0.72,
+              1.1,
+              2.6,
+              0.92,
+              0xff7b29,
+              -1.6,
+              (Math.random() - 0.5) * 2.4,
+              0.6,
+              true
+            );
+          }
+        }
+      }
+    }
+
     // 6. Bobbing Treasure Chests, Drift Relics & Orbiting Northern Demon Cores (寒北妖核)
     for (const mesh of this.chestMeshes.values()) {
       const c = mesh.userData.chest as ChestState | undefined;
@@ -5838,6 +6020,11 @@ export class OceanScene {
     this.encounterBeamMat.dispose();
     this.encounterCore.geometry.dispose();
     this.encounterCoreMat.dispose();
+    this.scene.remove(this.broadsideArcGroup);
+    this.portArcMesh.geometry.dispose();
+    this.portArcMat.dispose();
+    this.starboardArcMesh.geometry.dispose();
+    this.starboardArcMat.dispose();
     for (const rig of this.shipRigs.values()) {
       rig.hpBarTex.dispose();
       (rig.hpSprite.material as THREE.Material).dispose();

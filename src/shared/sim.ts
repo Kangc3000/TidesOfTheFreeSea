@@ -312,6 +312,11 @@ export function upgradeCost(currentLevel: number): number {
   return UPGRADE_BASE_COST * Math.max(1, currentLevel);
 }
 
+export function repairHullCost(ship: { hp: number; maxHp: number }, freeRepair = false): number {
+  if (ship.hp >= ship.maxHp || freeRepair) return 0;
+  return Math.max(10, Math.ceil((ship.maxHp - ship.hp) * 0.45));
+}
+
 function veteranMultiplier(ship: Pick<ShipState, 'crew'>): number {
   return 1 + ship.crew.filter((c) => c === 'veteran').length * 0.18;
 }
@@ -1607,6 +1612,38 @@ export function applyPortAction(
         z: ship.z,
         shipId: ship.id,
         amount: res.cost,
+        text: msg.en,
+        textI18n: msg,
+      };
+      world.pendingEvents.push(event);
+      return { ok: true, messageI18n: msg, event };
+    }
+
+    case 'repair_hull': {
+      if (!port) return { ok: false, error: 'Must be docked at a port to repair hull.' };
+      if (ship.hp >= ship.maxHp) {
+        return { ok: false, error: 'Hull is already at full integrity.' };
+      }
+      const freeRepair = getKingdomRank(ship.kingdomRep[port.kingdom] ?? 0).freeRepair;
+      const cost = repairHullCost(ship, freeRepair);
+      if (ship.treasuryGold < cost) {
+        return { ok: false, error: 'Not enough silver in treasury.' };
+      }
+      ship.treasuryGold -= cost;
+      ship.hp = ship.maxHp;
+
+      const msg = trilingual(
+        `船體已於 ${port.name['zh-TW']} 修補完好！`,
+        `船体已于 ${port.name['zh-CN']} 修补完好！`,
+        `Hull fully repaired at ${port.name.en}!`,
+      );
+      const event: WorldEvent = {
+        type: 'upgrade',
+        x: ship.x,
+        y: 4,
+        z: ship.z,
+        shipId: ship.id,
+        amount: cost,
         text: msg.en,
         textI18n: msg,
       };
