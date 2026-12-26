@@ -1,0 +1,1031 @@
+import assert from 'node:assert/strict';
+import {
+  DEMON_BOSS_ID,
+  WORLD_HALF_X,
+  WORLD_HALF_Z,
+  activateSectSkill,
+  applyPortAction,
+  applyUpgrade,
+  computeWindMultiplier,
+  createShip,
+  createWorld,
+  findNearestDockablePort,
+  findNearestWater,
+  fireBroadside,
+  getTimePhase,
+  spawnFlotsamChest,
+  stepSimulation,
+} from '../src/shared/sim';
+import {
+  gridToWorldX,
+  gridToWorldZ,
+  isLandCell,
+  isLandWorld,
+} from '../src/shared/fantatopiaMap';
+import type { WeatherKind } from '../src/shared/types';
+import {
+  ESCORT_DEFS,
+  MARKET_EVENT_POOL,
+  MAX_ESCORTS,
+  PORT_BY_ID,
+  PORTS,
+  QUEST_BY_ID,
+  STARTER_TREASURY,
+  getKingdomRank,
+  getPortBuyPrice,
+  getPortSellPrice,
+  portHasShipyard,
+} from '../src/shared/worldData';
+
+function testWindCurveAndQimenBuff(): void {
+  const wind = 0; // blowing toward +Z
+  const downwind = computeWindMultiplier(0, wind);
+  const beamReach = computeWindMultiplier(Math.PI / 2, wind);
+  const inIrons = computeWindMultiplier(Math.PI, wind);
+
+  assert.ok(beamReach > downwind, `Beam reach (${beamReach}) should beat downwind (${downwind})`);
+  assert.ok(downwind > inIrons, `Downwind (${downwind}) should beat into-wind (${inIrons})`);
+  assert.ok(inIrons >= 0.47 && inIrons <= 0.5, `In-irons should be ~0.48x, got ${inIrons}`);
+  assert.ok(beamReach >= 1.32 && beamReach <= 1.36, `Beam reach should be ~1.35x, got ${beamReach}`);
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const buffed = createShip({
+    id: 'qimen-buffed',
+    name: 'WindRider',
+    color: '#6bf0b8',
+    x: 0,
+    z: -400,
+    heading: Math.PI, // dead into wind
+  });
+  buffed.sailLevel = 2;
+  buffed.windBuffTimer = 5.0;
+
+  const unbuffed = createShip({
+    id: 'qimen-normal',
+    name: 'HeadwindSlug',
+    color: '#c83e32',
+    x: 80,
+    z: -400,
+    heading: Math.PI, // dead into wind
+  });
+  unbuffed.sailLevel = 2;
+
+  world.ships.set(buffed.id, buffed);
+  world.ships.set(unbuffed.id, unbuffed);
+
+  for (let i = 0; i < 15; i++) {
+    stepSimulation(world, 0.05);
+  }
+
+  assert.ok(
+    buffed.windMult >= 1.5,
+    `Ship with active windBuffTimer moving dead into wind should have windMult >= 1.5, got ${buffed.windMult}`,
+  );
+  assert.ok(
+    buffed.speed > unbuffed.speed * 2,
+    `Buffed speed (${buffed.speed}) should far exceed unbuffed in-irons speed (${unbuffed.speed})`,
+  );
+}
+
+function testJindingCollisionAndSafeHarborBanking(): void {
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+  assert.ok(STARTER_TREASURY > 0, 'STARTER_TREASURY should be positive');
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  // 1) Spawn inside 金鼎島 island radius -> pushed outside jinding.radius + 9.5
+  const collidingShip = createShip({
+    id: 'p-collide',
+    name: 'ReefTester',
+    color: '#c9962a',
+    x: jinding.x + 30,
+    z: jinding.z,
+    heading: Math.PI,
+  });
+  world.ships.set(collidingShip.id, collidingShip);
+  stepSimulation(world, 0.05);
+
+  const distAfterPush = Math.hypot(collidingShip.x - jinding.x, collidingShip.z - jinding.z);
+  assert.ok(
+    distAfterPush >= jinding.radius + 9.5,
+    `Ship inside Jinding radius should be pushed outside ${jinding.radius + 9.5}, got ${distAfterPush}`,
+  );
+
+  // 2) Ship inside 金鼎島 harborRadius -> banks cargoGold, awards notoriety, repairs HP
+  world.ships.clear();
+  let bankedGold = 0;
+  const harborShip = createShip({
+    id: 'p-harbor',
+    name: 'JindingMerchant',
+    color: '#248a6b',
+    x: jinding.x + 100,
+    z: jinding.z,
+    heading: 0,
+    treasuryGold: STARTER_TREASURY,
+  });
+  harborShip.cargoGold = 80;
+  harborShip.hp = 60;
+  world.ships.set(harborShip.id, harborShip);
+
+  const nearest = findNearestDockablePort(harborShip.x, harborShip.z, PORTS);
+  assert.equal(nearest?.id, 'jinding', 'findNearestDockablePort should identify jinding');
+
+  const initialTreasury = harborShip.treasuryGold;
+  stepSimulation(world, 0.1, {
+    onCargoBanked: (_s, gold) => {
+      bankedGold += gold;
+    },
+  });
+
+  assert.equal(harborShip.inSafeHarbor, true);
+  assert.equal(harborShip.dockedPortId, 'jinding');
+  assert.equal(harborShip.cargoGold, 0);
+  assert.equal(harborShip.treasuryGold, initialTreasury + 80);
+  assert.equal(bankedGold, 80);
+  assert.ok(harborShip.notoriety >= 40, `Expected notoriety >= 40, got ${harborShip.notoriety}`);
+  assert.ok(harborShip.hp > 60, `Expected HP repair above 60, got ${harborShip.hp}`);
+}
+
+function testTradeArbitrageWealthAuraAndQuest(): void {
+  const jinding = PORT_BY_ID.jinding;
+  const qingzhou = PORT_BY_ID.qingzhou;
+  const quest = QUEST_BY_ID.q_salt_qingzhou;
+  assert.ok(jinding && qingzhou && quest, 'Required ports and quest must exist');
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const ship = createShip({
+    id: 'p-trader',
+    name: 'SaltCaptain',
+    color: '#c9962a',
+    x: jinding.x + 100,
+    z: jinding.z,
+    treasuryGold: 400,
+  });
+  world.ships.set(ship.id, ship);
+  stepSimulation(world, 0.05);
+  assert.equal(ship.dockedPortId, 'jinding');
+
+  // Accept quest 'q_salt_qingzhou'
+  const acceptRes = applyPortAction(world, ship, {
+    action: 'accept_quest',
+    questId: 'q_salt_qingzhou',
+  });
+  assert.equal(acceptRes.ok, true, `accept_quest failed: ${acceptRes.error}`);
+  assert.equal(ship.activeQuestId, 'q_salt_qingzhou');
+
+  // Buy 4 'sea_salt' at Jinding's cheap specialty price
+  const expectedUnitBuy = getPortBuyPrice(jinding, 'sea_salt');
+  const goldBeforeBuy = ship.treasuryGold;
+  const buyRes = applyPortAction(world, ship, {
+    action: 'buy_good',
+    goodId: 'sea_salt',
+    qty: 4,
+  });
+  assert.equal(buyRes.ok, true, `buy_good failed: ${buyRes.error}`);
+  assert.equal(ship.cargoItems.sea_salt, 4);
+  assert.equal(goldBeforeBuy - ship.treasuryGold, expectedUnitBuy * 4);
+
+  // Move to Qingzhou harbor
+  ship.x = qingzhou.x + 100;
+  ship.z = qingzhou.z;
+  stepSimulation(world, 0.05);
+  assert.equal(ship.dockedPortId, 'qingzhou');
+
+  // Compare sell revenue WITHOUT 'wealth_aura' using a reference ship
+  const shipNoAura = createShip({
+    id: 'p-trader-noaura',
+    name: 'PlainMerchant',
+    color: '#236ea8',
+    x: qingzhou.x + 100,
+    z: qingzhou.z,
+    treasuryGold: 100,
+  });
+  shipNoAura.cargoItems = { sea_salt: 4 };
+  world.ships.set(shipNoAura.id, shipNoAura);
+  stepSimulation(world, 0.05);
+
+  const noAuraBefore = shipNoAura.treasuryGold;
+  const sellNoAura = applyPortAction(world, shipNoAura, {
+    action: 'sell_good',
+    goodId: 'sea_salt',
+    qty: 4,
+  });
+  assert.equal(sellNoAura.ok, true);
+  const earnedWithoutAura = shipNoAura.treasuryGold - noAuraBefore;
+  assert.equal(earnedWithoutAura, getPortSellPrice(qingzhou, 'sea_salt', false) * 4);
+
+  // Now sell 4 'sea_salt' WITH 'wealth_aura' on our quest ship
+  ship.learnedSkills = ['wealth_aura'];
+  const auraBefore = ship.treasuryGold;
+  const sellWithAura = applyPortAction(world, ship, {
+    action: 'sell_good',
+    goodId: 'sea_salt',
+    qty: 4,
+  });
+  assert.equal(sellWithAura.ok, true, `sell_good failed: ${sellWithAura.error}`);
+  const earnedWithAura = ship.treasuryGold - auraBefore;
+  assert.equal(earnedWithAura, getPortSellPrice(qingzhou, 'sea_salt', true) * 4);
+
+  // Verify ~20% bonus
+  const ratio = earnedWithAura / earnedWithoutAura;
+  assert.ok(
+    ratio >= 1.18 && ratio <= 1.23,
+    `Expected wealth_aura sell revenue (~20% higher), got ${earnedWithAura} vs ${earnedWithoutAura} (ratio ${ratio})`,
+  );
+
+  // Verify quest progress >= 4 & claim reward
+  assert.ok(ship.questProgress >= 4, `Expected questProgress >= 4, got ${ship.questProgress}`);
+  const goldBeforeClaim = ship.treasuryGold;
+  const claimRes = applyPortAction(world, ship, { action: 'claim_quest' });
+  assert.equal(claimRes.ok, true, `claim_quest failed: ${claimRes.error}`);
+  assert.equal(ship.activeQuestId, null);
+  assert.ok(
+    ship.treasuryGold >= goldBeforeClaim + quest.rewardGold,
+    `Expected treasuryGold to increase by at least ${quest.rewardGold}`,
+  );
+}
+
+function testShipyardAndCrewGating(): void {
+  const jinding = PORT_BY_ID.jinding;
+  const blacktide = PORT_BY_ID.blacktide;
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const ship = createShip({
+    id: 'p-shipyard',
+    name: 'Dockmaster',
+    color: '#c83e32',
+    x: jinding.x + 100,
+    z: jinding.z,
+    treasuryGold: 500,
+  });
+  world.ships.set(ship.id, ship);
+  stepSimulation(world, 0.05);
+  assert.equal(ship.dockedPortId, 'jinding');
+
+  // Buy Lateen Sloop (cost 300, skiff trade-in 0 -> 200 left)
+  const buyShipRes = applyPortAction(world, ship, {
+    action: 'buy_ship',
+    shipClass: 'sloop',
+  });
+  assert.equal(buyShipRes.ok, true, `buy_ship sloop failed: ${buyShipRes.error}`);
+  assert.equal(ship.shipClass, 'sloop');
+  assert.equal(ship.treasuryGold, 200);
+  assert.equal(ship.maxHp, 165);
+  assert.equal(ship.cargoCap, 18);
+  assert.equal(ship.crewCap, 2);
+
+  // Upgrade hull -> level 2, maxHp === 200
+  const upRes = applyUpgrade(ship, 'hull');
+  assert.equal(upRes.ok, true, `applyUpgrade hull failed: ${upRes.error}`);
+  assert.equal(upRes.level, 2);
+  assert.equal(ship.maxHp, 200);
+
+  // Ensure enough silver to test port-gating & cap-gating cleanly
+  ship.treasuryGold = 1500;
+
+  // Hiring 'pcrew' at jinding must fail
+  const hirePcrewJinding = applyPortAction(world, ship, {
+    action: 'hire_crew',
+    crewId: 'pcrew',
+  });
+  assert.equal(hirePcrewJinding.ok, false, 'Hiring pcrew outside Blacktide Haven must fail');
+
+  // Move to blacktide harbor
+  ship.x = blacktide.x + 95;
+  ship.z = blacktide.z;
+  stepSimulation(world, 0.05);
+  assert.equal(ship.dockedPortId, 'blacktide');
+
+  // Hiring 'pcrew' at blacktide succeeds
+  const hirePcrewBlacktide = applyPortAction(world, ship, {
+    action: 'hire_crew',
+    crewId: 'pcrew',
+  });
+  assert.equal(hirePcrewBlacktide.ok, true, `Hiring pcrew at Blacktide failed: ${hirePcrewBlacktide.error}`);
+  assert.ok(ship.crew.includes('pcrew'));
+
+  // Fill remaining crewCap (2)
+  const hireSailor = applyPortAction(world, ship, {
+    action: 'hire_crew',
+    crewId: 'sailor',
+  });
+  assert.equal(hireSailor.ok, true, `Hiring second crew failed: ${hireSailor.error}`);
+  assert.equal(ship.crew.length, 2);
+
+  // Hiring beyond crewCap (2) fails
+  const hireOverCap = applyPortAction(world, ship, {
+    action: 'hire_crew',
+    crewId: 'guard',
+  });
+  assert.equal(hireOverCap.ok, false, 'Hiring beyond crewCap must fail');
+  assert.equal(ship.crew.length, 2);
+}
+
+function testNpcLearnSkillAndActivate(): void {
+  const jinding = PORT_BY_ID.jinding;
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const player = createShip({
+    id: 'p-sect',
+    name: 'ArtificerCaptain',
+    color: '#ff8b3d',
+    x: jinding.x + 100,
+    z: jinding.z,
+    treasuryGold: 200,
+  });
+  world.ships.set(player.id, player);
+  stepSimulation(world, 0.05);
+  assert.equal(player.dockedPortId, 'jinding');
+
+  // Learn 'tiangong_volley' from Master Mo Li at jinding_tiangong
+  const learnRes = applyPortAction(world, player, {
+    action: 'interact_npc',
+    buildingId: 'jinding_tiangong',
+    choiceId: 'jinding_learn_tiangong',
+  });
+  assert.equal(learnRes.ok, true, `interact_npc learn failed: ${learnRes.error}`);
+  assert.ok(player.learnedSkills.includes('tiangong_volley'));
+  assert.equal(player.sectSkill, 'tiangong_volley');
+
+  // Move player outside safe harbor in open Myriad Sea and place a pirate ship within 180u
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  player.x = openSea.x;
+  player.z = openSea.z;
+  player.inSafeHarbor = false;
+  player.dockedPortId = null;
+
+  const piratePos = findNearestWater(openSea.x + 120, openSea.z);
+  const pirate = createShip({
+    id: 'pirate-target',
+    name: 'TargetRaider',
+    kind: 'pirate',
+    color: '#2e343c',
+    x: piratePos.x,
+    z: piratePos.z,
+    heading: Math.PI,
+  });
+  world.ships.set(pirate.id, pirate);
+  stepSimulation(world, 0.05);
+
+  assert.equal(player.inSafeHarbor, false);
+  assert.equal(pirate.inSafeHarbor, false);
+
+  const pirateHpBefore = pirate.hp;
+  const skillRes = activateSectSkill(world, player);
+  assert.equal(skillRes.ok, true, `activateSectSkill failed: ${skillRes.error}`);
+  assert.ok(player.skillCooldown > 0, `Expected skillCooldown > 0, got ${player.skillCooldown}`);
+  assert.ok(pirate.hp < pirateHpBefore, `Expected pirate HP (${pirate.hp}) < ${pirateHpBefore}`);
+}
+
+function testJingbeiDemonCoreExchange(): void {
+  const jingbei = PORT_BY_ID.jingbei;
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const ship = createShip({
+    id: 'p-jingbei',
+    name: 'DemonSlayer',
+    color: '#62c3ff',
+    x: jingbei.x + 100,
+    z: jingbei.z,
+    treasuryGold: 100,
+  });
+  ship.demonCores = 1;
+  world.ships.set(ship.id, ship);
+  stepSimulation(world, 0.05);
+  assert.equal(ship.dockedPortId, 'jingbei');
+
+  const goldBefore = ship.treasuryGold;
+  const res = applyPortAction(world, ship, {
+    action: 'interact_npc',
+    buildingId: 'jingbei_zhenyao',
+    choiceId: 'jingbei_exchange_core',
+  });
+  assert.equal(res.ok, true, `exchange_core failed: ${res.error}`);
+  assert.equal(ship.demonCores, 0);
+  assert.ok(
+    ship.treasuryGold - goldBefore >= 200,
+    `Expected treasuryGold to increase by >= 200, got +${ship.treasuryGold - goldBefore}`,
+  );
+}
+
+function testDemonShipSinkDropsDemonCore(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+  world.chests = [];
+
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const player = createShip({
+    id: 'p-hunter',
+    name: 'NorthernHunter',
+    color: '#236ea8',
+    x: openSea.x,
+    z: openSea.z,
+    heading: 0,
+  });
+  const demon = createShip({
+    id: 'demon-victim',
+    name: '寒北冥骨妖船・鬼哭',
+    kind: 'demon',
+    shipClass: 'junk',
+    color: '#7a49ff',
+    x: openSea.x + 26,
+    z: openSea.z,
+    heading: 0,
+  });
+  demon.hp = 10;
+  demon.braceCooldown = 10;
+  world.ships.set(player.id, player);
+  world.ships.set(demon.id, demon);
+
+  // port at heading=0 points +X toward demon at openSea.x + 26
+  const fired = fireBroadside(world, player, 'port');
+  assert.equal(fired, true);
+
+  for (let i = 0; i < 40; i++) {
+    stepSimulation(world, 0.05);
+    if (!demon.alive) break;
+  }
+
+  assert.equal(demon.alive, false, 'Demon ship should have sunk');
+  const demonCoreChest = world.chests.find((c) => c.isDemonCore === true && c.isPlunder === true);
+  assert.ok(demonCoreChest, 'Sinking a demon ship must drop a chest with isDemonCore && isPlunder');
+}
+
+function testDiscoveryIslandCharting(): void {
+  const jianchao = PORT_BY_ID.jianchao;
+  assert.ok(jianchao, 'jianchao discovery island must exist');
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const outsideWater = findNearestWater(jianchao.x + jianchao.harborRadius + 60, jianchao.z);
+  const ship = createShip({
+    id: 'p-explorer',
+    name: 'SwordSeeker',
+    color: '#7d4996',
+    x: outsideWater.x,
+    z: outsideWater.z,
+    treasuryGold: 100,
+  });
+  world.ships.set(ship.id, ship);
+  stepSimulation(world, 0.05);
+  assert.equal(ship.discoveries.includes('jianchao'), false);
+
+  const goldBefore = ship.treasuryGold;
+  const insideWater = findNearestWater(jianchao.x + 100, jianchao.z);
+  ship.x = insideWater.x;
+  ship.z = insideWater.z;
+  const events = stepSimulation(world, 0.05);
+
+  assert.ok(ship.discoveries.includes('jianchao'), 'jianchao should be recorded in ship.discoveries');
+  assert.ok(ship.treasuryGold > goldBefore, 'Discovery gold should be awarded');
+  assert.ok(
+    events.some((e) => e.type === 'discovery' && (!e.portId || e.portId === 'jianchao')),
+    'A discovery event should be emitted',
+  );
+}
+
+function testWeatherAndDayNightCycle(): void {
+  assert.equal(getTimePhase(0.05), 'dawn');
+  assert.equal(getTimePhase(0.3), 'day');
+  assert.equal(getTimePhase(0.62), 'dusk');
+  assert.equal(getTimePhase(0.85), 'night');
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const initialTimeOfDay = world.timeOfDay;
+  stepSimulation(world, 0.1);
+  assert.ok(
+    world.timeOfDay > initialTimeOfDay,
+    `Expected world.timeOfDay to advance from ${initialTimeOfDay}, got ${world.timeOfDay}`,
+  );
+
+  const validWeathers: WeatherKind[] = ['clear', 'monsoon', 'storm', 'frost_mist'];
+  const prevWeather = world.weather;
+  world.weatherTimer = 0.05;
+  const events = stepSimulation(world, 0.1);
+
+  assert.notEqual(world.weather, prevWeather, 'Weather should transition to a different WeatherKind');
+  assert.ok(
+    validWeathers.includes(world.weather),
+    `Weather (${world.weather}) must be a valid WeatherKind`,
+  );
+  assert.ok(
+    events.some((e) => e.type === 'weather_change' && e.text === world.weather),
+    'A weather_change event should be emitted for the new weather',
+  );
+}
+
+function testNorthernDemonBossLifecycle(): void {
+  const world = createWorld(0);
+  const boss = world.ships.get(DEMON_BOSS_ID);
+  assert.ok(boss, 'Northern Demon Dreadnought world boss must exist on createWorld()');
+  assert.equal(boss.isBoss, true);
+  assert.equal(boss.alive, true);
+  assert.ok(boss.maxHp >= 900, `Expected boss maxHp >= 900, got ${boss.maxHp}`);
+
+  // Isolate boss and test player to avoid unrelated AI interference
+  for (const id of Array.from(world.ships.keys())) {
+    if (id !== DEMON_BOSS_ID) {
+      world.ships.delete(id);
+    }
+  }
+
+  // Place player within 120 units east (+X) of boss, outside Jingbei safe harbor
+  const player = createShip({
+    id: 'p-boss-hunter',
+    name: 'DreadnoughtSlayer',
+    color: '#62c3ff',
+    x: boss.x + 80,
+    z: boss.z,
+    heading: Math.PI / 2,
+    treasuryGold: 100,
+  });
+  player.learnedSkills = ['tiangong_volley'];
+  player.sectSkill = 'tiangong_volley';
+  assert.equal(player.inSafeHarbor, false, 'Player near boss must be outside safe harbor');
+  world.ships.set(player.id, player);
+
+  const playerHpBefore = player.hp;
+  boss.bossPulseCooldown = 0.05;
+  const pulseEvents = stepSimulation(world, 0.1);
+
+  assert.ok(
+    pulseEvents.some((e) => e.type === 'boss_pulse' && e.shipId === DEMON_BOSS_ID),
+    'A boss_pulse event should be emitted when player is nearby',
+  );
+  assert.ok(
+    player.hp < playerHpBefore,
+    `Expected player HP (${player.hp}) < ${playerHpBefore} after Glacial Shockwave`,
+  );
+
+  // Deal lethal damage to the boss via sect skill
+  const goldBefore = player.treasuryGold;
+  const notorietyBefore = player.notoriety;
+  const coresBefore = player.demonCores;
+
+  boss.hp = 15;
+  boss.braceCooldown = 10;
+  player.x = boss.x + 80;
+  player.z = boss.z;
+  player.skillCooldown = 0;
+  player.input.useSkill = true;
+
+  const defeatEvents = stepSimulation(world, 0.05);
+
+  assert.ok(
+    defeatEvents.some((e) => e.type === 'boss_defeat' && e.targetId === DEMON_BOSS_ID),
+    'A boss_defeat event should be emitted when boss is slain',
+  );
+  assert.equal(
+    player.treasuryGold,
+    goldBefore + 350,
+    'Contributing player should receive +350 treasuryGold',
+  );
+  assert.ok(
+    player.notoriety >= notorietyBefore + 45,
+    `Expected player notoriety to increase by at least 45 (got +${player.notoriety - notorietyBefore})`,
+  );
+  assert.equal(
+    player.demonCores,
+    coresBefore + 2,
+    'Contributing player should receive +2 demonCores',
+  );
+  assert.ok(
+    world.bossRespawnTimer > 0,
+    `Expected world.bossRespawnTimer > 0, got ${world.bossRespawnTimer}`,
+  );
+  assert.equal(world.ships.has(DEMON_BOSS_ID), false, 'Defeated boss should be removed until respawn');
+
+  // Fast-forward boss respawn timer and verify boss respawns alive with boss_spawn event
+  world.bossRespawnTimer = 0.05;
+  const respawnEvents = stepSimulation(world, 0.1);
+
+  assert.ok(
+    respawnEvents.some((e) => e.type === 'boss_spawn' && e.shipId === DEMON_BOSS_ID),
+    'A boss_spawn event should be emitted on boss respawn',
+  );
+  const respawnedBoss = world.ships.get(DEMON_BOSS_ID);
+  assert.ok(respawnedBoss, 'Respawned boss should exist in world.ships');
+  assert.equal(respawnedBoss.isBoss, true);
+  assert.equal(respawnedBoss.alive, true);
+}
+
+function testSeaRelicChestPickup(): void {
+  const world = createWorld(0);
+  assert.ok(
+    world.chests.some((c) => c.isRelic === true),
+    'createWorld() should spawn at least one sea relic chest',
+  );
+
+  world.ships.clear();
+  world.chests = [];
+
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const relic = spawnFlotsamChest(world, {
+    x: openSea.x,
+    z: openSea.z,
+    gold: 165,
+    isPlunder: false,
+    isRelic: true,
+  });
+  assert.equal(relic.isRelic, true);
+
+  const player = createShip({
+    id: 'p-relic-seeker',
+    name: 'RelicHunter',
+    color: '#c9962a',
+    x: relic.x,
+    z: relic.z,
+    heading: 0,
+  });
+  player.hp = player.maxHp - 40;
+  const hpBefore = player.hp;
+  const cargoGoldBefore = player.cargoGold;
+  const notorietyBefore = player.notoriety;
+
+  world.ships.set(player.id, player);
+  const events = stepSimulation(world, 0.1);
+
+  assert.ok(
+    player.cargoGold > cargoGoldBefore,
+    `Expected cargoGold to increase from ${cargoGoldBefore}, got ${player.cargoGold}`,
+  );
+  assert.equal(
+    player.notoriety,
+    notorietyBefore + 15,
+    'Picking up a relic chest should increase notoriety by 15',
+  );
+  assert.ok(
+    player.hp > hpBefore,
+    `Expected player HP (${player.hp}) to heal above ${hpBefore}`,
+  );
+  assert.ok(
+    player.windBuffTimer >= 10,
+    `Expected windBuffTimer >= 10, got ${player.windBuffTimer}`,
+  );
+  assert.ok(
+    events.some((e) => e.type === 'pickup' && e.shipId === player.id),
+    'A pickup event should be emitted for the relic chest',
+  );
+}
+
+function testEscortFleetCommissionAndCargo(): void {
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+  assert.equal(MAX_ESCORTS, 2, 'MAX_ESCORTS must be 2');
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const ship = createShip({
+    id: 'p-escort-fleet',
+    name: 'FleetCommander',
+    color: '#c9962a',
+    x: jinding.x + 100,
+    z: jinding.z,
+    treasuryGold: 2000,
+  });
+  world.ships.set(ship.id, ship);
+  stepSimulation(world, 0.05);
+  assert.equal(ship.dockedPortId, 'jinding');
+
+  const baseCap = ship.cargoCap;
+
+  // Commission 'trade_escort'
+  const tradeRes = applyPortAction(world, ship, {
+    action: 'buy_escort',
+    escortKind: 'trade_escort',
+  });
+  assert.equal(tradeRes.ok, true, `buy_escort trade_escort failed: ${tradeRes.error}`);
+  assert.equal(ship.escorts.length, 1);
+  assert.equal(ship.cargoCap, baseCap + ESCORT_DEFS.trade_escort.cargoBonus);
+  assert.equal(ship.treasuryGold, 2000 - ESCORT_DEFS.trade_escort.cost);
+
+  // Commission 'war_escort'
+  const warRes = applyPortAction(world, ship, {
+    action: 'buy_escort',
+    escortKind: 'war_escort',
+  });
+  assert.equal(warRes.ok, true, `buy_escort war_escort failed: ${warRes.error}`);
+  assert.equal(ship.escorts.length, 2);
+  assert.equal(ship.cargoCap, baseCap + 16 + 6);
+  assert.equal(
+    ship.treasuryGold,
+    2000 - ESCORT_DEFS.trade_escort.cost - ESCORT_DEFS.war_escort.cost,
+  );
+
+  // Attempt a 3rd commission -> must fail (MAX_ESCORTS = 2)
+  const thirdRes = applyPortAction(world, ship, {
+    action: 'buy_escort',
+    escortKind: 'trade_escort',
+  });
+  assert.equal(thirdRes.ok, false, 'Commissioning beyond MAX_ESCORTS must fail');
+  assert.equal(ship.escorts.length, MAX_ESCORTS);
+
+  // Dismiss escort index 0 ('trade_escort')
+  const goldBeforeDismiss = ship.treasuryGold;
+  const dismissRes = applyPortAction(world, ship, {
+    action: 'dismiss_escort',
+    escortIndex: 0,
+  });
+  assert.equal(dismissRes.ok, true, `dismiss_escort failed: ${dismissRes.error}`);
+  assert.equal(ship.escorts.length, 1);
+  assert.equal(ship.escorts[0], 'war_escort');
+  assert.equal(
+    ship.treasuryGold,
+    goldBeforeDismiss + Math.floor(ESCORT_DEFS.trade_escort.cost * 0.4),
+  );
+  assert.equal(ship.cargoCap, baseCap + ESCORT_DEFS.war_escort.cargoBonus);
+}
+
+function testEscortCombatVolley(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+  world.projectiles = [];
+
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const player = createShip({
+    id: 'p-escort-volley',
+    name: 'EscortVanguard',
+    color: '#236ea8',
+    x: openSea.x,
+    z: openSea.z,
+    heading: 0,
+    escorts: ['war_escort'],
+  });
+  player.escortCooldowns = [0];
+  assert.equal(player.inSafeHarbor, false, 'Player must be outside safe harbor');
+
+  const piratePos = findNearestWater(openSea.x + 80, openSea.z);
+  const pirate = createShip({
+    id: 'pirate-escort-target',
+    name: 'EscortTargetRaider',
+    kind: 'pirate',
+    color: '#2e343c',
+    x: piratePos.x,
+    z: piratePos.z,
+    heading: Math.PI,
+  });
+  assert.equal(pirate.inSafeHarbor, false, 'Pirate must be outside safe harbor');
+
+  world.ships.set(player.id, player);
+  world.ships.set(pirate.id, pirate);
+
+  const events = stepSimulation(world, 0.1);
+
+  const escortProj = world.projectiles.find(
+    (p) => p.ownerId === player.id && p.damage === ESCORT_DEFS.war_escort.cannonDmg,
+  );
+  assert.ok(
+    escortProj,
+    'Expected a projectile spawned by war_escort with ownerId === player.id and war_escort cannonDmg',
+  );
+  assert.ok(
+    events.some((e) => e.type === 'fire' && e.shipId === player.id),
+    'Expected a fire event emitted for player escort volley',
+  );
+}
+
+function testMarketBoomSellMultiplierAndRotation(): void {
+  assert.ok(MARKET_EVENT_POOL.length > 1, 'MARKET_EVENT_POOL must have multiple events');
+  const world = createWorld(0);
+  world.ships.clear();
+
+  assert.ok(world.marketEvent !== null, 'createWorld() should initialize world.marketEvent');
+  const prevEvent = world.marketEvent;
+  const prevId = prevEvent.id;
+
+  const port = PORT_BY_ID[prevEvent.portId];
+  const goodId = prevEvent.goodIds[0];
+  assert.ok(port, `Booming port ${prevEvent.portId} must exist`);
+  assert.ok(goodId, 'Booming event must have at least one goodId');
+
+  const boomSellPrice = getPortSellPrice(port, goodId, false, prevEvent);
+  const normalSellPrice = getPortSellPrice(port, goodId, false, null);
+  assert.ok(
+    boomSellPrice > normalSellPrice,
+    `Expected boom sell price (${boomSellPrice}) > normal sell price (${normalSellPrice})`,
+  );
+
+  world.marketEventTimer = 0.05;
+  const events = stepSimulation(world, 0.1);
+
+  assert.ok(world.marketEvent !== null, 'world.marketEvent should remain populated after rotation');
+  assert.notEqual(world.marketEvent.id, prevId, 'Market event should rotate to a new event id');
+  assert.ok(
+    events.some((e) => e.type === 'market_boom' && e.portId === world.marketEvent?.portId),
+    'A market_boom event should be emitted upon rotation',
+  );
+}
+
+function testFantatopiaMapAndLandCollision(): void {
+  assert.equal(WORLD_HALF_X, 10800, 'WORLD_HALF_X must be 10800 (6x larger)');
+  assert.equal(WORLD_HALF_Z, 9000, 'WORLD_HALF_Z must be 9000 (6x larger)');
+
+  assert.strictEqual(PORTS.length, 12, 'Expected all 12 canonical Fantatopia ports');
+  for (const port of PORTS) {
+    assert.equal(
+      isLandWorld(port.x, port.z),
+      false,
+      `Port ${port.id} at (${port.x}, ${port.z}) must sit in open water`,
+    );
+  }
+
+  assert.equal(isLandCell(50, 20), true, 'Cell (50, 20) in Eastern Shuntian continent must be land');
+  assert.equal(isLandCell(30, 15), false, 'Cell (30, 15) in Myriad Sea must be open water');
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const startX = gridToWorldX(40);
+  const startZ = gridToWorldZ(20);
+  assert.equal(isLandWorld(startX, startZ), false, 'Coastline start cell (40, 20) must be open water');
+  assert.equal(isLandCell(41, 20), true, 'Adjacent Shuntian cell (41, 20) must be land');
+
+  const ship = createShip({
+    id: 'p-coast-test',
+    name: 'CoastlineGlider',
+    color: '#236ea8',
+    x: startX,
+    z: startZ,
+    heading: Math.PI / 2, // east (+X) toward Shuntian coastline
+  });
+  ship.sailLevel = 2;
+  world.ships.set(ship.id, ship);
+
+  // Step simulation for 2.0s (40 x 0.05s)
+  for (let i = 0; i < 40; i++) {
+    stepSimulation(world, 0.05);
+  }
+
+  assert.equal(
+    isLandWorld(ship.x, ship.z),
+    false,
+    `Ship at (${ship.x.toFixed(1)}, ${ship.z.toFixed(1)}) must not enter Shuntian land`,
+  );
+}
+
+function testNewOfficialPorts12(): void {
+  assert.strictEqual(PORTS.length, 12, 'Expected 12 official Fantatopia ports');
+
+  const fengbei = PORT_BY_ID['fengbei'];
+  assert.ok(fengbei, 'PORT_BY_ID["fengbei"] must exist');
+  assert.strictEqual(portHasShipyard('fengbei'), true, 'fengbei must have a shipyard');
+
+  const silvercross = PORT_BY_ID['silvercross'];
+  assert.ok(silvercross, 'PORT_BY_ID["silvercross"] must exist');
+  assert.strictEqual(silvercross.kingdom, 'shuntian', 'silvercross must belong to shuntian');
+
+  const sheran = PORT_BY_ID['sheran'];
+  assert.ok(sheran, 'PORT_BY_ID["sheran"] must exist');
+  assert.strictEqual(sheran.isDiscoveryOnly, true, 'sheran must have isDiscoveryOnly === true');
+
+  for (const p of PORTS) {
+    assert.strictEqual(
+      isLandWorld(p.x, p.z),
+      false,
+      `Port ${p.id} at (${p.x}, ${p.z}) must sit in open water`,
+    );
+  }
+}
+
+function testKingdomReputationRanksAndPerks(): void {
+  assert.strictEqual(getKingdomRank(0).tier, 0, 'rep 0 should be tier 0');
+  assert.strictEqual(getKingdomRank(30).tier, 1, 'rep 30 should be tier 1');
+  const rank80 = getKingdomRank(80);
+  assert.strictEqual(rank80.tier, 2, 'rep 80 should be tier 2');
+  assert.strictEqual(rank80.freeRepair, true, 'tier 2 rank must grant freeRepair === true');
+  const rank150 = getKingdomRank(150);
+  assert.strictEqual(rank150.tier, 3, 'rep 150 should be tier 3');
+  assert.strictEqual(rank150.discountPct, 15, 'tier 3 rank must grant discountPct === 15');
+
+  const jinding = PORT_BY_ID['jinding'];
+  assert.ok(jinding, 'jinding port must exist');
+  const buyGoodId = 'merchant_brocade';
+  const sellGoodId = 'silk_bolt';
+  assert.ok(
+    getPortBuyPrice(jinding, buyGoodId, 100) < getPortBuyPrice(jinding, buyGoodId, 0),
+    'Higher kingdom rep should discount port buy price',
+  );
+  assert.ok(
+    getPortSellPrice(jinding, sellGoodId, false, null, 100) >
+      getPortSellPrice(jinding, sellGoodId, false, null, 0),
+    'Higher kingdom rep should boost port sell price',
+  );
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const ship = createShip({
+    id: 'p-rep-tester',
+    name: 'RepCaptain',
+    color: '#c9962a',
+    x: jinding.x + 100,
+    z: jinding.z,
+    treasuryGold: 500,
+  });
+  world.ships.set(ship.id, ship);
+  stepSimulation(world, 0.05);
+  assert.strictEqual(ship.dockedPortId, 'jinding');
+
+  const buyRes = applyPortAction(world, ship, {
+    action: 'buy_good',
+    goodId: 'sea_salt',
+    qty: 2,
+  });
+  assert.strictEqual(buyRes.ok, true, `buy_good failed: ${buyRes.error}`);
+
+  const sellRes = applyPortAction(world, ship, {
+    action: 'sell_good',
+    goodId: 'sea_salt',
+    qty: 2,
+  });
+  assert.strictEqual(sellRes.ok, true, `sell_good failed: ${sellRes.error}`);
+  assert.ok(
+    ship.kingdomRep.republic >= 2,
+    `Expected ship.kingdomRep.republic >= 2 after selling 2 units at jinding, got ${ship.kingdomRep.republic}`,
+  );
+
+  ship.kingdomRep.republic = 90;
+  ship.hp = ship.maxHp - 50;
+  stepSimulation(world, 0.1);
+  assert.strictEqual(
+    ship.hp,
+    ship.maxHp,
+    `Expected free dock repair to restore ship.hp (${ship.hp}) to maxHp (${ship.maxHp})`,
+  );
+}
+
+function testSeaEncounterSpawnAndRescue(): void {
+  const world = createWorld(0);
+  assert.ok(world.seaEncounter !== null, 'createWorld(0) must initialize world.seaEncounter');
+
+  const enc = world.seaEncounter;
+  world.ships.clear();
+
+  const player = createShip({
+    id: 'p-encounter-rescuer',
+    name: 'SeaRescuer',
+    color: '#248a6b',
+    x: enc.x,
+    z: enc.z,
+    treasuryGold: 100,
+  });
+  world.ships.set(player.id, player);
+
+  const goldBefore = player.treasuryGold;
+  const repBefore = player.kingdomRep[enc.kingdom] ?? 0;
+
+  const events = stepSimulation(world, 0.1);
+
+  assert.strictEqual(
+    player.treasuryGold,
+    goldBefore + enc.rewardGold,
+    `Expected treasuryGold to increase by ${enc.rewardGold}`,
+  );
+  assert.strictEqual(
+    player.kingdomRep[enc.kingdom],
+    repBefore + enc.rewardRep,
+    `Expected kingdomRep[${enc.kingdom}] to increase by ${enc.rewardRep}`,
+  );
+  assert.ok(
+    events.some((e) => e.type === 'encounter_clear' && e.shipId === player.id),
+    'An encounter_clear event must be emitted upon clearing the sea encounter',
+  );
+  assert.strictEqual(
+    world.seaEncounter,
+    null,
+    'world.seaEncounter must be cleared (null) after rescue',
+  );
+}
+
+testWindCurveAndQimenBuff();
+testJindingCollisionAndSafeHarborBanking();
+testTradeArbitrageWealthAuraAndQuest();
+testShipyardAndCrewGating();
+testNpcLearnSkillAndActivate();
+testJingbeiDemonCoreExchange();
+testDemonShipSinkDropsDemonCore();
+testDiscoveryIslandCharting();
+testWeatherAndDayNightCycle();
+testNorthernDemonBossLifecycle();
+testSeaRelicChestPickup();
+testEscortFleetCommissionAndCargo();
+testEscortCombatVolley();
+testMarketBoomSellMultiplierAndRotation();
+testFantatopiaMapAndLandCollision();
+testNewOfficialPorts12();
+testKingdomReputationRanksAndPerks();
+testSeaEncounterSpawnAndRescue();
+console.log('ALL_SIM_TESTS_PASSED (18/18)');

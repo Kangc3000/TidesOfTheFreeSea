@@ -1,0 +1,171 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// Collection /captains/{captainId} (ID: Firebase Auth UID, PII-free public leaderboard record)
+//   - uid: string (required, immutable, 1..128 chars, equals captainId & request.auth.uid on create)
+//   - captainName: string (required, 1..32 chars)
+//   - shipColor: string (required, hex color #RRGGBB, 7 chars)
+//   - treasuryGold: int (required, immutable by client, 0 on create, 0..10000000)
+//   - notoriety: int (required, immutable by client, 0 on create, 0..10000000)
+//   - shipsSunk: int (required, immutable by client, 0 on create, 0..1000000)
+//   - hullLevel: int (required, immutable by client, 1 on create, 1..5)
+//   - cannonLevel: int (required, immutable by client, 1 on create, 1..5)
+//   - sailLevel: int (required, immutable by client, 1 on create, 1..5)
+//   - createdAt: timestamp (required, immutable, equals request.time on create)
+//   - updatedAt: timestamp (required, equals request.time on create/update)
+//
+// Collection /tavern_posts/{postId} (ID: auto-generated)
+//   - ownerId: string (required, immutable, 1..128 chars, equals request.auth.uid on create)
+//   - authorName: string (required, 1..32 chars)
+//   - message: string (required, 1..240 chars)
+//   - createdAt: timestamp (required, immutable, equals request.time on create)
+//   - updatedAt: timestamp (required, equals request.time on create/update)
+//
+// Access Matrix:
+//   - /captains/{captainId}:
+//       get/list: any signed-in user (PII-free Hall of Fame leaderboard discovery)
+//       create:   owner only (captainId == request.auth.uid), safe initial zeroed progression
+//       update:   owner only, mutable fields restricted to captainName, shipColor, updatedAt
+//       delete:   owner only
+//   - /tavern_posts/{postId}:
+//       get/list: any signed-in user (shared Freeport Tavern dispatch board)
+//       create:   signed-in user with ownerId == request.auth.uid
+//       update:   author only (resource.data.ownerId == request.auth.uid), ownerId & createdAt immutable
+//       delete:   author only (resource.data.ownerId == request.auth.uid)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidHexColor(color) {
+      return color is string
+        && color.size() == 7
+        && color.matches("^#[0-9a-fA-F]{6}$");
+    }
+
+    function isValidCaptain(data) {
+      return hasRequiredFields([
+          'uid',
+          'captainName',
+          'shipColor',
+          'treasuryGold',
+          'notoriety',
+          'shipsSunk',
+          'hullLevel',
+          'cannonLevel',
+          'sailLevel',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'uid',
+          'captainName',
+          'shipColor',
+          'treasuryGold',
+          'notoriety',
+          'shipsSunk',
+          'hullLevel',
+          'cannonLevel',
+          'sailLevel',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.captainName is string && data.captainName.size() >= 1 && data.captainName.size() <= 32
+        && isValidHexColor(data.shipColor)
+        && data.treasuryGold is int && data.treasuryGold >= 0 && data.treasuryGold <= 10000000
+        && data.notoriety is int && data.notoriety >= 0 && data.notoriety <= 10000000
+        && data.shipsSunk is int && data.shipsSunk >= 0 && data.shipsSunk <= 1000000
+        && data.hullLevel is int && data.hullLevel >= 1 && data.hullLevel <= 5
+        && data.cannonLevel is int && data.cannonLevel >= 1 && data.cannonLevel <= 5
+        && data.sailLevel is int && data.sailLevel >= 1 && data.sailLevel <= 5
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTavernPost(data) {
+      return hasRequiredFields([
+          'ownerId',
+          'authorName',
+          'message',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId',
+          'authorName',
+          'message',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 32
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /captains/{captainId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isOwner(captainId)
+        && request.resource.data.uid == captainId
+        && isValidCaptain(request.resource.data)
+        && request.resource.data.treasuryGold == 0
+        && request.resource.data.notoriety == 0
+        && request.resource.data.shipsSunk == 0
+        && request.resource.data.hullLevel == 1
+        && request.resource.data.cannonLevel == 1
+        && request.resource.data.sailLevel == 1
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isOwner(captainId)
+        && isValidCaptain(request.resource.data)
+        && areImmutableFieldsUnchanged([
+          'uid',
+          'treasuryGold',
+          'notoriety',
+          'shipsSunk',
+          'hullLevel',
+          'cannonLevel',
+          'sailLevel',
+          'createdAt'
+        ])
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner(captainId);
+    }
+
+    match /tavern_posts/{postId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidTavernPost(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidTavernPost(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+  }
+}

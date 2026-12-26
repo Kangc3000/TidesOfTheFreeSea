@@ -1,0 +1,2698 @@
+import type {
+  BroadsideSide,
+  ChestState,
+  CrewId,
+  EscortKind,
+  KingdomId,
+  LocalizedText,
+  MarketEventState,
+  PortActionPayload,
+  PortDef,
+  SeaEncounterState,
+  SectSkillId,
+  SerializedShip,
+  ShipClassId,
+  ShipInput,
+  ShipKind,
+  ShipState,
+  TimePhase,
+  UpgradeKind,
+  WeatherKind,
+  WorldEvent,
+  WorldSnapshot,
+  WorldState,
+} from './types';
+import {
+  CANON_AI_FLEET,
+  type CanonAiShipDef,
+  CREW_DEFS,
+  ESCORT_DEFS,
+  MARKET_EVENT_POOL,
+  MAX_ESCORTS,
+  PORT_BY_ID,
+  PORTS,
+  QUEST_BY_ID,
+  SECT_SKILLS,
+  SHIP_CLASSES,
+  STARTER_PORT_ID,
+  STARTER_TREASURY,
+  TRADE_GOODS,
+  WHIRLPOOLS,
+  WORLD_HALF_X,
+  WORLD_HALF_Z,
+  createDefaultKingdomRep,
+  getKingdomRank,
+  getPortBuyPrice,
+  getPortSellPrice,
+  portHasShipyard,
+} from './worldData';
+import {
+  MAP_CELL_SIZE,
+  gridToWorldX,
+  gridToWorldZ,
+  isLandWorld,
+  resolveLandCollision,
+} from './fantatopiaMap';
+
+// Re-export world layout & starter constants for convenience
+export { WORLD_HALF_X, WORLD_HALF_Z, STARTER_PORT_ID, STARTER_TREASURY };
+
+// Core Fantatopia 60x50 simulation constants
+export const WORLD_CLAMP_X = WORLD_HALF_X - 60;
+export const WORLD_CLAMP_Z = WORLD_HALF_Z - 60;
+
+export const SAIL_THROTTLE: readonly [number, number, number] = [0, 0.55, 1.0];
+export const SPEED_PER_SAIL_LVL = 7.5;
+export const WIND_MULT_MIN = 0.48;
+export const WIND_MULT_PEAK = 1.35;
+export const TURN_RATE_FURLED = 0.72;
+export const TURN_RATE_BATTLE = 1.45;
+export const TURN_RATE_FULL = 0.95;
+
+export const HP_PER_HULL_LVL = 35;
+export const BASE_CANNON_DMG = 16;
+export const DMG_PER_CANNON_LVL = 4;
+export const RELOAD_BASE = 3.2;
+export const RELOAD_STEP = 0.22;
+export const RELOAD_MIN = 2.1;
+export const BALL_SPEED = 155;
+export const BALL_GRAVITY = 42;
+
+export const BRACE_COOLDOWN = 10.0;
+export const BRACE_DURATION = 2.5;
+export const BRACE_HEAL_RATIO = 0.15;
+export const HUMAN_RESPAWN_TIME = 4.0;
+export const AI_RESPAWN_TIME = 7.0;
+
+export const MAX_FLOTSAM_CHESTS = 48;
+export const MIN_RELIC_CHESTS = 5;
+export const CHEST_PICKUP_RADIUS = 19;
+export const HARBOR_REPAIR_RATE = 15;
+export const UPGRADE_MAX_LEVEL = 5;
+export const UPGRADE_BASE_COST = 100;
+
+export const SHIP_RADIUS = 10;
+export const SHIP_HIT_RADIUS = 12;
+
+const CHEST_SPAWN_HALF_X = WORLD_HALF_X - 360;
+const CHEST_SPAWN_HALF_Z = WORLD_HALF_Z - 360;
+const DEMON_MIN_PATROL_Z = gridToWorldZ(14);
+const DEMON_MAX_WAYPOINT_Z = gridToWorldZ(13);
+const DEMON_BOSS_HOME_X = gridToWorldX(28);
+const DEMON_BOSS_HOME_Z = gridToWorldZ(6);
+export const DEMON_BOSS_ID = 'boss-demon-dreadnought';
+
+const WEATHER_WEIGHTS: readonly { kind: WeatherKind; weight: number }[] = [
+  { kind: 'clear', weight: 3 },
+  { kind: 'monsoon', weight: 3 },
+  { kind: 'storm', weight: 2 },
+  { kind: 'frost_mist', weight: 2 },
+];
+
+const WEATHER_ANNOUNCEMENTS: Record<WeatherKind, LocalizedText> = {
+  clear: {
+    'zh-TW': '萬洋雲散天晴，海面湛藍如鏡。',
+    'zh-CN': '万洋云散天晴，海面湛蓝如镜。',
+    en: 'Skies clear across the Myriad Sea — calm azure waters ahead.',
+  },
+  monsoon: {
+    'zh-TW': '季風驟起！滿帆順風航速大增！',
+    'zh-CN': '季风骤起！满帆顺风航速大增！',
+    en: 'Monsoon winds surge! Full sails gain brisk tailwind speed!',
+  },
+  storm: {
+    'zh-TW': '黑潮暴雷來襲！浪濤翻湧，諸艦小心掌舵！',
+    'zh-CN': '黑潮暴雷来袭！浪涛翻涌，诸舰小心掌舵！',
+    en: 'Blacktide storm rolls in! Heavy swells and lightning across the sea!',
+  },
+  frost_mist: {
+    'zh-TW': '北溟寒霧南下，海面籠罩冰嵐，航速略減。',
+    'zh-CN': '北溟寒雾南下，海面笼罩冰岚，航速略减。',
+    en: 'Northern Frost Mist drifts south — icy haze slows vessel headway.',
+  },
+};
+
+const AI_FLEET_BY_ID: Map<string, CanonAiShipDef> = new Map(
+  CANON_AI_FLEET.map((def) => [def.id, def]),
+);
+
+export interface SimCallbacks {
+  onCargoBanked?: (ship: ShipState, goldBanked: number, notorietyGain: number) => void;
+  onShipSunk?: (attacker: ShipState | null, victim: ShipState, bounty: number) => void;
+  onCaptainStateChanged?: (ship: ShipState) => void;
+}
+
+export interface PortActionResult {
+  ok: boolean;
+  error?: string;
+  messageI18n?: LocalizedText;
+  event?: WorldEvent;
+}
+
+export interface CreateShipOptions {
+  id: string;
+  uid?: string | null;
+  name: string;
+  kind?: ShipKind;
+  shipClass?: ShipClassId;
+  kingdom?: KingdomId;
+  color: string;
+  x?: number;
+  z?: number;
+  heading?: number;
+  treasuryGold?: number;
+  notoriety?: number;
+  shipsSunk?: number;
+  hullUpgrade?: number;
+  cannonUpgrade?: number;
+  sailUpgrade?: number;
+  cargoItems?: Record<string, number>;
+  crew?: CrewId[];
+  escorts?: EscortKind[];
+  sectSkill?: SectSkillId | null;
+  learnedSkills?: SectSkillId[];
+  discoveries?: string[];
+  activeQuestId?: string | null;
+  questProgress?: number;
+  visitedEvents?: string[];
+  demonCores?: number;
+  kingdomRep?: Partial<Record<KingdomId, number>>;
+}
+
+// ---------------------------------------------------------------------------
+// Pure Math, Economy & Geometry Helpers
+// ---------------------------------------------------------------------------
+
+function trilingual(zhTW: string, zhCN: string, en: string): LocalizedText {
+  return { 'zh-TW': zhTW, 'zh-CN': zhCN, en };
+}
+
+export function clampNumber(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+export function normalizeAngle(rad: number): number {
+  let a = rad % (Math.PI * 2);
+  if (a > Math.PI) a -= Math.PI * 2;
+  if (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+export function getTimePhase(timeOfDay: number): TimePhase {
+  const t = ((timeOfDay % 1) + 1) % 1;
+  if (t >= 0 && t < 0.14) return 'dawn';
+  if (t >= 0.14 && t < 0.56) return 'day';
+  if (t >= 0.56 && t < 0.7) return 'dusk';
+  return 'night';
+}
+
+function pickNextWeather(current: WeatherKind): WeatherKind {
+  const candidates = WEATHER_WEIGHTS.filter((w) => w.kind !== current);
+  const totalWeight = candidates.reduce((acc, w) => acc + w.weight, 0);
+  let r = Math.random() * totalWeight;
+  for (const c of candidates) {
+    r -= c.weight;
+    if (r <= 0) return c.kind;
+  }
+  return candidates[0].kind;
+}
+
+/**
+ * Forward = (sin(heading), 0, cos(heading))
+ * Wind travels toward (sin(windAngle), 0, cos(windAngle))
+ * Peak speed (1.35x) at broad/beam reach (95 deg off wind),
+ * downwind (0 deg) = 1.18x, dead into wind (180 deg) = 0.48x.
+ */
+export function computeWindMultiplier(heading: number, windAngle: number): number {
+  const diff = Math.abs(normalizeAngle(heading - windAngle)); // 0..PI
+  const deg = (diff * 180) / Math.PI;
+  if (deg <= 95) {
+    const t = deg / 95;
+    return 1.18 + (WIND_MULT_PEAK - 1.18) * Math.sin(t * (Math.PI / 2));
+  }
+  const t = (deg - 95) / 85;
+  const smooth = t * t * (3 - 2 * t);
+  return WIND_MULT_PEAK - (WIND_MULT_PEAK - WIND_MULT_MIN) * smooth;
+}
+
+export function forwardVector(heading: number): { x: number; z: number } {
+  return { x: Math.sin(heading), z: Math.cos(heading) };
+}
+
+export function starboardVector(heading: number): { x: number; z: number } {
+  // forward x (0, 1, 0) = (-cos h, 0, sin h)
+  return { x: -Math.cos(heading), z: Math.sin(heading) };
+}
+
+export function portVector(heading: number): { x: number; z: number } {
+  return { x: Math.cos(heading), z: -Math.sin(heading) };
+}
+
+export function createEmptyInput(): ShipInput {
+  return {
+    rudder: 0,
+    sailStepDelta: 0,
+    firePort: false,
+    fireStarboard: false,
+    fireAuto: false,
+    brace: false,
+    useSkill: false,
+  };
+}
+
+export function cargoUsedCount(cargoItems: Record<string, number>): number {
+  let total = 0;
+  for (const qty of Object.values(cargoItems)) {
+    if (Number.isFinite(qty) && qty > 0) {
+      total += qty;
+    }
+  }
+  return total;
+}
+
+export function cargoCapForShip(shipClass: ShipClassId, escorts: EscortKind[] = []): number {
+  const base = SHIP_CLASSES[shipClass].cargoCap;
+  let bonus = 0;
+  for (const e of escorts) {
+    const def = ESCORT_DEFS[e];
+    if (def) bonus += def.cargoBonus;
+  }
+  return base + bonus;
+}
+
+export function maxHpForShip(shipClass: ShipClassId, hullUpgrade: number): number {
+  return SHIP_CLASSES[shipClass].maxHp + (Math.max(1, hullUpgrade) - 1) * HP_PER_HULL_LVL;
+}
+
+export function maxHpForLevel(hullUpgrade: number, shipClass: ShipClassId = 'skiff'): number {
+  return maxHpForShip(shipClass, hullUpgrade);
+}
+
+export function cannonDamageForShip(ship: Pick<ShipState, 'cannonUpgrade' | 'crew'>): number {
+  const base = BASE_CANNON_DMG + (Math.max(1, ship.cannonUpgrade) - 1) * DMG_PER_CANNON_LVL;
+  const veteranCount = ship.crew.filter((c) => c === 'veteran').length;
+  return Math.round(base * (1 + veteranCount * 0.18));
+}
+
+export function reloadTimeForLevel(cannonUpgrade: number): number {
+  return Math.max(RELOAD_MIN, RELOAD_BASE - (Math.max(1, cannonUpgrade) - 1) * RELOAD_STEP);
+}
+
+export function upgradeCost(currentLevel: number): number {
+  if (currentLevel >= UPGRADE_MAX_LEVEL) return 0;
+  return UPGRADE_BASE_COST * Math.max(1, currentLevel);
+}
+
+function veteranMultiplier(ship: Pick<ShipState, 'crew'>): number {
+  return 1 + ship.crew.filter((c) => c === 'veteran').length * 0.18;
+}
+
+function plunderMultiplier(ship: Pick<ShipState, 'crew'>): number {
+  return 1 + ship.crew.filter((c) => c === 'pcrew').length * 0.25;
+}
+
+function sailorSpeedMultiplier(ship: Pick<ShipState, 'crew'>): number {
+  return 1 + ship.crew.filter((c) => c === 'sailor').length * 0.08;
+}
+
+function damageReductionForShip(
+  ship: Pick<ShipState, 'shipClass' | 'crew' | 'braceTimer'>,
+): number {
+  const classRed = SHIP_CLASSES[ship.shipClass].dmgReduction;
+  const guardRed = ship.crew.filter((c) => c === 'guard').length * 0.12;
+  const braceRed = ship.braceTimer > 0 ? 0.35 : 0;
+  return Math.min(0.65, classRed + guardRed + braceRed);
+}
+
+function isClearOfPorts(x: number, z: number, pad: number, ports: PortDef[]): boolean {
+  for (const port of ports) {
+    const dx = x - port.x;
+    const dz = z - port.z;
+    const minDist = port.radius + pad;
+    if (dx * dx + dz * dz < minDist * minDist) return false;
+  }
+  return true;
+}
+
+function nudgeClearOfPorts(
+  x: number,
+  z: number,
+  pad: number,
+  ports: PortDef[],
+): { x: number; z: number } {
+  let rx = x;
+  let rz = z;
+  for (const port of ports) {
+    const dx = rx - port.x;
+    const dz = rz - port.z;
+    const dist = Math.hypot(dx, dz);
+    const minDist = port.radius + pad;
+    if (dist < minDist) {
+      const nx = dist > 0.001 ? dx / dist : 1;
+      const nz = dist > 0.001 ? dz / dist : 0;
+      rx = port.x + nx * minDist;
+      rz = port.z + nz * minDist;
+    }
+  }
+  return {
+    x: clampNumber(rx, -WORLD_CLAMP_X, WORLD_CLAMP_X),
+    z: clampNumber(rz, -WORLD_CLAMP_Z, WORLD_CLAMP_Z),
+  };
+}
+
+function isInsideSafeHarbor(x: number, z: number, ports: PortDef[]): boolean {
+  for (const port of ports) {
+    if (!port.isSafeHarbor) continue;
+    const dx = x - port.x;
+    const dz = z - port.z;
+    if (dx * dx + dz * dz <= port.harborRadius * port.harborRadius) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function distSqPointToSegment2D(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+): number {
+  const abx = bx - ax;
+  const abz = bz - az;
+  const lenSq = abx * abx + abz * abz;
+  if (lenSq <= 0.000001) {
+    const dx = px - ax;
+    const dz = pz - az;
+    return dx * dx + dz * dz;
+  }
+  const t = clampNumber(((px - ax) * abx + (pz - az) * abz) / lenSq, 0, 1);
+  const cx = ax + abx * t;
+  const cz = az + abz * t;
+  const dx = px - cx;
+  const dz = pz - cz;
+  return dx * dx + dz * dz;
+}
+
+export function findNearestDockablePort(
+  x: number,
+  z: number,
+  ports: PortDef[] = PORTS,
+): PortDef | null {
+  let nearest: PortDef | null = null;
+  let bestDistSq = Infinity;
+  for (const port of ports) {
+    if (port.isDiscoveryOnly) continue;
+    const dx = x - port.x;
+    const dz = z - port.z;
+    const dSq = dx * dx + dz * dz;
+    if (dSq <= port.harborRadius * port.harborRadius && dSq < bestDistSq) {
+      bestDistSq = dSq;
+      nearest = port;
+    }
+  }
+  return nearest;
+}
+
+function findNearestPort(x: number, z: number, ports: PortDef[] = PORTS): PortDef | null {
+  let nearest: PortDef | null = null;
+  let bestDistSq = Infinity;
+  for (const port of ports) {
+    const dx = x - port.x;
+    const dz = z - port.z;
+    const dSq = dx * dx + dz * dz;
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      nearest = port;
+    }
+  }
+  return nearest;
+}
+
+export function findNearestWater(x: number, z: number): { x: number; z: number } {
+  const cx = clampNumber(x, -WORLD_CLAMP_X, WORLD_CLAMP_X);
+  const cz = clampNumber(z, -WORLD_CLAMP_Z, WORLD_CLAMP_Z);
+  if (!isLandWorld(cx, cz)) {
+    return { x: cx, z: cz };
+  }
+
+  const step = MAP_CELL_SIZE * 0.5;
+  for (let ring = 1; ring <= 24; ring++) {
+    const r = ring * step;
+    const samples = Math.max(8, ring * 8);
+    for (let i = 0; i < samples; i++) {
+      const angle = (i / samples) * Math.PI * 2;
+      const tx = clampNumber(cx + Math.cos(angle) * r, -WORLD_CLAMP_X, WORLD_CLAMP_X);
+      const tz = clampNumber(cz + Math.sin(angle) * r, -WORLD_CLAMP_Z, WORLD_CLAMP_Z);
+      if (!isLandWorld(tx, tz)) {
+        return { x: tx, z: tz };
+      }
+    }
+  }
+  return { x: gridToWorldX(27), z: gridToWorldZ(23) };
+}
+
+export function findSpawnPointAtPort(
+  portId = STARTER_PORT_ID,
+  angleSeed?: number,
+): { x: number; z: number; heading: number } {
+  const port = PORT_BY_ID[portId] ?? PORT_BY_ID[STARTER_PORT_ID] ?? PORTS[0];
+  const baseAngle = angleSeed ?? Math.random() * Math.PI * 2;
+  const r = port.radius + 38;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const angle = normalizeAngle(baseAngle + (attempt * Math.PI) / 6);
+    const sx = port.x + Math.sin(angle) * r;
+    const sz = port.z + Math.cos(angle) * r;
+    if (!isLandWorld(sx, sz)) {
+      return { x: sx, z: sz, heading: angle };
+    }
+  }
+  const safe = findNearestWater(port.x, port.z);
+  return { x: safe.x, z: safe.z, heading: baseAngle };
+}
+
+// ---------------------------------------------------------------------------
+// World & Ship Creation
+// ---------------------------------------------------------------------------
+
+export function createShip(opts: CreateShipOptions): ShipState {
+  const kind: ShipKind = opts.kind ?? 'player';
+  const shipClass: ShipClassId =
+    opts.shipClass && SHIP_CLASSES[opts.shipClass] ? opts.shipClass : 'skiff';
+  const kingdom: KingdomId = opts.kingdom ?? 'republic';
+  const spawn =
+    opts.x !== undefined && opts.z !== undefined
+      ? { x: opts.x, z: opts.z, heading: opts.heading ?? 0 }
+      : findSpawnPointAtPort(STARTER_PORT_ID);
+
+  const hullUpgrade = clampNumber(Math.floor(opts.hullUpgrade ?? 1), 1, UPGRADE_MAX_LEVEL);
+  const cannonUpgrade = clampNumber(Math.floor(opts.cannonUpgrade ?? 1), 1, UPGRADE_MAX_LEVEL);
+  const sailUpgrade = clampNumber(Math.floor(opts.sailUpgrade ?? 1), 1, UPGRADE_MAX_LEVEL);
+
+  const classDef = SHIP_CLASSES[shipClass];
+  const maxHp = maxHpForShip(shipClass, hullUpgrade);
+  const cargoItems: Record<string, number> = {};
+  if (opts.cargoItems) {
+    for (const [goodId, qty] of Object.entries(opts.cargoItems)) {
+      if (Number.isFinite(qty) && qty > 0) {
+        cargoItems[goodId] = Math.floor(qty);
+      }
+    }
+  }
+
+  const crewCap = classDef.crewCap;
+  const crew: CrewId[] = [...(opts.crew ?? [])].slice(0, crewCap);
+  const escorts: EscortKind[] = [...(opts.escorts ?? [])]
+    .filter((e): e is EscortKind => e === 'trade_escort' || e === 'war_escort')
+    .slice(0, MAX_ESCORTS);
+  const escortCooldowns: number[] = escorts.map(() => 0);
+  const learnedSkills: SectSkillId[] = [...new Set(opts.learnedSkills ?? [])];
+  const discoveries: string[] = [...new Set(opts.discoveries ?? [])];
+  const visitedEvents: string[] = [...new Set(opts.visitedEvents ?? [])];
+  const defaultTreasury = kind === 'player' ? STARTER_TREASURY : 0;
+  const kingdomRep = createDefaultKingdomRep();
+  if (opts.kingdomRep) {
+    for (const k of Object.keys(kingdomRep) as KingdomId[]) {
+      const raw = opts.kingdomRep[k];
+      if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+        kingdomRep[k] = Math.floor(raw);
+      }
+    }
+  }
+
+  return {
+    id: opts.id,
+    uid: opts.uid ?? null,
+    name: opts.name.slice(0, 32) || 'Captain',
+    kind,
+    shipClass,
+    kingdom,
+    color: opts.color,
+    x: spawn.x,
+    z: spawn.z,
+    heading: opts.heading ?? spawn.heading,
+    speed: 0,
+    turnVel: 0,
+    heel: 0,
+    sailLevel: kind !== 'player' ? 2 : 0,
+    hp: maxHp,
+    maxHp,
+    cargoGold: 0,
+    treasuryGold: Math.max(0, Math.floor(opts.treasuryGold ?? defaultTreasury)),
+    cargoItems,
+    cargoCap: cargoCapForShip(shipClass, escorts),
+    crew,
+    crewCap,
+    sectSkill: opts.sectSkill ?? null,
+    learnedSkills,
+    skillCooldown: 0,
+    windBuffTimer: 0,
+    notoriety: Math.max(0, Math.floor(opts.notoriety ?? 0)),
+    shipsSunk: Math.max(0, Math.floor(opts.shipsSunk ?? 0)),
+    hullUpgrade,
+    cannonUpgrade,
+    sailUpgrade,
+    portCooldown: 0,
+    starboardCooldown: 0,
+    braceCooldown: 0,
+    braceTimer: 0,
+    inSafeHarbor: isInsideSafeHarbor(spawn.x, spawn.z, PORTS),
+    dockedPortId: findNearestDockablePort(spawn.x, spawn.z, PORTS)?.id ?? null,
+    discoveries,
+    activeQuestId: opts.activeQuestId ?? null,
+    questProgress: Math.max(0, Math.floor(opts.questProgress ?? 0)),
+    visitedEvents,
+    demonCores: Math.max(0, Math.floor(opts.demonCores ?? 0)),
+    alive: true,
+    respawnTimer: 0,
+    lastAttackerId: null,
+    aiTimer: 0,
+    aiTargetX: spawn.x,
+    aiTargetZ: spawn.z,
+    aiState: 'patrol',
+    windMult: 1,
+    escorts,
+    escortCooldowns,
+    kingdomRep,
+    input: createEmptyInput(),
+  };
+}
+
+export function spawnFlotsamChest(
+  world: WorldState,
+  custom?: {
+    x: number;
+    z: number;
+    gold: number;
+    isPlunder: boolean;
+    isDemonCore?: boolean;
+    isRelic?: boolean;
+    goodId?: string;
+  },
+): ChestState {
+  let x = custom?.x ?? 0;
+  let z = custom?.z ?? 0;
+  if (!custom) {
+    let found = false;
+    for (let tries = 0; tries < 80; tries++) {
+      const tx = (Math.random() * 2 - 1) * CHEST_SPAWN_HALF_X;
+      const tz = (Math.random() * 2 - 1) * CHEST_SPAWN_HALF_Z;
+      if (!isLandWorld(tx, tz) && isClearOfPorts(tx, tz, 48, world.ports)) {
+        x = tx;
+        z = tz;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      const fallback = nudgeClearOfPorts(gridToWorldX(30), gridToWorldZ(25), 48, world.ports);
+      const water = findNearestWater(fallback.x, fallback.z);
+      x = water.x;
+      z = water.z;
+    }
+  } else {
+    const safe = findNearestWater(x, z);
+    x = safe.x;
+    z = safe.z;
+  }
+
+  const chest: ChestState = {
+    id: world.nextChestId++,
+    x,
+    z,
+    gold: custom?.gold ?? 30 + Math.floor(Math.random() * 46),
+    isPlunder: custom?.isPlunder ?? false,
+    ...(custom?.isDemonCore !== undefined ? { isDemonCore: custom.isDemonCore } : {}),
+    ...(custom?.isRelic !== undefined ? { isRelic: custom.isRelic } : {}),
+    ...(custom?.goodId !== undefined ? { goodId: custom.goodId } : {}),
+    bobPhase: Math.random() * Math.PI * 2,
+  };
+  world.chests.push(chest);
+  return chest;
+}
+
+function spawnRelicChest(world: WorldState): ChestState {
+  let x = gridToWorldX(32);
+  let z = gridToWorldZ(28);
+  let found = false;
+  const jinding = PORT_BY_ID[STARTER_PORT_ID];
+  const jx = jinding?.x ?? 0;
+  const jz = jinding?.z ?? 0;
+  for (let tries = 0; tries < 80; tries++) {
+    const tx = (Math.random() * 2 - 1) * CHEST_SPAWN_HALF_X;
+    const tz = (Math.random() * 2 - 1) * CHEST_SPAWN_HALF_Z;
+    if (
+      !isLandWorld(tx, tz) &&
+      Math.hypot(tx - jx, tz - jz) >= 1200 &&
+      isClearOfPorts(tx, tz, 60, world.ports)
+    ) {
+      x = tx;
+      z = tz;
+      found = true;
+      break;
+    }
+  }
+  if (!found) {
+    const fallback = nudgeClearOfPorts(gridToWorldX(32), gridToWorldZ(28), 60, world.ports);
+    const water = findNearestWater(fallback.x, fallback.z);
+    x = water.x;
+    z = water.z;
+  }
+  return spawnFlotsamChest(world, {
+    x,
+    z,
+    gold: 140 + Math.floor(Math.random() * 61),
+    isPlunder: false,
+    isRelic: true,
+  });
+}
+
+export function spawnDemonBoss(world: WorldState): ShipState {
+  const nudged = nudgeClearOfPorts(DEMON_BOSS_HOME_X, DEMON_BOSS_HOME_Z, 48, world.ports);
+  const pos = findNearestWater(nudged.x, nudged.z);
+  const boss = createShip({
+    id: DEMON_BOSS_ID,
+    name: '玄冰七尾妖母艦',
+    kind: 'demon',
+    shipClass: 'treasure',
+    kingdom: 'outlaw',
+    color: '#4de8ff',
+    x: pos.x,
+    z: pos.z,
+    heading: Math.atan2(-pos.x, -pos.z),
+    hullUpgrade: 3,
+    cannonUpgrade: 3,
+    sailUpgrade: 2,
+  });
+  boss.maxHp = 950;
+  boss.hp = 950;
+  boss.isBoss = true;
+  boss.bossPulseCooldown = 10;
+  boss.sailLevel = 2;
+  boss.cargoGold = 240;
+  boss.aiTargetX = pos.x;
+  boss.aiTargetZ = pos.z;
+  world.ships.set(boss.id, boss);
+  return boss;
+}
+
+function defaultAiCargoGold(kind: ShipKind): number {
+  if (kind === 'merchant') return 85;
+  if (kind === 'demon') return 110;
+  return 65;
+}
+
+export function rotateMarketEvent(world: WorldState): MarketEventState {
+  const candidates =
+    MARKET_EVENT_POOL.length > 1
+      ? MARKET_EVENT_POOL.filter((e) => e.id !== world.marketEvent?.id)
+      : MARKET_EVENT_POOL;
+  const tpl = candidates[Math.floor(Math.random() * candidates.length)] ?? MARKET_EVENT_POOL[0];
+  const duration = 90 + Math.random() * 30;
+  const ev: MarketEventState = {
+    ...tpl,
+    goodIds: [...tpl.goodIds],
+    remainingSec: Math.ceil(duration),
+  };
+  world.marketEvent = ev;
+  world.marketEventTimer = duration;
+
+  const port = PORT_BY_ID[ev.portId];
+  world.pendingEvents.push({
+    type: 'market_boom',
+    x: port?.x ?? 0,
+    y: 2,
+    z: port?.z ?? 0,
+    portId: ev.portId,
+    text: ev.labelI18n.en,
+    textI18n: ev.labelI18n,
+  });
+  return ev;
+}
+
+type SeaEncounterTemplate = Omit<SeaEncounterState, 'remainingSec'>;
+
+const SEA_ENCOUNTER_TEMPLATES: readonly SeaEncounterTemplate[] = [
+  {
+    id: 'enc_republic_distress',
+    kind: 'distress',
+    kingdom: 'republic',
+    x: gridToWorldX(24),
+    z: gridToWorldZ(18),
+    rewardGold: 160,
+    rewardRep: 22,
+    titleI18n: {
+      'zh-TW': '商業共和商船遇險！金鼎商隊正發出求救信號！',
+      'zh-CN': '商业共和商船遇险！金鼎商队正发出求救信号！',
+      en: 'Republic Merchant Distress! A Jinding convoy is firing distress flares!',
+    },
+  },
+  {
+    id: 'enc_shuntian_tea_convoy',
+    kind: 'distress',
+    kingdom: 'shuntian',
+    x: gridToWorldX(34),
+    z: gridToWorldZ(24),
+    rewardGold: 180,
+    rewardRep: 24,
+    titleI18n: {
+      'zh-TW': '順天茶瓷漕船受困！急需友艦馳援護航！',
+      'zh-CN': '顺天茶瓷漕船受困！急需友舰驰援护航！',
+      en: 'Shuntian Tea Convoy Distress! Imperial barges request immediate escort!',
+    },
+  },
+  {
+    id: 'enc_moonrise_blade_courier',
+    kind: 'distress',
+    kingdom: 'moonrise',
+    x: gridToWorldX(16),
+    z: gridToWorldZ(22),
+    rewardGold: 195,
+    rewardRep: 25,
+    titleI18n: {
+      'zh-TW': '月出劍使快船遇險！西海急信請求援手！',
+      'zh-CN': '月出剑使快船遇险！西海急信请求援手！',
+      en: 'Moonrise Blade Courier Distress! A Tsukikyo dispatch sloop needs aid!',
+    },
+  },
+  {
+    id: 'enc_jingbei_north_bounty',
+    kind: 'bounty',
+    kingdom: 'coalition',
+    x: gridToWorldX(26),
+    z: gridToWorldZ(8),
+    rewardGold: 240,
+    rewardRep: 30,
+    titleI18n: {
+      'zh-TW': '靖北寒海急賞！北溟妖霧中現出聯軍重賞目標！',
+      'zh-CN': '靖北寒海急赏！北溟妖雾中现出联军重赏目标！',
+      en: 'Jingbei Northern Bounty! Coalition command posts a high-priority sea bounty!',
+    },
+  },
+];
+
+export function spawnSeaEncounter(world: WorldState): SeaEncounterState {
+  let tpl: SeaEncounterTemplate;
+  if (world.tick === 0 && !world.seaEncounter) {
+    tpl = SEA_ENCOUNTER_TEMPLATES[0];
+  } else {
+    const candidates =
+      SEA_ENCOUNTER_TEMPLATES.length > 1
+        ? SEA_ENCOUNTER_TEMPLATES.filter((t) => t.id !== world.seaEncounter?.id)
+        : SEA_ENCOUNTER_TEMPLATES;
+    tpl = candidates[Math.floor(Math.random() * candidates.length)] ?? SEA_ENCOUNTER_TEMPLATES[0];
+  }
+
+  const waterPos = findNearestWater(tpl.x, tpl.z);
+  const enc: SeaEncounterState = {
+    ...tpl,
+    x: waterPos.x,
+    z: waterPos.z,
+    remainingSec: 85,
+  };
+  world.seaEncounter = enc;
+  world.seaEncounterTimer = 85;
+
+  world.pendingEvents.push({
+    type: 'sea_encounter',
+    x: enc.x,
+    y: 2,
+    z: enc.z,
+    amount: enc.rewardGold,
+    text: enc.titleI18n.en,
+    textI18n: enc.titleI18n,
+  });
+  return enc;
+}
+
+export function createWorld(seedWindAngle = Math.PI * 0.28): WorldState {
+  const initialBoom = MARKET_EVENT_POOL[0];
+  const world: WorldState = {
+    tick: 0,
+    time: 0,
+    windAngle: seedWindAngle,
+    windSpeed: 14,
+    weather: 'clear',
+    weatherTimer: 85,
+    timeOfDay: 0.18,
+    bossRespawnTimer: 0,
+    bossDamageByShip: {},
+    marketEvent: initialBoom
+      ? {
+          ...initialBoom,
+          goodIds: [...initialBoom.goodIds],
+          remainingSec: 95,
+        }
+      : null,
+    marketEventTimer: 95,
+    seaEncounter: null,
+    seaEncounterTimer: 85,
+    ports: PORTS.map((p) => ({ ...p })),
+    whirlpools: WHIRLPOOLS.map((w) => ({ ...w })),
+    ships: new Map(),
+    projectiles: [],
+    chests: [],
+    nextProjectileId: 1,
+    nextChestId: 1,
+    pendingEvents: [],
+  };
+
+  for (const def of CANON_AI_FLEET) {
+    const nudged = nudgeClearOfPorts(def.homeX, def.homeZ, 48, world.ports);
+    const pos = findNearestWater(nudged.x, nudged.z);
+    const ship = createShip({
+      id: def.id,
+      name: def.name,
+      kind: def.kind,
+      shipClass: def.shipClass,
+      kingdom: def.kingdom,
+      color: def.color,
+      x: pos.x,
+      z: pos.z,
+      heading: Math.atan2(-pos.x, -pos.z),
+    });
+    ship.sailLevel = 2;
+    ship.cargoGold = defaultAiCargoGold(def.kind);
+    ship.aiTargetX = pos.x;
+    ship.aiTargetZ = def.kind === 'demon' ? Math.min(pos.z, DEMON_MAX_WAYPOINT_Z) : pos.z;
+    world.ships.set(ship.id, ship);
+  }
+
+  spawnDemonBoss(world);
+  spawnSeaEncounter(world);
+
+  for (let i = 0; i < MIN_RELIC_CHESTS; i++) {
+    spawnRelicChest(world);
+  }
+  for (let i = 0; i < Math.max(0, MAX_FLOTSAM_CHESTS - MIN_RELIC_CHESTS); i++) {
+    spawnFlotsamChest(world);
+  }
+  return world;
+}
+
+// ---------------------------------------------------------------------------
+// Combat & Sect Skills
+// ---------------------------------------------------------------------------
+
+function handleShipSunk(
+  world: WorldState,
+  attacker: ShipState | null,
+  victim: ShipState,
+  callbacks: SimCallbacks = {},
+): void {
+  if (!victim.alive) return;
+
+  victim.alive = false;
+  victim.hp = 0;
+  victim.respawnTimer = victim.kind === 'player' ? HUMAN_RESPAWN_TIME : AI_RESPAWN_TIME;
+  victim.speed = 0;
+  victim.turnVel = 0;
+
+  const dropped = Math.floor(victim.cargoGold * 0.5);
+  const baseDrop = dropped + (victim.kind === 'demon' ? 90 : 40);
+  const dropGold = attacker ? Math.round(baseDrop * plunderMultiplier(attacker)) : baseDrop;
+  victim.cargoGold = Math.max(0, victim.cargoGold - dropped);
+
+  spawnFlotsamChest(world, {
+    x: victim.x,
+    z: victim.z,
+    gold: dropGold,
+    isPlunder: true,
+    ...(victim.kind === 'demon' ? { isDemonCore: true } : {}),
+  });
+
+  if (attacker) {
+    attacker.shipsSunk += 1;
+    attacker.notoriety += victim.kind === 'demon' ? 300 : 200;
+    if (victim.kind === 'pirate') {
+      const nearPort = findNearestPort(victim.x, victim.z, world.ports);
+      const repKingdom: KingdomId = nearPort?.kingdom ?? 'republic';
+      attacker.kingdomRep[repKingdom] = (attacker.kingdomRep[repKingdom] ?? 0) + 8;
+    } else if (victim.kind === 'demon') {
+      attacker.kingdomRep.coalition = (attacker.kingdomRep.coalition ?? 0) + 15;
+    }
+    if (attacker.activeQuestId) {
+      const quest = QUEST_BY_ID[attacker.activeQuestId];
+      if (quest && quest.kind === 'bounty' && quest.targetShipKind === victim.kind) {
+        const targetCount = quest.targetCount ?? 1;
+        attacker.questProgress = Math.min(targetCount, attacker.questProgress + 1);
+      }
+    }
+    callbacks.onShipSunk?.(attacker, victim, dropGold);
+    if (attacker.uid) {
+      callbacks.onCaptainStateChanged?.(attacker);
+    }
+  }
+
+  const sinkText = attacker
+    ? trilingual(
+        `${attacker.name} 擊沉了 ${victim.name}！（掉落 ${dropGold} 兩戰利品${victim.kind === 'demon' ? '與寒北妖核' : ''}）`,
+        `${attacker.name} 击沉了 ${victim.name}！（掉落 ${dropGold} 两战利品${victim.kind === 'demon' ? '与寒北妖核' : ''}）`,
+        `${attacker.name} sank ${victim.name}! (${dropGold} taels plunder${victim.kind === 'demon' ? ' + Demon Core' : ''})`,
+      )
+    : trilingual(
+        `${victim.name} 葬身萬洋怒濤！（掉落 ${dropGold} 兩）`,
+        `${victim.name} 葬身万洋怒涛！（掉落 ${dropGold} 两）`,
+        `${victim.name} was claimed by the sea! (${dropGold} taels)`,
+      );
+
+  world.pendingEvents.push({
+    type: 'sink',
+    x: victim.x,
+    y: 2,
+    z: victim.z,
+    shipId: attacker?.id,
+    targetId: victim.id,
+    amount: dropGold,
+    text: sinkText.en,
+    textI18n: sinkText,
+  });
+
+  if (victim.isBoss) {
+    const defeatText = trilingual(
+      '【玄冰七尾妖母艦】已被討伐！所有參戰船長獲得 350 兩賞銀、聲望 +45 與寒北妖核 ×2！',
+      '【玄冰七尾妖母舰】已被讨伐！所有参战船长获得 350 两赏银、声望 +45 与寒北妖核 ×2！',
+      'Frost-Tail Dreadnought defeated! All contributing captains earn 350 taels, +45 Renown & 2 Demon Cores!',
+    );
+    world.pendingEvents.push({
+      type: 'boss_defeat',
+      x: victim.x,
+      y: 4,
+      z: victim.z,
+      shipId: attacker?.id,
+      targetId: victim.id,
+      amount: 350,
+      text: defeatText.en,
+      textI18n: defeatText,
+    });
+
+    for (const [shipId, dmgDealt] of Object.entries(world.bossDamageByShip)) {
+      if (!dmgDealt || dmgDealt <= 0) continue;
+      const contributor = world.ships.get(shipId);
+      if (!contributor || contributor.kind !== 'player') continue;
+      contributor.treasuryGold += 350;
+      contributor.notoriety += 45;
+      contributor.demonCores += 2;
+      contributor.kingdomRep.coalition = (contributor.kingdomRep.coalition ?? 0) + 35;
+      contributor.kingdomRep.republic = (contributor.kingdomRep.republic ?? 0) + 10;
+      contributor.kingdomRep.shuntian = (contributor.kingdomRep.shuntian ?? 0) + 10;
+      contributor.kingdomRep.moonrise = (contributor.kingdomRep.moonrise ?? 0) + 10;
+      contributor.kingdomRep.changfeng = (contributor.kingdomRep.changfeng ?? 0) + 10;
+      if (contributor.id !== attacker?.id && contributor.activeQuestId) {
+        const quest = QUEST_BY_ID[contributor.activeQuestId];
+        if (quest && quest.kind === 'bounty' && quest.targetShipKind === 'demon') {
+          const targetCount = quest.targetCount ?? 1;
+          contributor.questProgress = Math.min(targetCount, contributor.questProgress + 1);
+        }
+      }
+      if (contributor.uid) {
+        callbacks.onCaptainStateChanged?.(contributor);
+      }
+    }
+
+    const wreckDrops = [
+      { dx: -18, dz: -12, gold: 180, isDemonCore: true, isRelic: false },
+      { dx: 18, dz: -10, gold: 180, isDemonCore: true, isRelic: false },
+      { dx: 0, dz: 20, gold: 220, isDemonCore: false, isRelic: true },
+    ];
+    for (const d of wreckDrops) {
+      spawnFlotsamChest(world, {
+        x: clampNumber(victim.x + d.dx, -WORLD_CLAMP_X + 20, WORLD_CLAMP_X - 20),
+        z: clampNumber(victim.z + d.dz, -WORLD_CLAMP_Z + 20, WORLD_CLAMP_Z - 20),
+        gold: d.gold,
+        isPlunder: !d.isRelic,
+        ...(d.isDemonCore ? { isDemonCore: true } : {}),
+        ...(d.isRelic ? { isRelic: true } : {}),
+      });
+    }
+
+    world.bossDamageByShip = {};
+    world.bossRespawnTimer = 90;
+    world.ships.delete(victim.id);
+  }
+}
+
+function applyDirectDamage(
+  world: WorldState,
+  attacker: ShipState,
+  target: ShipState,
+  rawDamage: number,
+  callbacks: SimCallbacks,
+): number {
+  const red = damageReductionForShip(target);
+  const dmg = Math.max(1, Math.round(rawDamage * (1 - red)));
+  target.hp = Math.max(0, target.hp - dmg);
+  target.lastAttackerId = attacker.id;
+  if (target.isBoss) {
+    world.bossDamageByShip[attacker.id] = (world.bossDamageByShip[attacker.id] ?? 0) + dmg;
+  }
+  world.pendingEvents.push({
+    type: 'hit',
+    x: target.x,
+    y: 3.2,
+    z: target.z,
+    shipId: attacker.id,
+    targetId: target.id,
+    amount: dmg,
+  });
+  if (target.hp <= 0) {
+    handleShipSunk(world, attacker, target, callbacks);
+  }
+  return dmg;
+}
+
+function findNearestEnemy(
+  world: WorldState,
+  ship: ShipState,
+  maxRange: number,
+): ShipState | null {
+  let nearest: ShipState | null = null;
+  let bestDistSq = maxRange * maxRange;
+  for (const other of world.ships.values()) {
+    if (!other.alive || other.id === ship.id || other.inSafeHarbor) continue;
+    const dx = other.x - ship.x;
+    const dz = other.z - ship.z;
+    const dSq = dx * dx + dz * dz;
+    if (dSq <= bestDistSq) {
+      bestDistSq = dSq;
+      nearest = other;
+    }
+  }
+  return nearest;
+}
+
+export function fireBroadside(world: WorldState, ship: ShipState, side: BroadsideSide): boolean {
+  if (!ship.alive) return false;
+  if (side === 'port' && ship.portCooldown > 0) return false;
+  if (side === 'starboard' && ship.starboardCooldown > 0) return false;
+
+  const reload = reloadTimeForLevel(ship.cannonUpgrade);
+  if (side === 'port') ship.portCooldown = reload;
+  else ship.starboardCooldown = reload;
+
+  const dir = side === 'port' ? portVector(ship.heading) : starboardVector(ship.heading);
+  const fwd = forwardVector(ship.heading);
+  const dmg = cannonDamageForShip(ship);
+  const cannons = Math.max(1, SHIP_CLASSES[ship.shipClass].cannonsPerSide);
+
+  for (let i = 0; i < cannons; i++) {
+    const offset = cannons === 1 ? 0 : -6 + (12 * i) / (cannons - 1);
+    const spread = (Math.random() - 0.5) * 0.08;
+    const cosS = Math.cos(spread);
+    const sinS = Math.sin(spread);
+    const dx = dir.x * cosS - dir.z * sinS;
+    const dz = dir.x * sinS + dir.z * cosS;
+    world.projectiles.push({
+      id: world.nextProjectileId++,
+      ownerId: ship.id,
+      x: ship.x + fwd.x * offset + dir.x * 5.2,
+      y: 3.4,
+      z: ship.z + fwd.z * offset + dir.z * 5.2,
+      vx: dx * BALL_SPEED + fwd.x * ship.speed * 0.35,
+      vy: 19 + (Math.random() - 0.5) * 2.2,
+      vz: dz * BALL_SPEED + fwd.z * ship.speed * 0.35,
+      damage: dmg,
+      life: 2.2,
+    });
+  }
+
+  ship.heel += side === 'port' ? -0.14 : 0.14;
+  world.pendingEvents.push({
+    type: 'fire',
+    x: ship.x + dir.x * 6,
+    y: 3.4,
+    z: ship.z + dir.z * 6,
+    shipId: ship.id,
+    side,
+  });
+  return true;
+}
+
+export function activateSectSkill(
+  world: WorldState,
+  ship: ShipState,
+  callbacks: SimCallbacks = {},
+): { ok: boolean; error?: string } {
+  if (!ship.alive) return { ok: false, error: 'Ship is sunk.' };
+  if (!ship.sectSkill) return { ok: false, error: 'No active sect skill equipped.' };
+
+  const skill = SECT_SKILLS[ship.sectSkill];
+  if (!skill || skill.passive) return { ok: false, error: 'Selected sect skill is passive.' };
+  if (ship.skillCooldown > 0) return { ok: false, error: 'Sect skill is on cooldown.' };
+
+  ship.skillCooldown = skill.cooldown;
+  const vetMult = veteranMultiplier(ship);
+
+  let eventX = ship.x;
+  let eventZ = ship.z;
+  let targetId: string | undefined;
+  let totalDmg = 0;
+
+  switch (ship.sectSkill) {
+    case 'tiangong_volley': {
+      const target = findNearestEnemy(world, ship, 210);
+      if (target) {
+        eventX = target.x;
+        eventZ = target.z;
+        targetId = target.id;
+        totalDmg = applyDirectDamage(world, ship, target, 45 * vetMult, callbacks);
+      }
+      break;
+    }
+    case 'shushan_thunder': {
+      const target = findNearestEnemy(world, ship, 220);
+      if (target) {
+        eventX = target.x;
+        eventZ = target.z;
+        targetId = target.id;
+        totalDmg = applyDirectDamage(world, ship, target, 55 * vetMult, callbacks);
+      }
+      break;
+    }
+    case 'qimen_wind': {
+      ship.windBuffTimer = 6.0;
+      break;
+    }
+    case 'kagemoon_slash': {
+      const target = findNearestEnemy(world, ship, 155);
+      if (target) {
+        eventX = target.x;
+        eventZ = target.z;
+        targetId = target.id;
+        target.speed *= 0.35;
+        totalDmg = applyDirectDamage(world, ship, target, 60 * vetMult, callbacks);
+      }
+      break;
+    }
+    case 'thunderbolt_blast': {
+      const rangeSq = 165 * 165;
+      for (const other of world.ships.values()) {
+        if (!other.alive || other.id === ship.id || other.inSafeHarbor) continue;
+        const dx = other.x - ship.x;
+        const dz = other.z - ship.z;
+        if (dx * dx + dz * dz <= rangeSq) {
+          totalDmg += applyDirectDamage(world, ship, other, 50 * vetMult, callbacks);
+        }
+      }
+      break;
+    }
+    case 'blacktide_fury': {
+      ship.portCooldown = 0;
+      ship.starboardCooldown = 0;
+      ship.hp = Math.min(ship.maxHp, ship.hp + 28);
+      const rangeSq = 130 * 130;
+      for (const other of world.ships.values()) {
+        if (!other.alive || other.id === ship.id || other.inSafeHarbor) continue;
+        const dx = other.x - ship.x;
+        const dz = other.z - ship.z;
+        if (dx * dx + dz * dz <= rangeSq) {
+          totalDmg += applyDirectDamage(world, ship, other, 32 * vetMult, callbacks);
+        }
+      }
+      break;
+    }
+    default:
+      break;
+  }
+
+  world.pendingEvents.push({
+    type: 'sect_skill',
+    x: eventX,
+    y: 4,
+    z: eventZ,
+    shipId: ship.id,
+    targetId,
+    skillId: ship.sectSkill,
+    amount: totalDmg > 0 ? totalDmg : undefined,
+    text: skill.name.en,
+    textI18n: skill.name,
+  });
+
+  return { ok: true };
+}
+
+function chooseAutoSide(world: WorldState, ship: ShipState): BroadsideSide {
+  let nearestDist = Infinity;
+  let chosen: BroadsideSide = ship.starboardCooldown <= ship.portCooldown ? 'starboard' : 'port';
+  const star = starboardVector(ship.heading);
+  for (const other of world.ships.values()) {
+    if (other.id === ship.id || !other.alive || other.inSafeHarbor) continue;
+    const dx = other.x - ship.x;
+    const dz = other.z - ship.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < nearestDist && d2 < 420 * 420) {
+      nearestDist = d2;
+      const dotStar = dx * star.x + dz * star.z;
+      const desired: BroadsideSide = dotStar >= 0 ? 'starboard' : 'port';
+      if (desired === 'starboard' && ship.starboardCooldown <= 0) chosen = 'starboard';
+      else if (desired === 'port' && ship.portCooldown <= 0) chosen = 'port';
+      else chosen = desired;
+    }
+  }
+  return chosen;
+}
+
+// ---------------------------------------------------------------------------
+// Port Economy, Shipyard, Crew, Sect NPCs & Commissions
+// ---------------------------------------------------------------------------
+
+export function applyUpgrade(
+  ship: ShipState,
+  kind: UpgradeKind,
+): { ok: boolean; cost: number; level: number; error?: string } {
+  const current =
+    kind === 'hull' ? ship.hullUpgrade : kind === 'cannon' ? ship.cannonUpgrade : ship.sailUpgrade;
+  if (current >= UPGRADE_MAX_LEVEL) {
+    return { ok: false, cost: 0, level: current, error: 'Already at max level (5).' };
+  }
+  const cost = upgradeCost(current);
+  if (ship.treasuryGold < cost) {
+    return { ok: false, cost, level: current, error: `Need ${cost} taels silver.` };
+  }
+  ship.treasuryGold -= cost;
+  const next = current + 1;
+  if (kind === 'hull') {
+    ship.hullUpgrade = next;
+    ship.maxHp = maxHpForShip(ship.shipClass, next);
+    ship.hp = Math.min(ship.maxHp, ship.hp + HP_PER_HULL_LVL);
+  } else if (kind === 'cannon') {
+    ship.cannonUpgrade = next;
+  } else {
+    ship.sailUpgrade = next;
+  }
+  return { ok: true, cost, level: next };
+}
+
+export function applyPortAction(
+  world: WorldState,
+  ship: ShipState,
+  payload: PortActionPayload,
+): PortActionResult {
+  const port = findNearestDockablePort(ship.x, ship.z, world.ports);
+
+  switch (payload.action) {
+    case 'buy_good': {
+      if (!port) return { ok: false, error: 'Must be docked at a port to trade.' };
+      const goodId = payload.goodId;
+      const good = goodId ? TRADE_GOODS[goodId] : undefined;
+      if (!goodId || !good) return { ok: false, error: 'Unknown trade good.' };
+
+      const qty = Math.floor(payload.qty ?? 1);
+      if (!Number.isFinite(qty) || qty < 1 || qty > ship.cargoCap) {
+        return { ok: false, error: 'Invalid trade quantity.' };
+      }
+      if (cargoUsedCount(ship.cargoItems) + qty > ship.cargoCap) {
+        return { ok: false, error: 'Insufficient cargo hold space.' };
+      }
+      const portRep = ship.kingdomRep[port.kingdom] ?? 0;
+      const total = getPortBuyPrice(port, goodId, portRep) * qty;
+      if (ship.treasuryGold < total) {
+        return { ok: false, error: `Need ${total} taels silver.` };
+      }
+      ship.treasuryGold -= total;
+      ship.cargoItems[goodId] = (ship.cargoItems[goodId] ?? 0) + qty;
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `以 ${total} 兩購得【${good.name['zh-TW']}】×${qty}`,
+          `以 ${total} 两购得【${good.name['zh-CN']}】×${qty}`,
+          `Bought ${good.name.en} ×${qty} for ${total} taels`,
+        ),
+      };
+    }
+
+    case 'sell_good': {
+      if (!port) return { ok: false, error: 'Must be docked at a port to trade.' };
+      const goodId = payload.goodId;
+      const good = goodId ? TRADE_GOODS[goodId] : undefined;
+      if (!goodId || !good) return { ok: false, error: 'Unknown trade good.' };
+
+      const owned = ship.cargoItems[goodId] ?? 0;
+      if (owned <= 0) return { ok: false, error: 'You do not carry this trade good.' };
+
+      const reqQty = payload.qty ?? 1;
+      const sellQty = reqQty >= 999 ? owned : Math.min(owned, Math.max(1, Math.floor(reqQty)));
+      const hasWealthAura = ship.learnedSkills.includes('wealth_aura');
+      const portRep = ship.kingdomRep[port.kingdom] ?? 0;
+      const total = getPortSellPrice(port, goodId, hasWealthAura, world.marketEvent, portRep) * sellQty;
+      const renownGain = Math.floor(total / 25);
+      const repGain = Math.max(1, Math.min(8, sellQty));
+
+      ship.treasuryGold += total;
+      const remaining = owned - sellQty;
+      if (remaining <= 0) delete ship.cargoItems[goodId];
+      else ship.cargoItems[goodId] = remaining;
+      ship.notoriety += renownGain;
+      ship.kingdomRep[port.kingdom] = (ship.kingdomRep[port.kingdom] ?? 0) + repGain;
+
+      if (ship.activeQuestId) {
+        const quest = QUEST_BY_ID[ship.activeQuestId];
+        if (
+          quest &&
+          quest.kind === 'trade' &&
+          quest.targetPortId === port.id &&
+          quest.goodId === goodId
+        ) {
+          const needed = quest.goodQty ?? 1;
+          ship.questProgress = Math.min(needed, ship.questProgress + sellQty);
+        }
+      }
+
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `售出【${good.name['zh-TW']}】×${sellQty}，獲銀 ${total} 兩${renownGain > 0 ? `（聲望 +${renownGain}）` : ''}`,
+          `售出【${good.name['zh-CN']}】×${sellQty}，获银 ${total} 两${renownGain > 0 ? `（声望 +${renownGain}）` : ''}`,
+          `Sold ${good.name.en} ×${sellQty} for ${total} taels${renownGain > 0 ? ` (+${renownGain} Renown)` : ''}`,
+        ),
+      };
+    }
+
+    case 'buy_ship': {
+      if (!port) return { ok: false, error: 'Must be docked at a port with a shipyard.' };
+      if (!portHasShipyard(port.id)) {
+        return { ok: false, error: 'This port does not have a shipyard.' };
+      }
+      const nextClass = payload.shipClass;
+      const newDef = nextClass ? SHIP_CLASSES[nextClass] : undefined;
+      if (!nextClass || !newDef) return { ok: false, error: 'Invalid ship class.' };
+      if (ship.shipClass === nextClass) {
+        return { ok: false, error: 'You already command this vessel class.' };
+      }
+      const nextCargoCap = cargoCapForShip(newDef.id, ship.escorts);
+      if (cargoUsedCount(ship.cargoItems) > nextCargoCap) {
+        return { ok: false, error: 'Current cargo exceeds the new vessel capacity.' };
+      }
+      const tradeIn = Math.round(SHIP_CLASSES[ship.shipClass].cost * 0.5);
+      const netCost = Math.max(0, newDef.cost - tradeIn);
+      if (ship.treasuryGold < netCost) {
+        return { ok: false, error: `Need ${netCost} taels silver (after trade-in).` };
+      }
+
+      ship.treasuryGold -= netCost;
+      ship.shipClass = newDef.id;
+      ship.cargoCap = nextCargoCap;
+      ship.crewCap = newDef.crewCap;
+      if (ship.crew.length > ship.crewCap) {
+        ship.crew = ship.crew.slice(0, ship.crewCap);
+      }
+      ship.maxHp = maxHpForShip(newDef.id, ship.hullUpgrade);
+      ship.hp = ship.maxHp;
+
+      const msg = trilingual(
+        `已換購新艦【${newDef.name['zh-TW']}】（淨付 ${netCost} 兩）`,
+        `已换购新舰【${newDef.name['zh-CN']}】（净付 ${netCost} 两）`,
+        `Commissioned ${newDef.name.en} (net ${netCost} taels)`,
+      );
+      const event: WorldEvent = {
+        type: 'upgrade',
+        x: ship.x,
+        y: 4,
+        z: ship.z,
+        shipId: ship.id,
+        amount: netCost,
+        text: msg.en,
+        textI18n: msg,
+      };
+      world.pendingEvents.push(event);
+      return { ok: true, messageI18n: msg, event };
+    }
+
+    case 'upgrade': {
+      if (!port && !ship.inSafeHarbor) {
+        return { ok: false, error: 'Must be in a safe harbor or docked port to upgrade.' };
+      }
+      const kind = payload.upgradeKind;
+      if (kind !== 'hull' && kind !== 'cannon' && kind !== 'sail') {
+        return { ok: false, error: 'Invalid upgrade kind.' };
+      }
+      const res = applyUpgrade(ship, kind);
+      if (!res.ok) return { ok: false, error: res.error };
+
+      const msg = trilingual(
+        `船艦強化完成（Lv.${res.level}，花費 ${res.cost} 兩）`,
+        `船舰强化完成（Lv.${res.level}，花费 ${res.cost} 两）`,
+        `Ship upgraded to Lv.${res.level} (${res.cost} taels)`,
+      );
+      const event: WorldEvent = {
+        type: 'upgrade',
+        x: ship.x,
+        y: 4,
+        z: ship.z,
+        shipId: ship.id,
+        amount: res.cost,
+        text: msg.en,
+        textI18n: msg,
+      };
+      world.pendingEvents.push(event);
+      return { ok: true, messageI18n: msg, event };
+    }
+
+    case 'hire_crew': {
+      if (!port) return { ok: false, error: 'Must be docked at a port to recruit crew.' };
+      const crewId = payload.crewId;
+      const def = crewId ? CREW_DEFS[crewId] : undefined;
+      if (!crewId || !def) return { ok: false, error: 'Unknown crew specialty.' };
+      if (def.onlyPortId && port.id !== def.onlyPortId) {
+        return { ok: false, error: 'This crew can only be recruited at their home port.' };
+      }
+      if (ship.crew.length >= ship.crewCap) {
+        return { ok: false, error: 'Crew quarters are full.' };
+      }
+      if (ship.treasuryGold < def.cost) {
+        return { ok: false, error: `Need ${def.cost} taels silver.` };
+      }
+      ship.treasuryGold -= def.cost;
+      ship.crew.push(def.id);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `已招募【${def.name['zh-TW']}】（${def.bonusLabel['zh-TW']}）`,
+          `已招募【${def.name['zh-CN']}】（${def.bonusLabel['zh-CN']}）`,
+          `Recruited ${def.name.en} (${def.bonusLabel.en})`,
+        ),
+      };
+    }
+
+    case 'dismiss_crew': {
+      if (!port) return { ok: false, error: 'Must be docked at a port to dismiss crew.' };
+      const crewId = payload.crewId;
+      const def = crewId ? CREW_DEFS[crewId] : undefined;
+      if (!crewId || !def) return { ok: false, error: 'Unknown crew specialty.' };
+      const idx = ship.crew.indexOf(crewId);
+      if (idx < 0) return { ok: false, error: 'No crew member of that type aboard.' };
+
+      ship.crew.splice(idx, 1);
+      const refund = Math.round(def.cost * 0.4);
+      ship.treasuryGold += refund;
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `已遣散【${def.name['zh-TW']}】，退回遣散銀 ${refund} 兩`,
+          `已遣散【${def.name['zh-CN']}】，退回遣散银 ${refund} 两`,
+          `Dismissed ${def.name.en}, refunded ${refund} taels`,
+        ),
+      };
+    }
+
+    case 'buy_escort': {
+      if (!port) return { ok: false, error: 'Must be docked at a port with a shipyard.' };
+      if (!portHasShipyard(port.id)) {
+        return { ok: false, error: 'This port does not have a shipyard.' };
+      }
+      const escortKind = payload.escortKind;
+      const def =
+        escortKind === 'trade_escort' || escortKind === 'war_escort'
+          ? ESCORT_DEFS[escortKind]
+          : undefined;
+      if (!escortKind || !def) return { ok: false, error: 'Invalid escort vessel type.' };
+      if (ship.escorts.length >= MAX_ESCORTS) {
+        return { ok: false, error: `Escort fleet is full (max ${MAX_ESCORTS}).` };
+      }
+      if (ship.treasuryGold < def.cost) {
+        return { ok: false, error: `Need ${def.cost} taels silver.` };
+      }
+      ship.treasuryGold -= def.cost;
+      ship.escorts.push(escortKind);
+      ship.escortCooldowns.push(0);
+      ship.cargoCap = cargoCapForShip(ship.shipClass, ship.escorts);
+
+      const msg = trilingual(
+        `已編入護航艦【${def.name['zh-TW']}】（艙容 +${def.cargoBonus}，花費 ${def.cost} 兩）`,
+        `已编入护航舰【${def.name['zh-CN']}】（舱容 +${def.cargoBonus}，花费 ${def.cost} 两）`,
+        `Commissioned ${def.name.en} (+${def.cargoBonus} hold, ${def.cost} taels)`,
+      );
+      const event: WorldEvent = {
+        type: 'upgrade',
+        x: ship.x,
+        y: 4,
+        z: ship.z,
+        shipId: ship.id,
+        amount: def.cost,
+        text: msg.en,
+        textI18n: msg,
+      };
+      world.pendingEvents.push(event);
+      return { ok: true, messageI18n: msg, event };
+    }
+
+    case 'dismiss_escort': {
+      if (!port) return { ok: false, error: 'Must be docked at a port to dismiss an escort.' };
+      if (ship.escorts.length === 0) {
+        return { ok: false, error: 'No escort vessels in your fleet.' };
+      }
+      const idx =
+        payload.escortIndex !== undefined
+          ? Math.floor(payload.escortIndex)
+          : ship.escorts.length - 1;
+      if (!Number.isFinite(idx) || idx < 0 || idx >= ship.escorts.length) {
+        return { ok: false, error: 'Invalid escort index.' };
+      }
+      const removedKind = ship.escorts[idx];
+      const def = ESCORT_DEFS[removedKind];
+      ship.escorts.splice(idx, 1);
+      ship.escortCooldowns.splice(idx, 1);
+      ship.cargoCap = cargoCapForShip(ship.shipClass, ship.escorts);
+      const refund = Math.floor(def.cost * 0.4);
+      ship.treasuryGold += refund;
+
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `已解編護航艦【${def.name['zh-TW']}】，退回折價銀 ${refund} 兩`,
+          `已解编护航舰【${def.name['zh-CN']}】，退回折价银 ${refund} 两`,
+          `Dismissed ${def.name.en}, refunded ${refund} taels`,
+        ),
+      };
+    }
+
+    case 'interact_npc': {
+      if (!port) return { ok: false, error: 'Must be docked at a port to visit NPCs.' };
+      const building = port.buildings.find((b) => b.id === payload.buildingId);
+      const choice = building?.choices.find((c) => c.id === payload.choiceId);
+      if (!building || !choice) {
+        return { ok: false, error: 'Building or interaction choice not found.' };
+      }
+      const visitKey = `${port.id}:${building.id}:${choice.id}`;
+
+      switch (choice.effect) {
+        case 'learn_skill': {
+          const skillId = choice.skillId;
+          const skill = skillId ? SECT_SKILLS[skillId] : undefined;
+          if (!skillId || !skill) {
+            return { ok: false, error: 'Missing sect skill definition.' };
+          }
+          if (ship.learnedSkills.includes(skillId)) {
+            return {
+              ok: true,
+              messageI18n: trilingual(
+                `已精通${skill.name['zh-TW']}，無需重複繳納銀兩。`,
+                `已精通${skill.name['zh-CN']}，无需重复缴纳银两。`,
+                `Already mastered ${skill.name.en} — no repeat fee charged.`,
+              ),
+            };
+          }
+          const cost = choice.costGold ?? 0;
+          if (ship.treasuryGold < cost) {
+            return { ok: false, error: `Need ${cost} taels silver.` };
+          }
+          ship.treasuryGold -= cost;
+          ship.learnedSkills.push(skillId);
+          if (!skill.passive) {
+            ship.sectSkill = skillId;
+          }
+          ship.notoriety += choice.rewardRenown ?? 10;
+
+          const event: WorldEvent = {
+            type: 'sect_skill',
+            x: ship.x,
+            y: 4,
+            z: ship.z,
+            shipId: ship.id,
+            skillId,
+            text: skill.name.en,
+            textI18n: skill.name,
+          };
+          world.pendingEvents.push(event);
+          return { ok: true, messageI18n: choice.resultText, event };
+        }
+
+        case 'heal_blessing': {
+          const cost = choice.costGold ?? 0;
+          if (ship.treasuryGold < cost) {
+            return { ok: false, error: `Need ${cost} taels silver.` };
+          }
+          ship.treasuryGold -= cost;
+          ship.hp = ship.maxHp;
+          ship.windBuffTimer = Math.max(ship.windBuffTimer, 15);
+          ship.notoriety += choice.rewardRenown ?? 0;
+          return { ok: true, messageI18n: choice.resultText };
+        }
+
+        case 'exchange_core': {
+          if (ship.demonCores > 0) {
+            ship.demonCores -= 1;
+          } else if ((ship.cargoItems['demon_core_good'] ?? 0) > 0) {
+            const rem = ship.cargoItems['demon_core_good'] - 1;
+            if (rem <= 0) delete ship.cargoItems['demon_core_good'];
+            else ship.cargoItems['demon_core_good'] = rem;
+          } else {
+            return {
+              ok: false,
+              error: '需要寒北妖核（擊沉北溟妖艦或採購寒北妖核） / Requires a Northern Demon Core.',
+            };
+          }
+          ship.treasuryGold += choice.rewardGold ?? 220;
+          ship.notoriety += choice.rewardRenown ?? 35;
+          return { ok: true, messageI18n: choice.resultText };
+        }
+
+        case 'intel_gold': {
+          if (!ship.visitedEvents.includes(visitKey)) {
+            ship.visitedEvents.push(visitKey);
+            ship.treasuryGold += choice.rewardGold ?? 0;
+            ship.notoriety += choice.rewardRenown ?? 0;
+          }
+          return { ok: true, messageI18n: choice.resultText };
+        }
+
+        case 'lore': {
+          if (!ship.visitedEvents.includes(visitKey)) {
+            ship.visitedEvents.push(visitKey);
+            ship.notoriety += choice.rewardRenown ?? 0;
+          }
+          return { ok: true, messageI18n: choice.resultText };
+        }
+
+        case 'wager': {
+          const cost = choice.costGold ?? 0;
+          if (ship.treasuryGold < cost) {
+            return { ok: false, error: `Need ${cost} taels silver to wager.` };
+          }
+          ship.treasuryGold -= cost;
+          if (Math.random() < 0.62) {
+            ship.treasuryGold += choice.rewardGold ?? 0;
+            ship.notoriety += choice.rewardRenown ?? 0;
+            return { ok: true, messageI18n: choice.resultText };
+          }
+          return {
+            ok: true,
+            messageI18n: trilingual(
+              `這回風向欠佳，輸了 ${cost} 兩賭注！莊家笑納碎銀：「下個潮頭再來翻本！」`,
+              `这回风向欠佳，输了 ${cost} 两赌注！庄家笑纳碎银：「下个潮头再来翻本！」`,
+              `Rough luck—you lost ${cost} taels! The house grins: "Try again on the next tide!"`,
+            ),
+          };
+        }
+
+        default:
+          return { ok: false, error: 'Unsupported NPC choice effect.' };
+      }
+    }
+
+    case 'equip_skill': {
+      const skillId = payload.skillId;
+      const skill = skillId ? SECT_SKILLS[skillId] : undefined;
+      if (!skillId || !skill) return { ok: false, error: 'Unknown sect skill.' };
+      if (!ship.learnedSkills.includes(skillId)) {
+        return { ok: false, error: 'You have not learned this sect skill yet.' };
+      }
+      if (skill.passive) {
+        return { ok: false, error: 'Passive sect skills are always active and cannot be equipped.' };
+      }
+      ship.sectSkill = skillId;
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `已裝備絕學${skill.name['zh-TW']}`,
+          `已装备绝学${skill.name['zh-CN']}`,
+          `Equipped ${skill.name.en}`,
+        ),
+      };
+    }
+
+    case 'accept_quest': {
+      const questId = payload.questId;
+      const quest = questId ? QUEST_BY_ID[questId] : undefined;
+      if (!questId || !quest) return { ok: false, error: 'Unknown maritime commission.' };
+      ship.activeQuestId = quest.id;
+      if (
+        quest.kind === 'discovery' &&
+        quest.targetPortId &&
+        ship.discoveries.includes(quest.targetPortId)
+      ) {
+        ship.questProgress = 1;
+      } else {
+        ship.questProgress = 0;
+      }
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `已接下委託【${quest.title['zh-TW']}】`,
+          `已接下委托【${quest.title['zh-CN']}】`,
+          `Accepted commission: ${quest.title.en}`,
+        ),
+      };
+    }
+
+    case 'claim_quest': {
+      const activeId = payload.questId ?? ship.activeQuestId;
+      if (!ship.activeQuestId || ship.activeQuestId !== activeId) {
+        return { ok: false, error: 'No matching active commission.' };
+      }
+      const quest = QUEST_BY_ID[ship.activeQuestId];
+      if (!quest) return { ok: false, error: 'Commission definition missing.' };
+
+      const target =
+        quest.kind === 'trade'
+          ? (quest.goodQty ?? 1)
+          : quest.kind === 'bounty'
+            ? (quest.targetCount ?? 1)
+            : 1;
+      if (ship.questProgress < target) {
+        return { ok: false, error: 'Commission objectives are not yet complete.' };
+      }
+
+      ship.treasuryGold += quest.rewardGold;
+      ship.notoriety += quest.rewardRenown;
+      const repKingdom: KingdomId = port?.kingdom ?? PORT_BY_ID[quest.originPortId]?.kingdom ?? 'republic';
+      ship.kingdomRep[repKingdom] = (ship.kingdomRep[repKingdom] ?? 0) + 12;
+      ship.activeQuestId = null;
+      ship.questProgress = 0;
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `委託【${quest.title['zh-TW']}】完成！獲賞銀 ${quest.rewardGold} 兩、聲望 +${quest.rewardRenown}`,
+          `委托【${quest.title['zh-CN']}】完成！获赏银 ${quest.rewardGold} 两、声望 +${quest.rewardRenown}`,
+          `Completed ${quest.title.en}! Earned ${quest.rewardGold} taels & +${quest.rewardRenown} Renown`,
+        ),
+      };
+    }
+
+    default:
+      return { ok: false, error: 'Unknown port action.' };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// AI Steering
+// ---------------------------------------------------------------------------
+
+function updateAiShip(world: WorldState, ship: ShipState, dt: number): void {
+  ship.aiTimer -= dt;
+  const input = ship.input;
+  input.firePort = false;
+  input.fireStarboard = false;
+  input.fireAuto = false;
+  input.brace = false;
+  input.useSkill = false;
+  input.sailStepDelta = 0;
+
+  const home = AI_FLEET_BY_ID.get(ship.id);
+  let target: ShipState | null = null;
+  let bestDist = ship.kind === 'merchant' ? 280 : 400;
+
+  for (const other of world.ships.values()) {
+    if (other.id === ship.id || !other.alive || other.inSafeHarbor) continue;
+    if (ship.kind === 'merchant' && other.id !== ship.lastAttackerId) continue;
+    if (ship.kind === 'pirate' && (other.kind === 'pirate' || other.kind === 'demon')) continue;
+    if (ship.kind === 'demon' && (other.kind === 'demon' || other.kind === 'pirate')) continue;
+    if (ship.kind === 'demon' && other.z > DEMON_MIN_PATROL_Z + 40) continue;
+
+    const d = Math.hypot(other.x - ship.x, other.z - ship.z);
+    if (d < bestDist) {
+      bestDist = d;
+      target = other;
+    }
+  }
+
+  if (target) {
+    ship.aiState = bestDist < 150 ? 'broadside' : 'chase';
+    const dx = target.x - ship.x;
+    const dz = target.z - ship.z;
+    const angleToTarget = Math.atan2(dx, dz);
+
+    if (ship.aiState === 'broadside') {
+      const desiredA = normalizeAngle(angleToTarget + Math.PI / 2);
+      const desiredB = normalizeAngle(angleToTarget - Math.PI / 2);
+      const errA = Math.abs(normalizeAngle(desiredA - ship.heading));
+      const errB = Math.abs(normalizeAngle(desiredB - ship.heading));
+      const goal = errA <= errB ? desiredA : desiredB;
+      const err = normalizeAngle(goal - ship.heading);
+      input.rudder = clampNumber(err * 2.2, -1, 1);
+      ship.sailLevel = 1;
+
+      const star = starboardVector(ship.heading);
+      const dotStar = (dx * star.x + dz * star.z) / Math.max(1, bestDist);
+      if (Math.abs(dotStar) > 0.72) {
+        if (dotStar > 0 && ship.starboardCooldown <= 0) input.fireStarboard = true;
+        if (dotStar < 0 && ship.portCooldown <= 0) input.firePort = true;
+      }
+      if (ship.hp < ship.maxHp * 0.4 && ship.braceCooldown <= 0) {
+        input.brace = true;
+      }
+    } else {
+      const err = normalizeAngle(angleToTarget - ship.heading);
+      input.rudder = clampNumber(err * 2.0, -1, 1);
+      ship.sailLevel = 2;
+    }
+  } else {
+    ship.aiState = 'patrol';
+    ship.sailLevel = ship.kind === 'merchant' ? 1 : 2;
+    if (ship.aiTimer <= 0 || Math.hypot(ship.aiTargetX - ship.x, ship.aiTargetZ - ship.z) < 120) {
+      ship.aiTimer = 10 + Math.random() * 10;
+      const hx = ship.isBoss ? DEMON_BOSS_HOME_X : (home?.homeX ?? gridToWorldX(30));
+      const hz = ship.isBoss ? DEMON_BOSS_HOME_Z : (home?.homeZ ?? gridToWorldZ(25));
+      const pr = ship.isBoss ? 900 : (home?.patrolRadius ?? 1200);
+      for (let t = 0; t < 32; t++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * pr;
+        const tx = clampNumber(hx + Math.sin(a) * r, -WORLD_CLAMP_X + 180, WORLD_CLAMP_X - 180);
+        let tz = clampNumber(hz + Math.cos(a) * r, -WORLD_CLAMP_Z + 180, WORLD_CLAMP_Z - 180);
+        if (ship.kind === 'demon') {
+          tz = Math.min(tz, DEMON_MAX_WAYPOINT_Z);
+        }
+        if (!isLandWorld(tx, tz) && isClearOfPorts(tx, tz, 60, world.ports)) {
+          ship.aiTargetX = tx;
+          ship.aiTargetZ = tz;
+          break;
+        }
+      }
+    }
+    const desired = Math.atan2(ship.aiTargetX - ship.x, ship.aiTargetZ - ship.z);
+    const err = normalizeAngle(desired - ship.heading);
+    input.rudder = clampNumber(err * 1.6, -1, 1);
+  }
+
+  // Keep northern demon warships in 寒北/北溟 waters
+  if (ship.kind === 'demon' && ship.z > DEMON_MIN_PATROL_Z) {
+    const northErr = normalizeAngle(Math.PI - ship.heading);
+    input.rudder = clampNumber(northErr * 2.8, -1, 1);
+    ship.sailLevel = 2;
+  }
+
+  // Proactively steer away from Fantatopia coastlines ahead
+  const fwdAi = forwardVector(ship.heading);
+  if (isLandWorld(ship.x + fwdAi.x * 180, ship.z + fwdAi.z * 180)) {
+    const leftClear = !isLandWorld(
+      ship.x + Math.sin(ship.heading + 0.75) * 200,
+      ship.z + Math.cos(ship.heading + 0.75) * 200,
+    );
+    input.rudder = leftClear ? 1 : -1;
+  }
+
+  // Avoid all ports & landmarks proactively
+  for (const port of world.ports) {
+    const dx = port.x - ship.x;
+    const dz = port.z - ship.z;
+    const d = Math.hypot(dx, dz);
+    const avoidR = port.radius + 60;
+    if (d < avoidR) {
+      const away = Math.atan2(-dx, -dz);
+      const err = normalizeAngle(away - ship.heading);
+      input.rudder = clampNumber(err * 3.0, -1, 1);
+      break;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Main Fixed-Step Simulation
+// ---------------------------------------------------------------------------
+
+export function stepSimulation(
+  world: WorldState,
+  dt: number,
+  callbacks: SimCallbacks = {},
+): WorldEvent[] {
+  const clampedDt = Math.min(Math.max(dt, 0), 0.1);
+  world.tick += 1;
+  world.time += clampedDt;
+
+  // Slowly shifting monsoon winds
+  world.windAngle = normalizeAngle(world.windAngle + Math.sin(world.time * 0.065) * 0.045 * clampedDt);
+  world.windSpeed = 12 + Math.sin(world.time * 0.11) * 3.5;
+
+  // Continuous 6-minute day/night cycle
+  world.timeOfDay = (world.timeOfDay + clampedDt / 360) % 1;
+
+  // Dynamic sea weather transitions
+  world.weatherTimer -= clampedDt;
+  if (world.weatherTimer <= 0) {
+    world.weather = pickNextWeather(world.weather);
+    world.weatherTimer = 75 + Math.random() * 35;
+    world.pendingEvents.push({
+      type: 'weather_change',
+      x: 0,
+      y: 0,
+      z: 0,
+      text: world.weather,
+      textI18n: WEATHER_ANNOUNCEMENTS[world.weather],
+    });
+  }
+
+  // Dynamic Four-Kingdom market boom rotation
+  world.marketEventTimer -= clampedDt;
+  if (world.marketEvent) {
+    world.marketEvent.remainingSec = Math.max(0, Math.ceil(world.marketEventTimer));
+  }
+  if (world.marketEventTimer <= 0) {
+    rotateMarketEvent(world);
+  }
+
+  // Dynamic open-sea encounter rotation
+  world.seaEncounterTimer -= clampedDt;
+  if (world.seaEncounter) {
+    world.seaEncounter.remainingSec = Math.max(0, Math.ceil(world.seaEncounterTimer));
+  }
+  if (world.seaEncounterTimer <= 0) {
+    spawnSeaEncounter(world);
+  }
+
+  // World Boss respawn timer
+  if (world.bossRespawnTimer > 0) {
+    world.bossRespawnTimer = Math.max(0, world.bossRespawnTimer - clampedDt);
+    if (world.bossRespawnTimer <= 0 && !world.ships.has(DEMON_BOSS_ID)) {
+      const boss = spawnDemonBoss(world);
+      const spawnText = trilingual(
+        '北溟寒潮湧動！【玄冰七尾妖母艦】再度現身北方海域！',
+        '北溟寒潮涌动！【玄冰七尾妖母舰】再度现身北方海域！',
+        'Northern frost surges! The Frost-Tail Dreadnought has returned to the northern sea!',
+      );
+      world.pendingEvents.push({
+        type: 'boss_spawn',
+        x: boss.x,
+        y: 4,
+        z: boss.z,
+        shipId: boss.id,
+        text: spawnText.en,
+        textI18n: spawnText,
+      });
+    }
+  }
+
+  const weatherWindDelta =
+    world.weather === 'monsoon'
+      ? 0.2
+      : world.weather === 'storm'
+        ? 0.1
+        : world.weather === 'frost_mist'
+          ? -0.06
+          : 0;
+
+  // Update ships
+  for (const ship of world.ships.values()) {
+    if (!ship.alive) {
+      if (ship.isBoss) continue;
+      ship.respawnTimer -= clampedDt;
+      if (ship.respawnTimer <= 0) {
+        let spawn: { x: number; z: number; heading: number };
+        if (ship.kind === 'player') {
+          spawn = findSpawnPointAtPort(STARTER_PORT_ID);
+        } else {
+          const home = AI_FLEET_BY_ID.get(ship.id);
+          const hx = home?.homeX ?? gridToWorldX(30);
+          const hz = home?.homeZ ?? gridToWorldZ(25);
+          const pr = home?.patrolRadius ?? 1100;
+          const fallbackNudged = nudgeClearOfPorts(
+            hx,
+            ship.kind === 'demon' ? Math.min(hz, DEMON_MAX_WAYPOINT_Z) : hz,
+            55,
+            world.ports,
+          );
+          const fallback = findNearestWater(fallbackNudged.x, fallbackNudged.z);
+          spawn = { x: fallback.x, z: fallback.z, heading: Math.random() * Math.PI * 2 };
+          for (let tries = 0; tries < 28; tries++) {
+            const a = Math.random() * Math.PI * 2;
+            const r = Math.random() * (pr * 0.7);
+            const tx = clampNumber(hx + Math.sin(a) * r, -WORLD_CLAMP_X + 140, WORLD_CLAMP_X - 140);
+            let tz = clampNumber(hz + Math.cos(a) * r, -WORLD_CLAMP_Z + 140, WORLD_CLAMP_Z - 140);
+            if (ship.kind === 'demon') tz = Math.min(tz, DEMON_MAX_WAYPOINT_Z);
+            if (!isLandWorld(tx, tz) && isClearOfPorts(tx, tz, 55, world.ports)) {
+              spawn = { x: tx, z: tz, heading: a };
+              break;
+            }
+          }
+          ship.cargoGold = defaultAiCargoGold(ship.kind);
+          ship.sailLevel = 2;
+        }
+        ship.x = spawn.x;
+        ship.z = spawn.z;
+        ship.heading = spawn.heading;
+        ship.speed = 0;
+        ship.turnVel = 0;
+        ship.heel = 0;
+        ship.hp = ship.maxHp;
+        ship.alive = true;
+        ship.lastAttackerId = null;
+        ship.portCooldown = 0;
+        ship.starboardCooldown = 0;
+        ship.braceCooldown = 0;
+        ship.braceTimer = 0;
+        ship.skillCooldown = 0;
+        ship.windBuffTimer = 0;
+        ship.escortCooldowns = ship.escorts.map(() => 0);
+        ship.inSafeHarbor = isInsideSafeHarbor(ship.x, ship.z, world.ports);
+        ship.dockedPortId = findNearestDockablePort(ship.x, ship.z, world.ports)?.id ?? null;
+      }
+      continue;
+    }
+
+    ship.portCooldown = Math.max(0, ship.portCooldown - clampedDt);
+    ship.starboardCooldown = Math.max(0, ship.starboardCooldown - clampedDt);
+    ship.braceCooldown = Math.max(0, ship.braceCooldown - clampedDt);
+    ship.braceTimer = Math.max(0, ship.braceTimer - clampedDt);
+    ship.skillCooldown = Math.max(0, ship.skillCooldown - clampedDt);
+    ship.windBuffTimer = Math.max(0, ship.windBuffTimer - clampedDt);
+
+    if (ship.kind !== 'player') {
+      updateAiShip(world, ship, clampedDt);
+    }
+
+    // Northern Demon Dreadnought World Boss: Frost-Wave Pulse
+    if (ship.isBoss && ship.alive) {
+      let playerNearby = false;
+      for (const other of world.ships.values()) {
+        if (other.kind !== 'player' || !other.alive || other.inSafeHarbor) continue;
+        if (Math.hypot(other.x - ship.x, other.z - ship.z) <= 170) {
+          playerNearby = true;
+          break;
+        }
+      }
+      if (playerNearby) {
+        ship.bossPulseCooldown = (ship.bossPulseCooldown ?? 10) - clampedDt;
+        if (ship.bossPulseCooldown <= 0) {
+          ship.bossPulseCooldown = 14;
+          const pulseText = trilingual(
+            '玄冰七尾妖母艦釋放寒溟凍浪！',
+            '玄冰七尾妖母舰释放寒溟冻浪！',
+            'Frost-Tail Dreadnought unleashes a Glacial Shockwave!',
+          );
+          world.pendingEvents.push({
+            type: 'boss_pulse',
+            x: ship.x,
+            y: 2,
+            z: ship.z,
+            shipId: ship.id,
+            amount: 36,
+            text: pulseText.en,
+            textI18n: pulseText,
+          });
+          for (const other of world.ships.values()) {
+            if (other.kind !== 'player' || !other.alive || other.inSafeHarbor) continue;
+            if (Math.hypot(other.x - ship.x, other.z - ship.z) <= 165) {
+              applyDirectDamage(world, ship, other, 36, callbacks);
+            }
+          }
+        }
+      }
+    }
+
+    const input = ship.input;
+    if (input.sailLevelTarget !== undefined) {
+      ship.sailLevel = input.sailLevelTarget;
+      input.sailLevelTarget = undefined;
+    }
+    if (input.sailStepDelta !== 0) {
+      ship.sailLevel = clampNumber(ship.sailLevel + input.sailStepDelta, 0, 2) as 0 | 1 | 2;
+      input.sailStepDelta = 0;
+    }
+
+    if (input.useSkill) {
+      activateSectSkill(world, ship, callbacks);
+      input.useSkill = false;
+    }
+
+    if (input.brace && ship.braceCooldown <= 0) {
+      ship.braceCooldown = BRACE_COOLDOWN;
+      ship.braceTimer = BRACE_DURATION;
+      const heal = Math.round(ship.maxHp * BRACE_HEAL_RATIO);
+      ship.hp = Math.min(ship.maxHp, ship.hp + heal);
+      world.pendingEvents.push({
+        type: 'brace',
+        x: ship.x,
+        y: 2,
+        z: ship.z,
+        shipId: ship.id,
+        amount: heal,
+      });
+    }
+    input.brace = false;
+
+    if (input.firePort) {
+      fireBroadside(world, ship, 'port');
+      input.firePort = false;
+    }
+    if (input.fireStarboard) {
+      fireBroadside(world, ship, 'starboard');
+      input.fireStarboard = false;
+    }
+    if (input.fireAuto) {
+      const side = chooseAutoSide(world, ship);
+      fireBroadside(world, ship, side);
+      input.fireAuto = false;
+    }
+
+    // Sail + wind + weather + crew + Qimen buff physics
+    const baseWindMult =
+      ship.windBuffTimer > 0
+        ? 1.65
+        : computeWindMultiplier(ship.heading, world.windAngle);
+    const windMult = clampNumber(baseWindMult + weatherWindDelta, 0.35, 1.85);
+    ship.windMult = windMult;
+
+    const classDef = SHIP_CLASSES[ship.shipClass];
+    const baseMax = classDef.baseSpeed + (ship.sailUpgrade - 1) * SPEED_PER_SAIL_LVL;
+    const throttle = SAIL_THROTTLE[ship.sailLevel];
+    const targetSpeed = baseMax * throttle * windMult * sailorSpeedMultiplier(ship);
+
+    const accelRate = targetSpeed > ship.speed ? 1.15 : 1.45;
+    ship.speed += (targetSpeed - ship.speed) * (1 - Math.exp(-accelRate * clampedDt));
+
+    const baseTurn =
+      ship.sailLevel === 0
+        ? TURN_RATE_FURLED
+        : ship.sailLevel === 1
+          ? TURN_RATE_BATTLE
+          : TURN_RATE_FULL;
+    const maxTurn = Math.max(0.45, baseTurn + classDef.turnBonus);
+    const targetTurnVel = clampNumber(input.rudder, -1, 1) * maxTurn;
+    ship.turnVel += (targetTurnVel - ship.turnVel) * (1 - Math.exp(-5.0 * clampedDt));
+    ship.heading = normalizeAngle(ship.heading + ship.turnVel * clampedDt);
+
+    const fwd = forwardVector(ship.heading);
+    ship.x += fwd.x * ship.speed * clampedDt;
+    ship.z += fwd.z * ship.speed * clampedDt;
+
+    // Whirlpool vortex pull, spin, and inner hull strain
+    for (const w of world.whirlpools) {
+      const dx = w.x - ship.x;
+      const dz = w.z - ship.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < w.radius) {
+        const t = 1 - dist / w.radius;
+        const rx = dist > 0.001 ? dx / dist : 1;
+        const rz = dist > 0.001 ? dz / dist : 0;
+        const tx = -rz;
+        const tz = rx;
+        const pull = w.strength * (0.35 + 0.65 * t) * clampedDt;
+        ship.x += (rx * 0.42 + tx * 0.92) * pull;
+        ship.z += (rz * 0.42 + tz * 0.92) * pull;
+        ship.heading = normalizeAngle(ship.heading + 0.55 * t * clampedDt);
+
+        if (dist < w.radius * 0.55 && !ship.inSafeHarbor) {
+          ship.hp = Math.max(0, ship.hp - 3.5 * clampedDt);
+          if (ship.hp <= 0) {
+            handleShipSunk(world, null, ship, callbacks);
+            break;
+          }
+        }
+      }
+    }
+    if (!ship.alive) continue;
+
+    // Ocean heel from turning + crosswind
+    const windRel = normalizeAngle(world.windAngle - ship.heading);
+    const targetHeel = ship.turnVel * -0.14 + Math.sin(windRel) * 0.08 * throttle;
+    ship.heel += (targetHeel - ship.heel) * (1 - Math.exp(-4.5 * clampedDt));
+
+    // Fantatopia continent & island coastline collision (smooth glide along shore)
+    const landHit = resolveLandCollision(ship.x, ship.z, 22);
+    if (landHit.collided) {
+      ship.x = landHit.x;
+      ship.z = landHit.z;
+      ship.speed *= 0.82;
+    }
+
+    // Port & landmark island collision pushback
+    for (const port of world.ports) {
+      const dx = ship.x - port.x;
+      const dz = ship.z - port.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = port.radius + SHIP_RADIUS;
+      if (dist < minDist) {
+        const nx = dist > 0.001 ? dx / dist : 1;
+        const nz = dist > 0.001 ? dz / dist : 0;
+        ship.x = port.x + nx * minDist;
+        ship.z = port.z + nz * minDist;
+        ship.speed *= 0.65;
+      }
+    }
+
+    // World edge clamp
+    if (
+      ship.x > WORLD_CLAMP_X ||
+      ship.x < -WORLD_CLAMP_X ||
+      ship.z > WORLD_CLAMP_Z ||
+      ship.z < -WORLD_CLAMP_Z
+    ) {
+      ship.x = clampNumber(ship.x, -WORLD_CLAMP_X, WORLD_CLAMP_X);
+      ship.z = clampNumber(ship.z, -WORLD_CLAMP_Z, WORLD_CLAMP_Z);
+      ship.speed *= 0.8;
+    }
+
+    // Discovery landmark check
+    if (ship.kind === 'player') {
+      for (const port of world.ports) {
+        if (!port.isDiscoveryOnly || ship.discoveries.includes(port.id)) continue;
+        const dx = ship.x - port.x;
+        const dz = ship.z - port.z;
+        if (dx * dx + dz * dz <= port.harborRadius * port.harborRadius) {
+          ship.discoveries.push(port.id);
+          const rewardGold = port.discoveryGold ?? 100;
+          const rewardRenown = port.discoveryRenown ?? 30;
+          ship.treasuryGold += rewardGold;
+          ship.notoriety += rewardRenown;
+          if (ship.activeQuestId) {
+            const quest = QUEST_BY_ID[ship.activeQuestId];
+            if (quest && quest.kind === 'discovery' && quest.targetPortId === port.id) {
+              ship.questProgress = 1;
+            }
+          }
+          const discoveryText =
+            port.discoveryText ??
+            trilingual(
+              `發現萬洋秘境【${port.name['zh-TW']}】！賞銀 ${rewardGold} 兩、聲望 +${rewardRenown}`,
+              `发现万洋秘境【${port.name['zh-CN']}】！赏银 ${rewardGold} 两、声望 +${rewardRenown}`,
+              `Discovered ${port.name.en}! +${rewardGold} taels, +${rewardRenown} Renown`,
+            );
+          world.pendingEvents.push({
+            type: 'discovery',
+            x: ship.x,
+            y: 5,
+            z: ship.z,
+            shipId: ship.id,
+            portId: port.id,
+            amount: rewardGold,
+            text: discoveryText.en,
+            textI18n: discoveryText,
+          });
+          callbacks.onCaptainStateChanged?.(ship);
+        }
+      }
+    }
+
+    // Safe harbor & docking checks
+    ship.inSafeHarbor = isInsideSafeHarbor(ship.x, ship.z, world.ports);
+    const dockPort = findNearestDockablePort(ship.x, ship.z, world.ports);
+    ship.dockedPortId = dockPort?.id ?? null;
+
+    if (ship.inSafeHarbor) {
+      if (ship.hp < ship.maxHp) {
+        if (
+          ship.kind === 'player' &&
+          dockPort &&
+          dockPort.isSafeHarbor &&
+          getKingdomRank(ship.kingdomRep[dockPort.kingdom] ?? 0).freeRepair
+        ) {
+          ship.hp = ship.maxHp;
+        } else {
+          ship.hp = Math.min(ship.maxHp, ship.hp + HARBOR_REPAIR_RATE * clampedDt);
+        }
+      }
+      if (ship.kind === 'player' && ship.cargoGold > 0) {
+        const banked = Math.floor(ship.cargoGold);
+        if (banked > 0) {
+          const notorietyGain = Math.max(1, Math.floor(banked / 2));
+          ship.cargoGold = 0;
+          ship.treasuryGold += banked;
+          ship.notoriety += notorietyGain;
+          const bankMsg = dockPort
+            ? trilingual(
+                `於【${dockPort.name['zh-TW']}】結算打撈銀 ${banked} 兩（聲望 +${notorietyGain}）`,
+                `于【${dockPort.name['zh-CN']}】结算打捞银 ${banked} 两（声望 +${notorietyGain}）`,
+                `Banked ${banked} taels at ${dockPort.name.en} (+${notorietyGain} Renown)`,
+              )
+            : trilingual(
+                `結算打撈銀 ${banked} 兩（聲望 +${notorietyGain}）`,
+                `结算打捞银 ${banked} 两（声望 +${notorietyGain}）`,
+                `Banked ${banked} taels (+${notorietyGain} Renown)`,
+              );
+          world.pendingEvents.push({
+            type: 'bank',
+            x: ship.x,
+            y: 4,
+            z: ship.z,
+            shipId: ship.id,
+            portId: dockPort?.id,
+            amount: banked,
+            text: bankMsg.en,
+            textI18n: bankMsg,
+          });
+          callbacks.onCargoBanked?.(ship, banked, notorietyGain);
+        }
+      }
+    }
+
+    // Escort fleet auto-broadside support (alive player ships outside safe harbor)
+    if (ship.kind === 'player' && !ship.inSafeHarbor && ship.escorts.length > 0) {
+      while (ship.escortCooldowns.length < ship.escorts.length) {
+        ship.escortCooldowns.push(0);
+      }
+      if (ship.escortCooldowns.length > ship.escorts.length) {
+        ship.escortCooldowns.length = ship.escorts.length;
+      }
+
+      const star = starboardVector(ship.heading);
+      const fwdEsc = forwardVector(ship.heading);
+      for (let ei = 0; ei < ship.escorts.length; ei++) {
+        ship.escortCooldowns[ei] = Math.max(0, ship.escortCooldowns[ei] - clampedDt);
+        if (ship.escortCooldowns[ei] > 0) continue;
+
+        let nearestHostile: ShipState | null = null;
+        let bestDistSq = 165 * 165;
+        for (const other of world.ships.values()) {
+          if (!other.alive || other.inSafeHarbor) continue;
+          if (other.kind !== 'pirate' && other.kind !== 'demon') continue;
+          const dx = other.x - ship.x;
+          const dz = other.z - ship.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq <= bestDistSq) {
+            bestDistSq = dSq;
+            nearestHostile = other;
+          }
+        }
+
+        if (nearestHostile) {
+          const escortDef = ESCORT_DEFS[ship.escorts[ei]];
+          ship.escortCooldowns[ei] = escortDef.fireInterval;
+          const sideSign = ei === 0 ? -1 : 1;
+          const ex = ship.x + star.x * (sideSign * 14) - fwdEsc.x * 10;
+          const ez = ship.z + star.z * (sideSign * 14) - fwdEsc.z * 10;
+          const dx = nearestHostile.x - ex;
+          const dz = nearestHostile.z - ez;
+          const dist = Math.max(1, Math.hypot(dx, dz));
+          const escortBallSpeed = 115;
+
+          world.projectiles.push({
+            id: world.nextProjectileId++,
+            ownerId: ship.id,
+            x: ex,
+            y: 2.8,
+            z: ez,
+            vx: (dx / dist) * escortBallSpeed,
+            vy: 5,
+            vz: (dz / dist) * escortBallSpeed,
+            damage: escortDef.cannonDmg,
+            life: 2.2,
+          });
+          world.pendingEvents.push({
+            type: 'fire',
+            x: ex,
+            y: 2.8,
+            z: ez,
+            shipId: ship.id,
+            side: sideSign > 0 ? 'starboard' : 'port',
+          });
+        }
+      }
+    }
+
+    // Flotsam chest pickups
+    if (ship.kind === 'player') {
+      for (let i = world.chests.length - 1; i >= 0; i--) {
+        const c = world.chests[i];
+        const dx = ship.x - c.x;
+        const dz = ship.z - c.z;
+        if (dx * dx + dz * dz <= CHEST_PICKUP_RADIUS * CHEST_PICKUP_RADIUS) {
+          // Plunder & relic chests award their listed silver directly
+          const gainedGold =
+            c.isPlunder || c.isRelic ? c.gold : Math.round(c.gold * plunderMultiplier(ship));
+          ship.cargoGold += gainedGold;
+          if (c.isRelic) {
+            ship.notoriety += 15;
+            ship.hp = Math.min(ship.maxHp, ship.hp + 35);
+            ship.windBuffTimer = Math.max(ship.windBuffTimer, 12);
+            callbacks.onCaptainStateChanged?.(ship);
+          }
+          if (c.isDemonCore) {
+            ship.demonCores += 1;
+            callbacks.onCaptainStateChanged?.(ship);
+          }
+          if (
+            c.goodId &&
+            TRADE_GOODS[c.goodId] &&
+            cargoUsedCount(ship.cargoItems) < ship.cargoCap
+          ) {
+            ship.cargoItems[c.goodId] = (ship.cargoItems[c.goodId] ?? 0) + 1;
+          }
+          world.chests.splice(i, 1);
+
+          const pickupText = c.isRelic
+            ? trilingual(
+                `發現萬洋秘寶！獲得 ${gainedGold} 兩、船體修補與順風加護！`,
+                `发现万洋秘宝！获得 ${gainedGold} 两、船体修补与顺风加护！`,
+                `Discovered Myriad Sea Relic! +${gainedGold} taels, hull repaired & tailwind blessing!`,
+              )
+            : c.isDemonCore
+              ? trilingual(
+                  `打撈【寒北妖核】×1 與戰利品 ${gainedGold} 兩！`,
+                  `打捞【寒北妖核】×1 与战利品 ${gainedGold} 两！`,
+                  `Recovered Northern Demon Core & ${gainedGold} taels plunder!`,
+                )
+              : c.isPlunder
+                ? trilingual(
+                    `打撈戰利品 +${gainedGold} 兩`,
+                    `打捞战利品 +${gainedGold} 两`,
+                    `+${gainedGold} taels plunder salvage`,
+                  )
+                : trilingual(
+                    `拾獲漂流寶箱 +${gainedGold} 兩`,
+                    `拾获漂流宝箱 +${gainedGold} 两`,
+                    `+${gainedGold} taels salvage`,
+                  );
+
+          world.pendingEvents.push({
+            type: 'pickup',
+            x: c.x,
+            y: 1.5,
+            z: c.z,
+            shipId: ship.id,
+            amount: gainedGold,
+            text: pickupText.en,
+            textI18n: pickupText,
+          });
+        }
+      }
+
+      // Open-sea encounter completion check
+      if (world.seaEncounter) {
+        const enc = world.seaEncounter;
+        const dx = ship.x - enc.x;
+        const dz = ship.z - enc.z;
+        if (dx * dx + dz * dz <= 135 * 135) {
+          ship.treasuryGold += enc.rewardGold;
+          ship.kingdomRep[enc.kingdom] = (ship.kingdomRep[enc.kingdom] ?? 0) + enc.rewardRep;
+          ship.notoriety += 12;
+          ship.hp = Math.min(ship.maxHp, ship.hp + 40);
+
+          const clearText = trilingual(
+            `${ship.name} 完成了海域奇遇！獲得賞銀 ${enc.rewardGold} 兩、勢力聲望 +${enc.rewardRep} 與船體修補！`,
+            `${ship.name} 完成了海域奇遇！获得赏银 ${enc.rewardGold} 两、势力声望 +${enc.rewardRep} 与船体修补！`,
+            `${ship.name} cleared the sea encounter! +${enc.rewardGold} taels, +${enc.rewardRep} Kingdom Rep & hull repair!`,
+          );
+          world.pendingEvents.push({
+            type: 'encounter_clear',
+            x: enc.x,
+            y: 3,
+            z: enc.z,
+            shipId: ship.id,
+            amount: enc.rewardGold,
+            text: clearText.en,
+            textI18n: clearText,
+          });
+          world.seaEncounter = null;
+          world.seaEncounterTimer = 35;
+          callbacks.onCaptainStateChanged?.(ship);
+        }
+      }
+    }
+  }
+
+  // Replenish open-sea flotsam & relic chests
+  const regularChests = world.chests.filter((c) => !c.isPlunder).length;
+  const relicChests = world.chests.filter((c) => !c.isPlunder && c.isRelic).length;
+  if (relicChests < MIN_RELIC_CHESTS && regularChests < MAX_FLOTSAM_CHESTS) {
+    spawnRelicChest(world);
+  } else if (regularChests < MAX_FLOTSAM_CHESTS) {
+    spawnFlotsamChest(world);
+  }
+
+  // Ship-to-ship gentle bounce separation
+  const aliveShips = Array.from(world.ships.values()).filter((s) => s.alive);
+  for (let i = 0; i < aliveShips.length; i++) {
+    for (let j = i + 1; j < aliveShips.length; j++) {
+      const a = aliveShips[i];
+      const b = aliveShips[j];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const d = Math.hypot(dx, dz);
+      const minD = SHIP_RADIUS * 1.9;
+      if (d > 0.001 && d < minD) {
+        const push = (minD - d) * 0.5;
+        const nx = dx / d;
+        const nz = dz / d;
+        a.x -= nx * push;
+        a.z -= nz * push;
+        b.x += nx * push;
+        b.z += nz * push;
+        const hitA = resolveLandCollision(a.x, a.z, 22);
+        if (hitA.collided) {
+          a.x = hitA.x;
+          a.z = hitA.z;
+        }
+        const hitB = resolveLandCollision(b.x, b.z, 22);
+        if (hitB.collided) {
+          b.x = hitB.x;
+          b.z = hitB.z;
+        }
+      }
+    }
+  }
+
+  // Update projectiles (with segment-to-circle anti-tunnelling check)
+  for (let i = world.projectiles.length - 1; i >= 0; i--) {
+    const p = world.projectiles[i];
+    const prevX = p.x;
+    const prevZ = p.z;
+    p.life -= clampedDt;
+    p.vy -= BALL_GRAVITY * clampedDt;
+    p.x += p.vx * clampedDt;
+    p.y += p.vy * clampedDt;
+    p.z += p.vz * clampedDt;
+
+    let hitSomething = false;
+
+    // Port island rock impact
+    for (const port of world.ports) {
+      const dx = p.x - port.x;
+      const dz = p.z - port.z;
+      if (dx * dx + dz * dz < port.radius * port.radius && p.y < port.height) {
+        hitSomething = true;
+        world.pendingEvents.push({ type: 'splash', x: p.x, y: Math.max(0.5, p.y), z: p.z });
+        break;
+      }
+    }
+
+    // Ship hit check
+    if (!hitSomething && p.y <= 9.5 && p.y >= -1.0) {
+      const hitRadiusSq = SHIP_HIT_RADIUS * SHIP_HIT_RADIUS;
+      for (const ship of world.ships.values()) {
+        if (!ship.alive || ship.id === p.ownerId) continue;
+        if (distSqPointToSegment2D(ship.x, ship.z, prevX, prevZ, p.x, p.z) <= hitRadiusSq) {
+          hitSomething = true;
+          if (ship.inSafeHarbor) {
+            world.pendingEvents.push({ type: 'splash', x: p.x, y: Math.max(0.8, p.y), z: p.z });
+            break;
+          }
+          const attacker = world.ships.get(p.ownerId) ?? null;
+          const totalRed = damageReductionForShip(ship);
+          const finalDmg = Math.max(1, Math.round(p.damage * (1 - totalRed)));
+          ship.hp = Math.max(0, ship.hp - finalDmg);
+          ship.lastAttackerId = p.ownerId;
+          if (ship.isBoss && attacker) {
+            world.bossDamageByShip[attacker.id] =
+              (world.bossDamageByShip[attacker.id] ?? 0) + finalDmg;
+          }
+          world.pendingEvents.push({
+            type: 'hit',
+            x: p.x,
+            y: Math.max(1.8, p.y),
+            z: p.z,
+            shipId: p.ownerId,
+            targetId: ship.id,
+            amount: finalDmg,
+          });
+          if (ship.hp <= 0) {
+            handleShipSunk(world, attacker, ship, callbacks);
+          }
+          break;
+        }
+      }
+    }
+
+    // Water splash
+    if (!hitSomething && (p.y <= 0 || p.life <= 0)) {
+      hitSomething = true;
+      world.pendingEvents.push({ type: 'splash', x: p.x, y: 0.2, z: p.z });
+    }
+
+    if (hitSomething) {
+      world.projectiles.splice(i, 1);
+    }
+  }
+
+  return world.pendingEvents.splice(0, world.pendingEvents.length);
+}
+
+// ---------------------------------------------------------------------------
+// Snapshot Serialization
+// ---------------------------------------------------------------------------
+
+export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSnapshot {
+  let onlineCaptains = 0;
+  const ships: SerializedShip[] = Array.from(world.ships.values()).map((s) => {
+    if (s.kind === 'player') onlineCaptains += 1;
+    return {
+      id: s.id,
+      uid: s.uid,
+      name: s.name,
+      kind: s.kind,
+      shipClass: s.shipClass,
+      kingdom: s.kingdom,
+      color: s.color,
+      x: Math.round(s.x * 100) / 100,
+      z: Math.round(s.z * 100) / 100,
+      heading: Math.round(s.heading * 1000) / 1000,
+      speed: Math.round(s.speed * 10) / 10,
+      heel: Math.round(s.heel * 1000) / 1000,
+      sailLevel: s.sailLevel,
+      hp: Math.round(s.hp),
+      maxHp: s.maxHp,
+      cargoGold: s.cargoGold,
+      treasuryGold: s.treasuryGold,
+      cargoItems: { ...s.cargoItems },
+      cargoUsed: cargoUsedCount(s.cargoItems),
+      cargoCap: s.cargoCap,
+      crew: [...s.crew],
+      crewCap: s.crewCap,
+      sectSkill: s.sectSkill,
+      learnedSkills: [...s.learnedSkills],
+      skillCooldown: Math.round(s.skillCooldown * 100) / 100,
+      windBuffTimer: Math.round(s.windBuffTimer * 100) / 100,
+      notoriety: s.notoriety,
+      shipsSunk: s.shipsSunk,
+      hullUpgrade: s.hullUpgrade,
+      cannonUpgrade: s.cannonUpgrade,
+      sailUpgrade: s.sailUpgrade,
+      portCooldown: Math.round(s.portCooldown * 100) / 100,
+      starboardCooldown: Math.round(s.starboardCooldown * 100) / 100,
+      braceCooldown: Math.round(s.braceCooldown * 100) / 100,
+      braceTimer: Math.round(s.braceTimer * 100) / 100,
+      inSafeHarbor: s.inSafeHarbor,
+      dockedPortId: s.dockedPortId,
+      discoveries: [...s.discoveries],
+      activeQuestId: s.activeQuestId,
+      questProgress: s.questProgress,
+      visitedEvents: [...s.visitedEvents],
+      demonCores: s.demonCores,
+      alive: s.alive,
+      respawnTimer: Math.round(s.respawnTimer * 10) / 10,
+      windMult: Math.round(s.windMult * 100) / 100,
+      isBoss: !!s.isBoss,
+      escorts: [...s.escorts],
+      kingdomRep: { ...s.kingdomRep },
+    };
+  });
+
+  return {
+    tick: world.tick,
+    time: Math.round(world.time * 100) / 100,
+    windAngle: Math.round(world.windAngle * 1000) / 1000,
+    windSpeed: Math.round(world.windSpeed * 10) / 10,
+    weather: world.weather,
+    timeOfDay: Math.round(world.timeOfDay * 10000) / 10000,
+    marketEvent: world.marketEvent
+      ? {
+          ...world.marketEvent,
+          goodIds: [...world.marketEvent.goodIds],
+        }
+      : null,
+    seaEncounter: world.seaEncounter ? { ...world.seaEncounter } : null,
+    onlineCaptains,
+    ships,
+    projectiles: world.projectiles.map((p) => ({
+      id: p.id,
+      x: Math.round(p.x * 10) / 10,
+      y: Math.round(p.y * 10) / 10,
+      z: Math.round(p.z * 10) / 10,
+      vx: Math.round(p.vx * 10) / 10,
+      vy: Math.round(p.vy * 10) / 10,
+      vz: Math.round(p.vz * 10) / 10,
+    })),
+    chests: world.chests.map((c) => ({ ...c })),
+    events,
+  };
+}

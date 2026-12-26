@@ -1,0 +1,994 @@
+import express from 'express';
+import { getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { WebSocket, WebSocketServer } from 'ws';
+import {
+  applyPortAction,
+  applyUpgrade,
+  cargoCapForShip,
+  clampNumber,
+  createShip,
+  createWorld,
+  maxHpForShip,
+  serializeWorld,
+  stepSimulation,
+} from '../shared/sim';
+import type {
+  CaptainExtendedSave,
+  CaptainProfileData,
+  CrewId,
+  EscortKind,
+  KingdomId,
+  PortActionPayload,
+  SectSkillId,
+  ShipClassId,
+  ShipState,
+  UpgradeKind,
+  WorldEvent,
+} from '../shared/types';
+import {
+  CREW_DEFS,
+  ESCORT_DEFS,
+  MAX_ESCORTS,
+  PORTS,
+  SECT_SKILLS,
+  SHIP_CLASSES,
+  STARTER_TREASURY,
+  createDefaultKingdomRep,
+} from '../shared/worldData';
+
+interface FirebaseConfig {
+  projectId: string;
+  firestoreDatabaseId: string;
+}
+
+function loadFirebaseConfig(): FirebaseConfig {
+  const cfgPath = path.join(process.cwd(), 'firebase-applet-config.json');
+  const raw = fs.readFileSync(cfgPath, 'utf8');
+  return JSON.parse(raw) as FirebaseConfig;
+}
+
+const fbCfg = loadFirebaseConfig();
+const adminApp =
+  getApps().length > 0
+    ? getApps()[0]
+    : initializeApp({ projectId: fbCfg.projectId });
+const adminAuth = getAuth(adminApp);
+const adminDb = getFirestore(adminApp, fbCfg.firestoreDatabaseId);
+
+const app = express();
+app.use(express.json({ limit: '32kb' }));
+
+const SUBPATH_PREFIXES = ['/games/tidesofthesea', '/games/tides-of-the-free-sea'] as const;
+app.use((req, res, next) => {
+  const rawPath = req.originalUrl.split('?')[0];
+  for (const prefix of SUBPATH_PREFIXES) {
+    if (rawPath === prefix) {
+      const qs = req.originalUrl.includes('?') ? `?${req.originalUrl.split('?')[1]}` : '';
+      res.redirect(301, `${prefix}/${qs}`);
+      return;
+    }
+    if (req.url === prefix || req.url.startsWith(`${prefix}/`) || req.url.startsWith(`${prefix}?`)) {
+      req.url = req.url.slice(prefix.length) || '/';
+      if (!req.url.startsWith('/')) req.url = `/${req.url}`;
+      break;
+    }
+  }
+  next();
+});
+
+app.use(express.static(path.join(process.cwd(), 'public')));
+
+const world = createWorld(Math.PI * 0.28);
+const socketsByShipId = new Map<string, WebSocket>();
+const shipIdBySocket = new WeakMap<WebSocket, string>();
+let nextPlayerNum = 1;
+
+function sanitizeName(raw: unknown): string {
+  const s = typeof raw === 'string' ? raw.trim().replace(/[<>]/g, '') : '';
+  return (s || `Captain ${nextPlayerNum}`).slice(0, 32);
+}
+
+function sanitizeColor(raw: unknown): string {
+  return typeof raw === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw) ? raw : '#d9483b';
+}
+
+async function verifyBearerToken(authHeader: unknown): Promise<DecodedIdToken | null> {
+  if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
+  try {
+    return await adminAuth.verifyIdToken(token);
+  } catch {
+    return null;
+  }
+}
+
+async function loadOrCreateCaptainDoc(
+  uid: string,
+  fallbackName: string,
+  fallbackColor: string
+): Promise<CaptainProfileData> {
+  const ref = adminDb.collection('captains').doc(uid);
+  const snap = await ref.get();
+  if (!snap.exists) {
+    const initial = {
+      uid,
+      captainName: sanitizeName(fallbackName),
+      shipColor: sanitizeColor(fallbackColor),
+      treasuryGold: STARTER_TREASURY,
+      notoriety: 0,
+      shipsSunk: 0,
+      hullLevel: 1,
+      cannonLevel: 1,
+      sailLevel: 1,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    await ref.set(initial);
+    return {
+      uid,
+      captainName: initial.captainName,
+      shipColor: initial.shipColor,
+      treasuryGold: STARTER_TREASURY,
+      notoriety: 0,
+      shipsSunk: 0,
+      hullLevel: 1,
+      cannonLevel: 1,
+      sailLevel: 1,
+    };
+  }
+  const d = snap.data() ?? {};
+  return {
+    uid,
+    captainName: String(d.captainName ?? fallbackName).slice(0, 32),
+    shipColor: sanitizeColor(d.shipColor ?? fallbackColor),
+    treasuryGold: Math.max(0, Math.floor(Number(d.treasuryGold ?? 0))),
+    notoriety: Math.max(0, Math.floor(Number(d.notoriety ?? 0))),
+    shipsSunk: Math.max(0, Math.floor(Number(d.shipsSunk ?? 0))),
+    hullLevel: clampNumber(Math.floor(Number(d.hullLevel ?? 1)), 1, 5),
+    cannonLevel: clampNumber(Math.floor(Number(d.cannonLevel ?? 1)), 1, 5),
+    sailLevel: clampNumber(Math.floor(Number(d.sailLevel ?? 1)), 1, 5),
+  };
+}
+
+function defaultExtendedSave(): CaptainExtendedSave {
+  return {
+    shipClass: 'skiff',
+    cargoItems: {},
+    crew: [],
+    escorts: [],
+    kingdomRep: createDefaultKingdomRep(),
+    sectSkill: null,
+    learnedSkills: [],
+    discoveries: [],
+    visitedEvents: [],
+    demonCores: 0,
+  };
+}
+
+async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave> {
+  const ref = adminDb.collection('captain_saves').doc(uid);
+  const snap = await ref.get();
+  if (!snap.exists) {
+    return defaultExtendedSave();
+  }
+  const d = snap.data() ?? {};
+
+  const rawClass = d.shipClass;
+  const shipClass: ShipClassId =
+    typeof rawClass === 'string' && Object.prototype.hasOwnProperty.call(SHIP_CLASSES, rawClass)
+      ? (rawClass as ShipClassId)
+      : 'skiff';
+
+  const cargoItems: Record<string, number> = {};
+  if (d.cargoItems && typeof d.cargoItems === 'object' && !Array.isArray(d.cargoItems)) {
+    for (const [k, v] of Object.entries(d.cargoItems as Record<string, unknown>)) {
+      if (typeof k === 'string' && k.length > 0 && k.length <= 64) {
+        const qty = Math.floor(Number(v));
+        if (Number.isFinite(qty) && qty > 0) {
+          cargoItems[k] = qty;
+        }
+      }
+    }
+  }
+
+  const crew: CrewId[] = Array.isArray(d.crew)
+    ? (
+        d.crew.filter(
+          (c): c is CrewId =>
+            typeof c === 'string' && Object.prototype.hasOwnProperty.call(CREW_DEFS, c)
+        ) as CrewId[]
+      ).slice(0, SHIP_CLASSES[shipClass].crewCap)
+    : [];
+
+  const learnedSkills: SectSkillId[] = Array.isArray(d.learnedSkills)
+    ? Array.from(
+        new Set(
+          d.learnedSkills.filter(
+            (s): s is SectSkillId =>
+              typeof s === 'string' && Object.prototype.hasOwnProperty.call(SECT_SKILLS, s)
+          )
+        )
+      )
+    : [];
+
+  const sectSkill: SectSkillId | null =
+    typeof d.sectSkill === 'string' && Object.prototype.hasOwnProperty.call(SECT_SKILLS, d.sectSkill)
+      ? (d.sectSkill as SectSkillId)
+      : null;
+  if (sectSkill && !learnedSkills.includes(sectSkill)) {
+    learnedSkills.push(sectSkill);
+  }
+
+  const discoveries: string[] = Array.isArray(d.discoveries)
+    ? Array.from(
+        new Set(
+          d.discoveries.filter(
+            (id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 64
+          )
+        )
+      )
+    : [];
+
+  const visitedEvents: string[] = Array.isArray(d.visitedEvents)
+    ? Array.from(
+        new Set(
+          d.visitedEvents.filter(
+            (id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 64
+          )
+        )
+      )
+    : [];
+
+  const escorts: EscortKind[] = Array.isArray(d.escorts)
+    ? (
+        d.escorts.filter(
+          (e): e is EscortKind =>
+            typeof e === 'string' && Object.prototype.hasOwnProperty.call(ESCORT_DEFS, e)
+        ) as EscortKind[]
+      ).slice(0, MAX_ESCORTS)
+    : [];
+
+  const kingdomRep = createDefaultKingdomRep();
+  if (d.kingdomRep && typeof d.kingdomRep === 'object' && !Array.isArray(d.kingdomRep)) {
+    const rawRep = d.kingdomRep as Record<string, unknown>;
+    for (const k of Object.keys(kingdomRep) as KingdomId[]) {
+      const val = Math.floor(Number(rawRep[k]));
+      if (Number.isFinite(val) && val > 0) {
+        kingdomRep[k] = val;
+      }
+    }
+  }
+
+  const rawCores = Math.floor(Number(d.demonCores ?? 0));
+  const demonCores = Number.isFinite(rawCores) && rawCores > 0 ? rawCores : 0;
+
+  return {
+    shipClass,
+    cargoItems,
+    crew,
+    escorts,
+    kingdomRep,
+    sectSkill,
+    learnedSkills,
+    discoveries,
+    visitedEvents,
+    demonCores,
+  };
+}
+
+async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
+  if (!ship.uid) return;
+  try {
+    const payload: CaptainExtendedSave = {
+      shipClass: ship.shipClass,
+      cargoItems: { ...ship.cargoItems },
+      crew: [...ship.crew],
+      escorts: [...ship.escorts],
+      kingdomRep: { ...ship.kingdomRep },
+      sectSkill: ship.sectSkill,
+      learnedSkills: [...ship.learnedSkills],
+      discoveries: [...ship.discoveries],
+      visitedEvents: [...ship.visitedEvents],
+      demonCores: ship.demonCores,
+    };
+    await adminDb
+      .collection('captain_saves')
+      .doc(ship.uid)
+      .set({
+        ...payload,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+  } catch (err) {
+    console.warn('Could not persist extended captain save:', (err as Error).message);
+  }
+}
+
+function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): void {
+  const cls: ShipClassId = Object.prototype.hasOwnProperty.call(SHIP_CLASSES, ext.shipClass)
+    ? ext.shipClass
+    : 'skiff';
+  const def = SHIP_CLASSES[cls];
+  const escorts: EscortKind[] = Array.isArray(ext.escorts)
+    ? ext.escorts
+        .filter((e): e is EscortKind => e === 'trade_escort' || e === 'war_escort')
+        .slice(0, MAX_ESCORTS)
+    : [];
+  const kingdomRep = createDefaultKingdomRep();
+  if (ext.kingdomRep) {
+    for (const k of Object.keys(kingdomRep) as KingdomId[]) {
+      const val = ext.kingdomRep[k];
+      if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+        kingdomRep[k] = Math.floor(val);
+      }
+    }
+  }
+  ship.shipClass = cls;
+  ship.escorts = escorts;
+  ship.escortCooldowns = escorts.map(() => 0);
+  ship.kingdomRep = kingdomRep;
+  ship.cargoCap = cargoCapForShip(cls, escorts);
+  ship.crewCap = def.crewCap;
+  ship.cargoItems = { ...ext.cargoItems };
+  ship.crew = [...ext.crew];
+  ship.sectSkill = ext.sectSkill;
+  ship.learnedSkills = [...ext.learnedSkills];
+  ship.discoveries = [...ext.discoveries];
+  ship.visitedEvents = [...ext.visitedEvents];
+  ship.demonCores = ext.demonCores;
+  ship.maxHp = maxHpForShip(cls, ship.hullUpgrade);
+  ship.hp = Math.min(ship.maxHp, ship.hp || ship.maxHp);
+}
+
+async function persistCaptainProgress(ship: ShipState): Promise<void> {
+  if (!ship.uid) return;
+  try {
+    await Promise.all([
+      adminDb.collection('captains').doc(ship.uid).set(
+        {
+          uid: ship.uid,
+          captainName: ship.name,
+          shipColor: ship.color,
+          treasuryGold: ship.treasuryGold,
+          notoriety: ship.notoriety,
+          shipsSunk: ship.shipsSunk,
+          hullLevel: ship.hullUpgrade,
+          cannonLevel: ship.cannonUpgrade,
+          sailLevel: ship.sailUpgrade,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      ),
+      persistCaptainExtendedSave(ship),
+    ]);
+  } catch (err) {
+    console.warn('Could not persist captain progress:', (err as Error).message);
+  }
+}
+
+app.get('/favicon.ico', (_req, res) => {
+  res.status(204).end();
+});
+
+app.get('/api/health', (_req, res) => {
+  res.json({
+    ok: true,
+    tick: world.tick,
+    ships: world.ships.size,
+    portsCount: PORTS.length,
+    weather: world.weather,
+    timeOfDay: Number(world.timeOfDay.toFixed(3)),
+    bossAlive: Boolean(world.ships.get('boss-demon-dreadnought')?.alive),
+    marketBoomPort: world.marketEvent?.portId ?? null,
+    seaEncounterId: world.seaEncounter?.id ?? null,
+  });
+});
+
+app.post('/api/captain/sync', async (req, res) => {
+  const decoded = await verifyBearerToken(req.headers.authorization);
+  if (!decoded) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+  try {
+    const [profile, ext] = await Promise.all([
+      loadOrCreateCaptainDoc(
+        decoded.uid,
+        req.body?.captainName ?? decoded.name ?? 'Captain',
+        req.body?.shipColor
+      ),
+      loadCaptainExtendedSave(decoded.uid),
+    ]);
+
+    // Sync live ship if currently connected
+    for (const ship of world.ships.values()) {
+      if (ship.uid === decoded.uid) {
+        ship.name = profile.captainName;
+        ship.color = profile.shipColor;
+        ship.treasuryGold = Math.max(ship.treasuryGold, profile.treasuryGold);
+        ship.notoriety = Math.max(ship.notoriety, profile.notoriety);
+        ship.shipsSunk = Math.max(ship.shipsSunk, profile.shipsSunk);
+        ship.hullUpgrade = profile.hullLevel;
+        ship.cannonUpgrade = profile.cannonLevel;
+        ship.sailUpgrade = profile.sailLevel;
+        applyExtendedSaveToShip(ship, ext);
+      }
+    }
+    res.json({ profile, extended: ext });
+  } catch (err) {
+    console.error('Error syncing captain:', err);
+    res.status(500).json({ error: 'Failed to sync captain profile.' });
+  }
+});
+
+app.post('/api/captain/upgrade', async (req, res) => {
+  const decoded = await verifyBearerToken(req.headers.authorization);
+  if (!decoded) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+  const kind = req.body?.kind as UpgradeKind;
+  if (kind !== 'hull' && kind !== 'cannon' && kind !== 'sail') {
+    res.status(400).json({ error: 'Invalid upgrade type.' });
+    return;
+  }
+  try {
+    const ref = adminDb.collection('captains').doc(decoded.uid);
+    const liveShip = Array.from(world.ships.values()).find((s) => s.uid === decoded.uid) ?? null;
+
+    if (liveShip) {
+      const result = applyUpgrade(liveShip, kind);
+      if (!result.ok) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
+      await persistCaptainProgress(liveShip);
+      res.json({
+        ok: true,
+        kind,
+        level: result.level,
+        cost: result.cost,
+        treasuryGold: liveShip.treasuryGold,
+        hullLevel: liveShip.hullUpgrade,
+        cannonLevel: liveShip.cannonUpgrade,
+        sailLevel: liveShip.sailUpgrade,
+      });
+      return;
+    }
+
+    // Fallback when player is not currently at sea
+    const profile = await loadOrCreateCaptainDoc(decoded.uid, decoded.name ?? 'Captain', '#d9483b');
+    const tempShip = createShip({
+      id: 'temp',
+      uid: decoded.uid,
+      name: profile.captainName,
+      color: profile.shipColor,
+      treasuryGold: profile.treasuryGold,
+      notoriety: profile.notoriety,
+      shipsSunk: profile.shipsSunk,
+      hullUpgrade: profile.hullLevel,
+      cannonUpgrade: profile.cannonLevel,
+      sailUpgrade: profile.sailLevel,
+    });
+    const result = applyUpgrade(tempShip, kind);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    await ref.set(
+      {
+        treasuryGold: tempShip.treasuryGold,
+        hullLevel: tempShip.hullUpgrade,
+        cannonLevel: tempShip.cannonUpgrade,
+        sailLevel: tempShip.sailUpgrade,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+    res.json({
+      ok: true,
+      kind,
+      level: result.level,
+      cost: result.cost,
+      treasuryGold: tempShip.treasuryGold,
+      hullLevel: tempShip.hullUpgrade,
+      cannonLevel: tempShip.cannonUpgrade,
+      sailLevel: tempShip.sailUpgrade,
+    });
+  } catch (err) {
+    console.error('Upgrade error:', err);
+    res.status(500).json({ error: 'Upgrade failed.' });
+  }
+});
+
+const server = http.createServer(app);
+const wss = new WebSocketServer({ noServer: true });
+server.on('upgrade', (req, socket, head) => {
+  const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+  if (pathname === '/ws' || pathname.endsWith('/ws')) {
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req);
+    });
+  } else {
+    socket.destroy();
+  }
+});
+
+function sendJson(ws: WebSocket, payload: unknown): void {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(payload));
+  }
+}
+
+wss.on('connection', (ws) => {
+  ws.on('message', async (raw) => {
+    let msg: Record<string, unknown>;
+    try {
+      msg = JSON.parse(String(raw)) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    const type = msg.type;
+    if (type === 'join') {
+      const existingId = shipIdBySocket.get(ws);
+      if (existingId && world.ships.has(existingId)) {
+        const ship = world.ships.get(existingId)!;
+        ship.name = sanitizeName(msg.name);
+        ship.color = sanitizeColor(msg.color);
+        if (typeof msg.idToken === 'string' && msg.idToken.length > 10) {
+          const decoded = await verifyBearerToken(`Bearer ${msg.idToken}`);
+          if (decoded) {
+            try {
+              const [p, ext] = await Promise.all([
+                loadOrCreateCaptainDoc(decoded.uid, ship.name, ship.color),
+                loadCaptainExtendedSave(decoded.uid),
+              ]);
+              ship.uid = decoded.uid;
+              ship.name = p.captainName;
+              ship.color = p.shipColor;
+              ship.treasuryGold = Math.max(ship.treasuryGold, p.treasuryGold);
+              ship.notoriety = Math.max(ship.notoriety, p.notoriety);
+              ship.shipsSunk = Math.max(ship.shipsSunk, p.shipsSunk);
+              ship.hullUpgrade = p.hullLevel;
+              ship.cannonUpgrade = p.cannonLevel;
+              ship.sailUpgrade = p.sailLevel;
+              applyExtendedSaveToShip(ship, ext);
+              ship.maxHp = maxHpForShip(ship.shipClass, p.hullLevel);
+              ship.hp = ship.maxHp;
+            } catch (err) {
+              console.warn('Join auth hydrate warning:', (err as Error).message);
+            }
+          }
+        }
+        sendJson(ws, { type: 'welcome', playerId: existingId });
+        return;
+      }
+
+      const id = `p-${nextPlayerNum++}-${Math.random().toString(36).slice(2, 6)}`;
+      let name = sanitizeName(msg.name);
+      let color = sanitizeColor(msg.color);
+      let uid: string | null = null;
+      let stats = {
+        treasuryGold: STARTER_TREASURY,
+        notoriety: 0,
+        shipsSunk: 0,
+        hull: 1,
+        cannon: 1,
+        sail: 1,
+      };
+      let ext: CaptainExtendedSave | null = null;
+
+      if (typeof msg.idToken === 'string' && msg.idToken.length > 10) {
+        const decoded = await verifyBearerToken(`Bearer ${msg.idToken}`);
+        if (decoded) {
+          try {
+            const [p, loadedExt] = await Promise.all([
+              loadOrCreateCaptainDoc(decoded.uid, name, color),
+              loadCaptainExtendedSave(decoded.uid),
+            ]);
+            uid = decoded.uid;
+            name = p.captainName;
+            color = p.shipColor;
+            stats = {
+              treasuryGold: p.treasuryGold,
+              notoriety: p.notoriety,
+              shipsSunk: p.shipsSunk,
+              hull: p.hullLevel,
+              cannon: p.cannonLevel,
+              sail: p.sailLevel,
+            };
+            ext = loadedExt;
+          } catch (err) {
+            console.warn('Auth hydrate skipped:', (err as Error).message);
+          }
+        }
+      }
+
+      const ship = createShip({
+        id,
+        uid,
+        name,
+        color,
+        kind: 'player',
+        treasuryGold: stats.treasuryGold,
+        notoriety: stats.notoriety,
+        shipsSunk: stats.shipsSunk,
+        hullUpgrade: stats.hull,
+        cannonUpgrade: stats.cannon,
+        sailUpgrade: stats.sail,
+      });
+      if (ext) {
+        applyExtendedSaveToShip(ship, ext);
+        ship.hp = ship.maxHp;
+      }
+      world.ships.set(id, ship);
+      socketsByShipId.set(id, ws);
+      shipIdBySocket.set(ws, id);
+
+      sendJson(ws, { type: 'welcome', playerId: id });
+      world.pendingEvents.push({
+        type: 'callout',
+        x: ship.x,
+        y: 0,
+        z: ship.z,
+        shipId: id,
+        text: `${ship.name} 揚帆駛入萬洋！`,
+        textI18n: {
+          'zh-TW': `${ship.name} 揚帆駛入萬洋！`,
+          'zh-CN': `${ship.name} 扬帆驶入万洋！`,
+          en: `${ship.name} entered the Myriad Sea!`,
+        },
+      });
+      return;
+    }
+
+    const shipId = shipIdBySocket.get(ws);
+    if (!shipId) return;
+    const ship = world.ships.get(shipId);
+    if (!ship) return;
+
+    if (type === 'input') {
+      if (typeof msg.rudder === 'number') {
+        ship.input.rudder = clampNumber(msg.rudder, -1, 1);
+      }
+      if (typeof msg.sailStepDelta === 'number' && msg.sailStepDelta !== 0) {
+        ship.input.sailStepDelta = msg.sailStepDelta > 0 ? 1 : -1;
+      }
+      if (msg.sailLevelTarget === 0 || msg.sailLevelTarget === 1 || msg.sailLevelTarget === 2) {
+        ship.input.sailLevelTarget = msg.sailLevelTarget;
+      }
+      if (msg.firePort === true) ship.input.firePort = true;
+      if (msg.fireStarboard === true) ship.input.fireStarboard = true;
+      if (msg.fireAuto === true) ship.input.fireAuto = true;
+      if (msg.brace === true) ship.input.brace = true;
+      if (msg.useSkill === true) ship.input.useSkill = true;
+    } else if (type === 'update_look') {
+      ship.name = sanitizeName(msg.name);
+      ship.color = sanitizeColor(msg.color);
+    } else if (type === 'upgrade_guest') {
+      const kind = msg.kind as UpgradeKind;
+      if (kind === 'hull' || kind === 'cannon' || kind === 'sail') {
+        const result = applyUpgrade(ship, kind);
+        if (result.ok && ship.uid) {
+          void persistCaptainProgress(ship);
+        }
+        sendJson(ws, { type: 'upgrade_result', kind, ...result });
+      }
+    } else if (type === 'port_action') {
+      const payload = msg.payload as PortActionPayload | undefined;
+      if (!payload || typeof payload !== 'object' || typeof payload.action !== 'string') {
+        sendJson(ws, { type: 'port_action_result', ok: false, error: 'Invalid port action.' });
+        return;
+      }
+      const result = applyPortAction(world, ship, payload);
+      if (result.event) {
+        world.pendingEvents.push(result.event);
+      }
+      if (result.ok && ship.uid) {
+        void persistCaptainProgress(ship);
+      }
+      sendJson(ws, { type: 'port_action_result', action: payload.action, ...result });
+    }
+  });
+
+  ws.on('close', () => {
+    const id = shipIdBySocket.get(ws);
+    if (id) {
+      const s = world.ships.get(id);
+      if (s && s.uid) void persistCaptainProgress(s);
+      world.ships.delete(id);
+      socketsByShipId.delete(id);
+    }
+  });
+});
+
+// Rolling event ring buffer & HTTP fallback session tracking
+let eventSeq = 0;
+const recentEvents: { seq: number; event: WorldEvent }[] = [];
+const httpLastSeen = new Map<string, number>();
+
+function recordEvents(events: WorldEvent[]): void {
+  for (const ev of events) {
+    eventSeq += 1;
+    recentEvents.push({ seq: eventSeq, event: ev });
+  }
+  if (recentEvents.length > 160) {
+    recentEvents.splice(0, recentEvents.length - 160);
+  }
+}
+
+async function createOrRefreshPlayer(opts: {
+  existingId?: string;
+  name: unknown;
+  color: unknown;
+  idToken: unknown;
+}): Promise<ShipState> {
+  if (opts.existingId && world.ships.has(opts.existingId)) {
+    const ship = world.ships.get(opts.existingId)!;
+    ship.name = sanitizeName(opts.name);
+    ship.color = sanitizeColor(opts.color);
+    if (typeof opts.idToken === 'string' && opts.idToken.length > 10) {
+      const decoded = await verifyBearerToken(`Bearer ${opts.idToken}`);
+      if (decoded) {
+        try {
+          const [p, ext] = await Promise.all([
+            loadOrCreateCaptainDoc(decoded.uid, ship.name, ship.color),
+            loadCaptainExtendedSave(decoded.uid),
+          ]);
+          ship.uid = decoded.uid;
+          ship.name = p.captainName;
+          ship.color = p.shipColor;
+          ship.treasuryGold = Math.max(ship.treasuryGold, p.treasuryGold);
+          ship.notoriety = Math.max(ship.notoriety, p.notoriety);
+          ship.shipsSunk = Math.max(ship.shipsSunk, p.shipsSunk);
+          ship.hullUpgrade = p.hullLevel;
+          ship.cannonUpgrade = p.cannonLevel;
+          ship.sailUpgrade = p.sailLevel;
+          applyExtendedSaveToShip(ship, ext);
+          ship.maxHp = maxHpForShip(ship.shipClass, p.hullLevel);
+          ship.hp = ship.maxHp;
+        } catch (err) {
+          console.warn('Auth hydrate warning:', (err as Error).message);
+        }
+      }
+    }
+    return ship;
+  }
+
+  const id = `p-${nextPlayerNum++}-${Math.random().toString(36).slice(2, 6)}`;
+  let name = sanitizeName(opts.name);
+  let color = sanitizeColor(opts.color);
+  let uid: string | null = null;
+  let stats = {
+    treasuryGold: STARTER_TREASURY,
+    notoriety: 0,
+    shipsSunk: 0,
+    hull: 1,
+    cannon: 1,
+    sail: 1,
+  };
+  let ext: CaptainExtendedSave | null = null;
+
+  if (typeof opts.idToken === 'string' && opts.idToken.length > 10) {
+    const decoded = await verifyBearerToken(`Bearer ${opts.idToken}`);
+    if (decoded) {
+      try {
+        const [p, loadedExt] = await Promise.all([
+          loadOrCreateCaptainDoc(decoded.uid, name, color),
+          loadCaptainExtendedSave(decoded.uid),
+        ]);
+        uid = decoded.uid;
+        name = p.captainName;
+        color = p.shipColor;
+        stats = {
+          treasuryGold: p.treasuryGold,
+          notoriety: p.notoriety,
+          shipsSunk: p.shipsSunk,
+          hull: p.hullLevel,
+          cannon: p.cannonLevel,
+          sail: p.sailLevel,
+        };
+        ext = loadedExt;
+      } catch (err) {
+        console.warn('Auth hydrate skipped:', (err as Error).message);
+      }
+    }
+  }
+
+  const ship = createShip({
+    id,
+    uid,
+    name,
+    color,
+    kind: 'player',
+    treasuryGold: stats.treasuryGold,
+    notoriety: stats.notoriety,
+    shipsSunk: stats.shipsSunk,
+    hullUpgrade: stats.hull,
+    cannonUpgrade: stats.cannon,
+    sailUpgrade: stats.sail,
+  });
+  if (ext) {
+    applyExtendedSaveToShip(ship, ext);
+    ship.hp = ship.maxHp;
+  }
+  world.ships.set(id, ship);
+  world.pendingEvents.push({
+    type: 'callout',
+    x: ship.x,
+    y: 0,
+    z: ship.z,
+    shipId: id,
+    text: `${ship.name} 揚帆駛入萬洋！`,
+    textI18n: {
+      'zh-TW': `${ship.name} 揚帆駛入萬洋！`,
+      'zh-CN': `${ship.name} 扬帆驶入万洋！`,
+      en: `${ship.name} entered the Myriad Sea!`,
+    },
+  });
+  return ship;
+}
+
+function applyShipInputMessage(ship: ShipState, msg: Record<string, unknown>): void {
+  if (typeof msg.rudder === 'number') {
+    ship.input.rudder = clampNumber(msg.rudder, -1, 1);
+  }
+  if (typeof msg.sailStepDelta === 'number' && msg.sailStepDelta !== 0) {
+    ship.input.sailStepDelta = msg.sailStepDelta > 0 ? 1 : -1;
+  }
+  if (msg.sailLevelTarget === 0 || msg.sailLevelTarget === 1 || msg.sailLevelTarget === 2) {
+    ship.input.sailLevelTarget = msg.sailLevelTarget;
+  }
+  if (msg.firePort === true) ship.input.firePort = true;
+  if (msg.fireStarboard === true) ship.input.fireStarboard = true;
+  if (msg.fireAuto === true) ship.input.fireAuto = true;
+  if (msg.brace === true) ship.input.brace = true;
+  if (msg.useSkill === true) ship.input.useSkill = true;
+}
+
+app.post('/api/mp/join', async (req, res) => {
+  try {
+    const ship = await createOrRefreshPlayer({
+      existingId: typeof req.body?.playerId === 'string' ? req.body.playerId : undefined,
+      name: req.body?.name,
+      color: req.body?.color,
+      idToken: req.body?.idToken,
+    });
+    httpLastSeen.set(ship.id, Date.now());
+    const snap = serializeWorld(world, []);
+    res.json({ playerId: ship.id, eventSeq, snapshot: snap });
+  } catch (err) {
+    console.error('HTTP mp join failed:', err);
+    res.status(500).json({ error: 'Could not join ocean.' });
+  }
+});
+
+app.get('/api/mp/state', (req, res) => {
+  const playerId = typeof req.query.playerId === 'string' ? req.query.playerId : '';
+  const since = Math.max(0, Number(req.query.since) || 0);
+  if (playerId && world.ships.has(playerId)) {
+    httpLastSeen.set(playerId, Date.now());
+  }
+  const events = recentEvents.filter((r) => r.seq > since).map((r) => r.event);
+  res.json({
+    eventSeq,
+    snapshot: serializeWorld(world, events),
+  });
+});
+
+app.post('/api/mp/input', (req, res) => {
+  const playerId = typeof req.body?.playerId === 'string' ? req.body.playerId : '';
+  const ship = playerId ? world.ships.get(playerId) : undefined;
+  if (!ship) {
+    res.status(404).json({ error: 'Unknown captain.' });
+    return;
+  }
+  httpLastSeen.set(playerId, Date.now());
+  applyShipInputMessage(ship, req.body ?? {});
+  res.json({ ok: true });
+});
+
+app.post('/api/mp/update-look', (req, res) => {
+  const playerId = typeof req.body?.playerId === 'string' ? req.body.playerId : '';
+  const ship = playerId ? world.ships.get(playerId) : undefined;
+  if (!ship) {
+    res.status(404).json({ error: 'Unknown captain.' });
+    return;
+  }
+  ship.name = sanitizeName(req.body?.name);
+  ship.color = sanitizeColor(req.body?.color);
+  res.json({ ok: true });
+});
+
+app.post('/api/mp/upgrade-guest', (req, res) => {
+  const playerId = typeof req.body?.playerId === 'string' ? req.body.playerId : '';
+  const ship = playerId ? world.ships.get(playerId) : undefined;
+  const kind = req.body?.kind as UpgradeKind;
+  if (!ship || (kind !== 'hull' && kind !== 'cannon' && kind !== 'sail')) {
+    res.status(400).json({ error: 'Invalid upgrade request.' });
+    return;
+  }
+  const result = applyUpgrade(ship, kind);
+  if (result.ok && ship.uid) {
+    void persistCaptainProgress(ship);
+  }
+  res.json({ kind, ...result });
+});
+
+app.post('/api/mp/action', (req, res) => {
+  const playerId = typeof req.body?.playerId === 'string' ? req.body.playerId : '';
+  const ship = playerId ? world.ships.get(playerId) : undefined;
+  if (!ship) {
+    res.status(404).json({ ok: false, error: 'Unknown captain.' });
+    return;
+  }
+  const payload = req.body?.payload as PortActionPayload | undefined;
+  if (!payload || typeof payload !== 'object' || typeof payload.action !== 'string') {
+    res.status(400).json({ ok: false, error: 'Invalid port action.' });
+    return;
+  }
+  httpLastSeen.set(playerId, Date.now());
+  const result = applyPortAction(world, ship, payload);
+  if (result.event) {
+    recordEvents([result.event]);
+  }
+  if (result.ok && ship.uid) {
+    void persistCaptainProgress(ship);
+  }
+  res.json({ ...result, eventSeq, snapshot: serializeWorld(world, []) });
+});
+
+// 20 Hz authoritative server simulation loop
+const TICK_MS = 50;
+let lastTickAt = Date.now();
+setInterval(() => {
+  const now = Date.now();
+  const dt = Math.min((now - lastTickAt) / 1000, 0.1);
+  lastTickAt = now;
+
+  // Clean up idle HTTP fallback ships after 20s without poll/input
+  for (const [id, lastAt] of httpLastSeen.entries()) {
+    if (now - lastAt > 20000) {
+      const s = world.ships.get(id);
+      if (s && s.uid) void persistCaptainProgress(s);
+      world.ships.delete(id);
+      httpLastSeen.delete(id);
+    }
+  }
+
+  const events = stepSimulation(world, dt, {
+    onCargoBanked: (ship) => {
+      if (ship.uid) void persistCaptainProgress(ship);
+    },
+    onShipSunk: (attacker) => {
+      if (attacker && attacker.uid) void persistCaptainProgress(attacker);
+    },
+    onCaptainStateChanged: (s) => {
+      if (s.uid) void persistCaptainProgress(s);
+    },
+  });
+
+  if (events.length > 0) recordEvents(events);
+
+  if (wss.clients.size > 0) {
+    const snap = serializeWorld(world, events);
+    const payload = JSON.stringify({ type: 'snapshot', snapshot: snap });
+    for (const client of wss.clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(payload);
+      }
+    }
+  }
+}, TICK_MS);
+
+const port = Number(process.env.PORT) || 8080;
+const host = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
+server.listen(port, host, () => {
+  console.log(`Tides of the Free Sea listening on http://localhost:${port}`);
+});

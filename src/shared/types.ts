@@ -1,0 +1,458 @@
+export type LangCode = 'zh-TW' | 'zh-CN' | 'en';
+export type LocalizedText = Record<LangCode, string>;
+
+export type ShipKind = 'player' | 'merchant' | 'pirate' | 'demon';
+export type WeatherKind = 'clear' | 'monsoon' | 'storm' | 'frost_mist';
+export type TimePhase = 'dawn' | 'day' | 'dusk' | 'night';
+export type ShipClassId = 'skiff' | 'sloop' | 'junk' | 'ironclad' | 'treasure';
+export type KingdomId = 'republic' | 'shuntian' | 'moonrise' | 'changfeng' | 'coalition' | 'outlaw';
+export type ArchStyle = 'republic' | 'shuntian' | 'moonrise' | 'changfeng' | 'coalition' | 'outlaw' | 'jianchao' | 'yingqian';
+
+export type SectSkillId =
+  | 'wealth_aura'
+  | 'tiangong_volley'
+  | 'shushan_thunder'
+  | 'qimen_wind'
+  | 'kagemoon_slash'
+  | 'thunderbolt_blast'
+  | 'blacktide_fury';
+
+export type CrewId = 'sailor' | 'guard' | 'veteran' | 'pcrew';
+export type EscortKind = 'trade_escort' | 'war_escort';
+export type UpgradeKind = 'hull' | 'cannon' | 'sail';
+export type BroadsideSide = 'port' | 'starboard';
+export type BuildingType = 'market' | 'sect' | 'hall' | 'tavern' | 'shipyard' | 'shrine';
+
+export interface EscortDef {
+  id: EscortKind;
+  name: LocalizedText;
+  desc: LocalizedText;
+  cost: number;
+  cargoBonus: number;
+  cannonDmg: number;
+  fireInterval: number;
+}
+
+export interface MarketEventState {
+  id: string;
+  portId: string;
+  goodIds: string[];
+  multiplier: number;
+  labelI18n: LocalizedText;
+  remainingSec: number;
+}
+
+export interface SeaEncounterState {
+  id: string;
+  kind: 'distress' | 'bounty';
+  kingdom: KingdomId;
+  x: number;
+  z: number;
+  rewardGold: number;
+  rewardRep: number;
+  titleI18n: LocalizedText;
+  remainingSec: number;
+}
+
+export interface ShipClassDef {
+  id: ShipClassId;
+  name: LocalizedText;
+  blurb: LocalizedText;
+  maxHp: number;
+  cargoCap: number;
+  crewCap: number;
+  baseSpeed: number;
+  cannonsPerSide: number;
+  dmgReduction: number; // 0..0.3
+  cost: number;
+  turnBonus: number;
+  masts: number;
+}
+
+export interface CrewDef {
+  id: CrewId;
+  name: LocalizedText;
+  desc: LocalizedText;
+  bonusLabel: LocalizedText;
+  cost: number;
+  onlyPortId?: string;
+}
+
+export interface SectSkillDef {
+  id: SectSkillId;
+  name: LocalizedText;
+  sectName: LocalizedText;
+  desc: LocalizedText;
+  cooldown: number; // 0 for passive
+  passive: boolean;
+  color: string;
+}
+
+export interface TradeGoodDef {
+  id: string;
+  name: LocalizedText;
+  desc: LocalizedText;
+  basePrice: number;
+  originKingdom: KingdomId;
+  category: 'provision' | 'luxury' | 'ore' | 'relic';
+  icon: string;
+}
+
+export interface BuildingChoiceDef {
+  id: string;
+  label: LocalizedText;
+  resultText: LocalizedText;
+  effect: 'learn_skill' | 'heal_blessing' | 'intel_gold' | 'exchange_core' | 'lore' | 'wager';
+  skillId?: SectSkillId;
+  costGold?: number;
+  rewardGold?: number;
+  rewardRenown?: number;
+}
+
+export interface PortBuildingDef {
+  id: string;
+  type: BuildingType;
+  name: LocalizedText;
+  sectName?: LocalizedText;
+  npcName: LocalizedText;
+  npcTitle: LocalizedText;
+  npcAvatar: string; // emoji/seal glyph
+  npcColor: string;
+  greeting: LocalizedText;
+  loreNote: LocalizedText;
+  choices: BuildingChoiceDef[];
+}
+
+export interface PortDef {
+  id: string;
+  name: LocalizedText;
+  kingdom: KingdomId;
+  kingdomName: LocalizedText;
+  x: number;
+  z: number;
+  radius: number;
+  harborRadius: number;
+  height: number;
+  archStyle: ArchStyle;
+  isDiscoveryOnly?: boolean;
+  isSafeHarbor: boolean;
+  tagline: LocalizedText;
+  discoveryText?: LocalizedText;
+  discoveryRenown?: number;
+  discoveryGold?: number;
+  specialtyGoods: string[];
+  demandGoods: string[];
+  buildings: PortBuildingDef[];
+}
+
+export interface WhirlpoolDef {
+  id: string;
+  name: LocalizedText;
+  x: number;
+  z: number;
+  radius: number;
+  strength: number;
+}
+
+export interface QuestDef {
+  id: string;
+  kind: 'trade' | 'bounty' | 'discovery';
+  title: LocalizedText;
+  desc: LocalizedText;
+  originPortId: string;
+  targetPortId?: string;
+  goodId?: string;
+  goodQty?: number;
+  targetShipKind?: 'pirate' | 'demon';
+  targetCount?: number;
+  rewardGold: number;
+  rewardRenown: number;
+}
+
+export interface ShipInput {
+  rudder: number; // -1 right (starboard), +1 left (port)
+  sailStepDelta: number;
+  sailLevelTarget?: 0 | 1 | 2;
+  firePort: boolean;
+  fireStarboard: boolean;
+  fireAuto: boolean;
+  brace: boolean;
+  useSkill: boolean;
+}
+
+export interface ShipState {
+  id: string;
+  uid: string | null;
+  name: string;
+  kind: ShipKind;
+  shipClass: ShipClassId;
+  kingdom: KingdomId;
+  color: string;
+  x: number;
+  z: number;
+  heading: number; // radians; 0 = +Z forward, +rad turns left (+X)
+  speed: number;
+  turnVel: number;
+  heel: number;
+  sailLevel: 0 | 1 | 2;
+  hp: number;
+  maxHp: number;
+  cargoGold: number; // unbanked salvage silver carried at sea
+  treasuryGold: number; // spendable silver (兩)
+  cargoItems: Record<string, number>;
+  cargoCap: number;
+  crew: CrewId[];
+  crewCap: number;
+  sectSkill: SectSkillId | null;
+  learnedSkills: SectSkillId[];
+  skillCooldown: number;
+  windBuffTimer: number;
+  notoriety: number;
+  shipsSunk: number;
+  hullUpgrade: number; // 1..5
+  cannonUpgrade: number; // 1..5
+  sailUpgrade: number; // 1..5
+  portCooldown: number;
+  starboardCooldown: number;
+  braceCooldown: number;
+  braceTimer: number;
+  inSafeHarbor: boolean;
+  dockedPortId: string | null;
+  discoveries: string[];
+  activeQuestId: string | null;
+  questProgress: number;
+  visitedEvents: string[];
+  demonCores: number;
+  alive: boolean;
+  respawnTimer: number;
+  lastAttackerId: string | null;
+  aiTimer: number;
+  aiTargetX: number;
+  aiTargetZ: number;
+  aiState: 'patrol' | 'chase' | 'broadside';
+  windMult: number;
+  isBoss?: boolean;
+  bossPulseCooldown?: number;
+  escorts: EscortKind[];
+  escortCooldowns: number[];
+  kingdomRep: Record<KingdomId, number>;
+  input: ShipInput;
+}
+
+export interface ProjectileState {
+  id: number;
+  ownerId: string;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  damage: number;
+  life: number;
+}
+
+export interface ChestState {
+  id: number;
+  x: number;
+  z: number;
+  gold: number;
+  isPlunder: boolean;
+  isDemonCore?: boolean;
+  isRelic?: boolean;
+  goodId?: string;
+  bobPhase: number;
+}
+
+export type WorldEventKind =
+  | 'fire'
+  | 'hit'
+  | 'splash'
+  | 'sink'
+  | 'pickup'
+  | 'bank'
+  | 'brace'
+  | 'upgrade'
+  | 'sect_skill'
+  | 'discovery'
+  | 'callout'
+  | 'boss_spawn'
+  | 'boss_pulse'
+  | 'boss_defeat'
+  | 'weather_change'
+  | 'market_boom'
+  | 'sea_encounter'
+  | 'encounter_clear';
+
+export interface WorldEvent {
+  type: WorldEventKind;
+  x: number;
+  y: number;
+  z: number;
+  shipId?: string;
+  targetId?: string;
+  side?: BroadsideSide;
+  skillId?: SectSkillId;
+  portId?: string;
+  amount?: number;
+  text?: string;
+  textI18n?: LocalizedText;
+}
+
+export interface WorldState {
+  tick: number;
+  time: number;
+  windAngle: number;
+  windSpeed: number;
+  weather: WeatherKind;
+  weatherTimer: number;
+  timeOfDay: number; // 0..1 continuous day/night cycle (0.25 = noon, 0.75 = midnight)
+  bossRespawnTimer: number;
+  bossDamageByShip: Record<string, number>;
+  marketEvent: MarketEventState | null;
+  marketEventTimer: number;
+  seaEncounter: SeaEncounterState | null;
+  seaEncounterTimer: number;
+  ports: PortDef[];
+  whirlpools: WhirlpoolDef[];
+  ships: Map<string, ShipState>;
+  projectiles: ProjectileState[];
+  chests: ChestState[];
+  nextProjectileId: number;
+  nextChestId: number;
+  pendingEvents: WorldEvent[];
+}
+
+export interface SerializedShip {
+  id: string;
+  uid: string | null;
+  name: string;
+  kind: ShipKind;
+  shipClass: ShipClassId;
+  kingdom: KingdomId;
+  color: string;
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  heel: number;
+  sailLevel: 0 | 1 | 2;
+  hp: number;
+  maxHp: number;
+  cargoGold: number;
+  treasuryGold: number;
+  cargoItems: Record<string, number>;
+  cargoUsed: number;
+  cargoCap: number;
+  crew: CrewId[];
+  crewCap: number;
+  sectSkill: SectSkillId | null;
+  learnedSkills: SectSkillId[];
+  skillCooldown: number;
+  windBuffTimer: number;
+  notoriety: number;
+  shipsSunk: number;
+  hullUpgrade: number;
+  cannonUpgrade: number;
+  sailUpgrade: number;
+  portCooldown: number;
+  starboardCooldown: number;
+  braceCooldown: number;
+  braceTimer: number;
+  inSafeHarbor: boolean;
+  dockedPortId: string | null;
+  discoveries: string[];
+  activeQuestId: string | null;
+  questProgress: number;
+  visitedEvents: string[];
+  demonCores: number;
+  alive: boolean;
+  respawnTimer: number;
+  windMult: number;
+  isBoss?: boolean;
+  escorts: EscortKind[];
+  kingdomRep: Record<KingdomId, number>;
+}
+
+export interface WorldSnapshot {
+  tick: number;
+  time: number;
+  windAngle: number;
+  windSpeed: number;
+  weather: WeatherKind;
+  timeOfDay: number;
+  marketEvent: MarketEventState | null;
+  seaEncounter: SeaEncounterState | null;
+  onlineCaptains: number;
+  ships: SerializedShip[];
+  projectiles: { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number }[];
+  chests: ChestState[];
+  events: WorldEvent[];
+}
+
+export interface CaptainProfileData {
+  uid: string;
+  captainName: string;
+  shipColor: string;
+  treasuryGold: number;
+  notoriety: number;
+  shipsSunk: number;
+  hullLevel: number;
+  cannonLevel: number;
+  sailLevel: number;
+}
+
+export interface CaptainExtendedSave {
+  shipClass: ShipClassId;
+  cargoItems: Record<string, number>;
+  crew: CrewId[];
+  escorts?: EscortKind[];
+  kingdomRep?: Partial<Record<KingdomId, number>>;
+  sectSkill: SectSkillId | null;
+  learnedSkills: SectSkillId[];
+  discoveries: string[];
+  visitedEvents: string[];
+  demonCores: number;
+}
+
+export interface PortActionPayload {
+  action:
+    | 'buy_good'
+    | 'sell_good'
+    | 'buy_ship'
+    | 'upgrade'
+    | 'hire_crew'
+    | 'dismiss_crew'
+    | 'buy_escort'
+    | 'dismiss_escort'
+    | 'interact_npc'
+    | 'equip_skill'
+    | 'accept_quest'
+    | 'claim_quest';
+  goodId?: string;
+  qty?: number;
+  shipClass?: ShipClassId;
+  upgradeKind?: UpgradeKind;
+  crewId?: CrewId;
+  escortKind?: EscortKind;
+  escortIndex?: number;
+  buildingId?: string;
+  choiceId?: string;
+  skillId?: SectSkillId;
+  questId?: string;
+}
+
+export const DEFAULT_SHIP_COLORS = [
+  '#c83e32', // 朱砂紅 Cinnabar
+  '#236ea8', // 靛海藍 Ocean Indigo
+  '#c9962a', // 金鼎黃 Sovereign Gold
+  '#248a6b', // 青玉綠 Jade Green
+  '#7d4996', // 紫宸紫 Imperial Violet
+  '#2e343c', // 玄鐵墨 Blacktide Ink
+] as const;
+
+export const UPGRADE_LABELS: Record<UpgradeKind, LocalizedText> = {
+  hull: { 'zh-TW': '船體包鐵', 'zh-CN': '船体包铁', en: 'Hull Plating' },
+  cannon: { 'zh-TW': '火砲鍛造', 'zh-CN': '火炮锻造', en: 'Heavy Broadsides' },
+  sail: { 'zh-TW': '風帆索具', 'zh-CN': '风帆索具', en: 'Storm Rigging' },
+};

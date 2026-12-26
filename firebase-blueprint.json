@@ -1,0 +1,123 @@
+{
+  "entities": {
+    "CaptainProfile": {
+      "title": "Captain Profile",
+      "description": "Publicly discoverable naval captain record (PII-free) storing persistent progression and ship customization.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this captain profile.",
+          "maxLength": 128
+        },
+        "captainName": {
+          "type": "string",
+          "description": "Captain display name shown above the ship and on the leaderboard.",
+          "maxLength": 32
+        },
+        "shipColor": {
+          "type": "string",
+          "description": "Hex color of the ship pennant and hull trim.",
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "treasuryGold": {
+          "type": "integer",
+          "description": "Safely banked gold at Freeport Haven."
+        },
+        "notoriety": {
+          "type": "integer",
+          "description": "Lifetime renown score earned from banking gold and sinking ships."
+        },
+        "shipsSunk": {
+          "type": "integer",
+          "description": "Total number of ships sunk by this captain."
+        },
+        "hullLevel": {
+          "type": "integer",
+          "description": "Hull reinforcement level (1 to 5)."
+        },
+        "cannonLevel": {
+          "type": "integer",
+          "description": "Cannon broadside level (1 to 5)."
+        },
+        "sailLevel": {
+          "type": "integer",
+          "description": "Sail rigging speed level (1 to 5)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "captainName",
+        "shipColor",
+        "treasuryGold",
+        "notoriety",
+        "shipsSunk",
+        "hullLevel",
+        "cannonLevel",
+        "sailLevel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TavernPost": {
+      "title": "Tavern Post",
+      "description": "Short message posted by a captain on the Freeport Tavern dispatch board.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the post author.",
+          "maxLength": 128
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Captain name displayed on the dispatch.",
+          "maxLength": 32
+        },
+        "message": {
+          "type": "string",
+          "description": "Message body.",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Post creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Post update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "authorName",
+        "message",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/captains/{captainId}": {
+      "schema": "CaptainProfile",
+      "description": "Persistent captain stats, ship customization, and Hall of Fame leaderboard source."
+    },
+    "/tavern_posts/{postId}": {
+      "schema": "TavernPost",
+      "description": "Shared Freeport Tavern dispatches posted by signed-in captains."
+    }
+  }
+}

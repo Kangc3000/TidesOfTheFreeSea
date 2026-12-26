@@ -1,0 +1,1011 @@
+import type { LangCode, LocalizedText } from './types';
+
+export const DEFAULT_LANG: LangCode = 'zh-TW';
+
+export const SUPPORTED_LANGS: { code: LangCode; label: string }[] = [
+  { code: 'zh-TW', label: '繁中' },
+  { code: 'zh-CN', label: '簡中' },
+  { code: 'en', label: 'EN' },
+];
+
+export function loc(
+  text: LocalizedText | undefined,
+  lang: LangCode = DEFAULT_LANG,
+): string {
+  return text?.[lang] ?? text?.['zh-TW'] ?? '';
+}
+
+export const UI_STRINGS: Record<string, LocalizedText> = {
+  // -------------------------------------------------------------------------
+  // Game Title, Subtitle & Launch Screen
+  // -------------------------------------------------------------------------
+  game_title: {
+    'zh-TW': '萬洋自由潮',
+    'zh-CN': '万洋自由潮',
+    en: 'Tides of the Free Sea',
+  },
+  game_subtitle: {
+    'zh-TW': '幻想國度・四國萬洋大航海傳奇',
+    'zh-CN': '幻想国度・四国万洋大航海传奇',
+    en: 'Fantatopia — Chronicles of the Four Kingdoms & Myriad Sea',
+  },
+  world_lore_intro: {
+    'zh-TW':
+      '金鼎方孔映萬商，順天雲帆連滄海；月京落櫻伴拔刀，春雨火器震南洋。北溟風雪中《靖北盟約》共抗七尾妖艦，黑潮暗礁間海盜雙王縱橫劫掠——揚帆吧，書寫屬於你的萬洋傳奇！',
+    'zh-CN':
+      '金鼎方孔映万商，顺天云帆连沧海；月京落樱伴拔刀，春雨火器震南洋。北溟风雪中《靖北盟约》共抗七尾妖舰，黑潮暗礁间海盗双王纵横劫掠——扬帆吧，书写属于你的万洋传奇！',
+    en: 'From Jinding’s coin-shaped lagoon and Shuntian’s treasure junks to Tsukikyo’s sakura dojos and Chunyu’s gunpowder guilds—trade across four realms, master seven sect arts, brave Blacktide corsairs, and defend Jingbei Fortress against the northern demon fleet!',
+  },
+  launch_captain_name: {
+    'zh-TW': '船長名號',
+    'zh-CN': '船长名号',
+    en: 'Captain Name',
+  },
+  launch_captain_placeholder: {
+    'zh-TW': '輸入船長名號（如：沈萬三、月見蒼）',
+    'zh-CN': '输入船长名号（如：沈万三、月见苍）',
+    en: 'Enter Captain Name',
+  },
+  launch_ship_color: {
+    'zh-TW': '船身旗幟配色',
+    'zh-CN': '船身旗帜配色',
+    en: 'Hull & Pennant Color',
+  },
+  launch_set_sail: {
+    'zh-TW': '揚帆啟航',
+    'zh-CN': '扬帆启航',
+    en: 'Set Sail',
+  },
+  launch_google_signin: {
+    'zh-TW': '以 Google 帳號登入（雲端存檔）',
+    'zh-CN': '以 Google 账号登录（云端存档）',
+    en: 'Sign in with Google (Cloud Save)',
+  },
+  launch_signout: {
+    'zh-TW': '登出帳號',
+    'zh-CN': '登出账号',
+    en: 'Sign Out',
+  },
+  launch_signed_in_as: {
+    'zh-TW': '已登入雲端船籍：{name}',
+    'zh-CN': '已登录云端船籍：{name}',
+    en: 'Cloud Registry: {name}',
+  },
+  launch_guest_notice: {
+    'zh-TW': '訪客模式可直接出航（本機自動保存進度，登入可同步雲端名人堂）',
+    'zh-CN': '访客模式可直接出航（本机自动保存进度，登录可同步云端名人堂）',
+    en: 'Guest captains sail immediately with local save; sign in anytime for cloud sync & Hall of Fame.',
+  },
+  launch_codex_link: {
+    'zh-TW': '幻想國度圖鑑 Codex',
+    'zh-CN': '幻想国度图鉴 Codex',
+    en: 'Fantatopia World Codex',
+  },
+  launch_feature_trade: {
+    'zh-TW': '⚖️ 四國特產套利貿易',
+    'zh-CN': '⚖️ 四国特产套利贸易',
+    en: '⚖️ Four-Kingdoms Arbitrage Trade',
+  },
+  launch_feature_sects: {
+    'zh-TW': '⚡ 七大門派海上絕學',
+    'zh-CN': '⚡ 七大门派海上绝学',
+    en: '⚡ Seven Sect Naval Martial Arts',
+  },
+  launch_feature_ships: {
+    'zh-TW': '⛵ 五大艦種至九桅寶船',
+    'zh-CN': '⛵ 五大舰种至九桅宝船',
+    en: '⛵ Five Ship Classes up to Treasure Ship',
+  },
+
+  // -------------------------------------------------------------------------
+  // HUD & Top Status Bar
+  // -------------------------------------------------------------------------
+  hud_hull: {
+    'zh-TW': '船體耐久',
+    'zh-CN': '船体耐久',
+    en: 'Hull HP',
+  },
+  hud_salvage_silver: {
+    'zh-TW': '海撈浮銀',
+    'zh-CN': '海捞浮银',
+    en: 'Unbanked Salvage',
+  },
+  hud_treasury: {
+    'zh-TW': '庫銀',
+    'zh-CN': '库银',
+    en: 'Treasury',
+  },
+  unit_tael: {
+    'zh-TW': '兩',
+    'zh-CN': '两',
+    en: 'taels',
+  },
+  unit_crate: {
+    'zh-TW': '箱',
+    'zh-CN': '箱',
+    en: 'crates',
+  },
+  hud_renown: {
+    'zh-TW': '聲望',
+    'zh-CN': '声望',
+    en: 'Renown',
+  },
+  hud_ships_sunk: {
+    'zh-TW': '擊沉',
+    'zh-CN': '击沉',
+    en: 'Sunk',
+  },
+  hud_cargo_hold: {
+    'zh-TW': '貨艙',
+    'zh-CN': '货舱',
+    en: 'Cargo Hold',
+  },
+  hud_demon_cores: {
+    'zh-TW': '妖核',
+    'zh-CN': '妖核',
+    en: 'Demon Cores',
+  },
+  hud_online_captains: {
+    'zh-TW': '在線船長：{count}',
+    'zh-CN': '在线船长：{count}',
+    en: 'Captains Online: {count}',
+  },
+  conn_live: {
+    'zh-TW': '即時連線',
+    'zh-CN': '即时连线',
+    en: 'Connected',
+  },
+  conn_http: {
+    'zh-TW': '海圖巡航',
+    'zh-CN': '海图巡航',
+    en: 'Sea Chart Sync',
+  },
+  conn_connecting: {
+    'zh-TW': '連線中',
+    'zh-CN': '连线中',
+    en: 'Connecting',
+  },
+  conn_offline: {
+    'zh-TW': '單機海域',
+    'zh-CN': '单机海域',
+    en: 'Solo Sea',
+  },
+  badge_safe_harbor: {
+    'zh-TW': '安全港域',
+    'zh-CN': '安全港域',
+    en: 'Safe Harbor',
+  },
+  badge_open_sea: {
+    'zh-TW': '外海爭鋒',
+    'zh-CN': '外海争锋',
+    en: 'Open Sea',
+  },
+  badge_outlaw_cove: {
+    'zh-TW': '法外暗礁港',
+    'zh-CN': '法外暗礁港',
+    en: 'Lawless Cove',
+  },
+
+  // -------------------------------------------------------------------------
+  // Navigation, Wind, Sails & Combat Controls Bar
+  // -------------------------------------------------------------------------
+  hud_wind: {
+    'zh-TW': '風勢',
+    'zh-CN': '风势',
+    en: 'Wind',
+  },
+  hud_wind_mult: {
+    'zh-TW': '受風 ×{mult}',
+    'zh-CN': '受风 ×{mult}',
+    en: 'Wind ×{mult}',
+  },
+  hud_qimen_active: {
+    'zh-TW': '奇門順風 {sec}s',
+    'zh-CN': '奇门顺风 {sec}s',
+    en: 'Qimen Gale {sec}s',
+  },
+  hud_speed_knots: {
+    'zh-TW': '{knots} 節',
+    'zh-CN': '{knots} 节',
+    en: '{knots} kn',
+  },
+  sail_0: {
+    'zh-TW': '收帆停泊',
+    'zh-CN': '收帆停泊',
+    en: 'Sails Furled',
+  },
+  sail_1: {
+    'zh-TW': '戰帆半張',
+    'zh-CN': '战帆半张',
+    en: 'Battle Sails',
+  },
+  sail_2: {
+    'zh-TW': '滿帆破浪',
+    'zh-CN': '满帆破浪',
+    en: 'Full Sails',
+  },
+  ctrl_steer: {
+    'zh-TW': '操舵 A/D · 升降帆 W/S',
+    'zh-CN': '操舵 A/D · 升降帆 W/S',
+    en: 'Steer A/D · Sails W/S',
+  },
+  ctrl_port_fire: {
+    'zh-TW': '左舷齊射 Q',
+    'zh-CN': '左舷齐射 Q',
+    en: 'Port Broadside Q',
+  },
+  ctrl_starboard_fire: {
+    'zh-TW': '右舷齊射 E',
+    'zh-CN': '右舷齐射 E',
+    en: 'Starboard Broadside E',
+  },
+  ctrl_auto_fire: {
+    'zh-TW': '近敵齊射 Space',
+    'zh-CN': '近敌齐射 Space',
+    en: 'Auto Broadside Space',
+  },
+  ctrl_brace: {
+    'zh-TW': '護舷搶修 Shift',
+    'zh-CN': '护舷抢修 Shift',
+    en: 'Brace & Repair Shift',
+  },
+  ctrl_skill: {
+    'zh-TW': '門派絕學 F',
+    'zh-CN': '门派绝学 F',
+    en: 'Sect Skill F',
+  },
+  ctrl_skill_none: {
+    'zh-TW': '未習絕學（入港拜訪門派）',
+    'zh-CN': '未习绝学（入港拜访门派）',
+    en: 'No Sect Skill (Visit a Port Sect)',
+  },
+  ctrl_skill_passive: {
+    'zh-TW': '被動運轉中',
+    'zh-CN': '被动运转中',
+    en: 'Passive Active',
+  },
+  ctrl_ready: {
+    'zh-TW': '就緒',
+    'zh-CN': '就绪',
+    en: 'Ready',
+  },
+  prompt_enter_port: {
+    'zh-TW': '⚓ 入港訪問：{port}',
+    'zh-CN': '⚓ 入港访问：{port}',
+    en: '⚓ Enter Port: {port}',
+  },
+  prompt_enter_port_hint: {
+    'zh-TW': '點擊按鈕或按 [R / Enter] 靠岸進城',
+    'zh-CN': '点击按钮或按 [R / Enter] 靠岸进城',
+    en: 'Click or press [R / Enter] to dock in town',
+  },
+  hud_minimap_title: {
+    'zh-TW': '萬洋海圖',
+    'zh-CN': '万洋海图',
+    en: 'Myriad Sea Chart',
+  },
+  hud_respawning: {
+    'zh-TW': '座艦沉沒！正由金鼎救難船拖回整修（{sec} 秒）…',
+    'zh-CN': '座舰沉没！正由金鼎救难船拖回整修（{sec} 秒）…',
+    en: 'Vessel sunk! Rescue tug towing back to harbor ({sec}s)…',
+  },
+
+  // -------------------------------------------------------------------------
+  // Commission / Quest Tracker
+  // -------------------------------------------------------------------------
+  quest_tracker_title: {
+    'zh-TW': '當前委託',
+    'zh-CN': '当前委托',
+    en: 'Active Commission',
+  },
+  quest_none: {
+    'zh-TW': '無委託（可於港口「航海委託」承接）',
+    'zh-CN': '无委托（可于港口「航海委托」承接）',
+    en: 'No active commission (Accept one in Port)',
+  },
+  quest_ready_claim: {
+    'zh-TW': '可領賞！入港即可交付',
+    'zh-CN': '可领赏！入港即可交付',
+    en: 'Complete! Claim reward in Port',
+  },
+  quest_progress_fmt: {
+    'zh-TW': '進度：{cur} / {max}',
+    'zh-CN': '进度：{cur} / {max}',
+    en: 'Progress: {cur} / {max}',
+  },
+
+  // -------------------------------------------------------------------------
+  // Port Town Modal — Tabs & Headers
+  // -------------------------------------------------------------------------
+  tab_town: {
+    'zh-TW': '城內拜訪',
+    'zh-CN': '城内拜访',
+    en: 'Port Landmarks & Sects',
+  },
+  tab_market: {
+    'zh-TW': '市舶交易所',
+    'zh-CN': '市舶交易所',
+    en: 'Trade Exchange',
+  },
+  tab_shipyard: {
+    'zh-TW': '造船與改裝',
+    'zh-CN': '造船与改装',
+    en: 'Shipyard & Refit',
+  },
+  tab_crew: {
+    'zh-TW': '水手招募',
+    'zh-CN': '水手招募',
+    en: 'Crew Roster',
+  },
+  tab_quests: {
+    'zh-TW': '航海委託',
+    'zh-CN': '航海委托',
+    en: 'Commissions',
+  },
+  tab_tavern: {
+    'zh-TW': '酒館與名人堂',
+    'zh-CN': '酒馆与名人堂',
+    en: 'Tavern & Hall of Fame',
+  },
+  btn_leave_port: {
+    'zh-TW': '出港揚帆',
+    'zh-CN': '出港扬帆',
+    en: 'Set Sail from Port',
+  },
+  port_safe_repaired: {
+    'zh-TW': '座艦已靠泊整修，海撈浮銀已存入庫銀',
+    'zh-CN': '座舰已靠泊整修，海捞浮银已存入库银',
+    en: 'Hull moored & serviced; sea salvage banked to Treasury',
+  },
+
+  // -------------------------------------------------------------------------
+  // Port Town — Landmarks, NPCs & Sect Skills
+  // -------------------------------------------------------------------------
+  town_select_building: {
+    'zh-TW': '選擇城內名勝或門派駐地拜訪',
+    'zh-CN': '选择城内名胜或门派驻地拜访',
+    en: 'Select a landmark or sect hall to visit',
+  },
+  town_sect_arsenal: {
+    'zh-TW': '已習得門派絕學',
+    'zh-CN': '已习得门派绝学',
+    en: 'Learned Sect Arts',
+  },
+  skill_learned: {
+    'zh-TW': '已習得',
+    'zh-CN': '已习得',
+    en: 'Learned',
+  },
+  skill_equip: {
+    'zh-TW': '裝備絕學',
+    'zh-CN': '装备绝学',
+    en: 'Equip Skill',
+  },
+  skill_equipped: {
+    'zh-TW': '已裝備',
+    'zh-CN': '已装备',
+    en: 'Equipped',
+  },
+  skill_passive_always: {
+    'zh-TW': '被動常駐',
+    'zh-CN': '被动常驻',
+    en: 'Always Active (Passive)',
+  },
+  skill_cooldown_sec: {
+    'zh-TW': '調息 {sec} 秒',
+    'zh-CN': '调息 {sec} 秒',
+    en: '{sec}s Cooldown',
+  },
+  choice_visited: {
+    'zh-TW': '已領取',
+    'zh-CN': '已领取',
+    en: 'Claimed',
+  },
+  choice_cost_fmt: {
+    'zh-TW': '花費 {gold} 兩',
+    'zh-CN': '花费 {gold} 两',
+    en: 'Cost: {gold} taels',
+  },
+
+  // -------------------------------------------------------------------------
+  // Port Town — Trade Exchange (Market)
+  // -------------------------------------------------------------------------
+  market_specialty_badge: {
+    'zh-TW': '本港特產',
+    'zh-CN': '本港特产',
+    en: 'Local Specialty',
+  },
+  market_demand_badge: {
+    'zh-TW': '高價收購',
+    'zh-CN': '高价收购',
+    en: 'High Demand',
+  },
+  market_foreign_badge: {
+    'zh-TW': '異國奇貨',
+    'zh-CN': '异国奇货',
+    en: 'Foreign Import',
+  },
+  market_wealth_bonus_note: {
+    'zh-TW': '🪙 《財氣通神》生效中：所有賣出價格已含 +20% 加成！',
+    'zh-CN': '🪙 《财气通神》生效中：所有卖出价格已含 +20% 加成！',
+    en: '🪙 Aura of Sovereign Wealth active: all sell prices include +20% bonus!',
+  },
+  market_buy_price: {
+    'zh-TW': '買入價',
+    'zh-CN': '买入价',
+    en: 'Buy',
+  },
+  market_sell_price: {
+    'zh-TW': '賣出價',
+    'zh-CN': '卖出价',
+    en: 'Sell',
+  },
+  market_owned_qty: {
+    'zh-TW': '持有：{qty}',
+    'zh-CN': '持有：{qty}',
+    en: 'In Hold: {qty}',
+  },
+  market_cargo_cap: {
+    'zh-TW': '貨艙容量：{used} / {cap} 箱',
+    'zh-CN': '货舱容量：{used} / {cap} 箱',
+    en: 'Cargo Hold: {used} / {cap} crates',
+  },
+  btn_buy_1: {
+    'zh-TW': '買入 1',
+    'zh-CN': '买入 1',
+    en: 'Buy 1',
+  },
+  btn_buy_5: {
+    'zh-TW': '買入 5',
+    'zh-CN': '买入 5',
+    en: 'Buy 5',
+  },
+  btn_sell_1: {
+    'zh-TW': '賣出 1',
+    'zh-CN': '卖出 1',
+    en: 'Sell 1',
+  },
+  btn_sell_all: {
+    'zh-TW': '賣出全部',
+    'zh-CN': '卖出全部',
+    en: 'Sell All',
+  },
+
+  // -------------------------------------------------------------------------
+  // Port Town — Shipyard & Refit
+  // -------------------------------------------------------------------------
+  shipyard_no_dock: {
+    'zh-TW': '本港無大型乾塢（請前往金鼎島、青州城、月京、春雨城、靖北港或黑潮之港購艦改裝）',
+    'zh-CN': '本港无大型干坞（请前往金鼎岛、青州城、月京、春雨城、靖北港或黑潮之港购舰改装）',
+    en: 'No major drydock here (Visit Jinding, Qingzhou, Tsukikyo, Chunyu, Jingbei, or Blacktide to purchase or refit ships).',
+  },
+  shipyard_fleet_header: {
+    'zh-TW': '萬洋艦種建造與換乘',
+    'zh-CN': '万洋舰种建造与换乘',
+    en: 'Ship Construction & Flagship Commissioning',
+  },
+  shipyard_upgrades_header: {
+    'zh-TW': '座艦永久強化改裝',
+    'zh-CN': '座舰永久强化改装',
+    en: 'Permanent Ship Refits',
+  },
+  ship_current: {
+    'zh-TW': '當前座艦',
+    'zh-CN': '当前座舰',
+    en: 'Current Flagship',
+  },
+  ship_purchase: {
+    'zh-TW': '購入換乘（{cost} 兩）',
+    'zh-CN': '购入换乘（{cost} 两）',
+    en: 'Commission ({cost} taels)',
+  },
+  ship_free_switch: {
+    'zh-TW': '換乘此艦',
+    'zh-CN': '换乘此舰',
+    en: 'Board Vessel',
+  },
+  ship_stats_line: {
+    'zh-TW': '耐久 {hp} · 貨艙 {cargo} · 水手位 {crew} · 單舷火砲 {guns} · 基礎航速 {spd} · 減傷 {dr}%',
+    'zh-CN': '耐久 {hp} · 货舱 {cargo} · 水手位 {crew} · 单舷火炮 {guns} · 基础航速 {spd} · 减伤 {dr}%',
+    en: 'HP {hp} · Hold {cargo} · Crew {crew} · Guns/side {guns} · Speed {spd} · Armor {dr}%',
+  },
+  upgrade_level_fmt: {
+    'zh-TW': 'Lv.{lvl}',
+    'zh-CN': 'Lv.{lvl}',
+    en: 'Lv.{lvl}',
+  },
+  upgrade_maxed: {
+    'zh-TW': '已滿級',
+    'zh-CN': '已满级',
+    en: 'Max Level',
+  },
+  upgrade_btn_fmt: {
+    'zh-TW': '強化至 Lv.{next}（{cost} 兩）',
+    'zh-CN': '强化至 Lv.{next}（{cost} 两）',
+    en: 'Upgrade to Lv.{next} ({cost} taels)',
+  },
+  upgrade_desc_hull: {
+    'zh-TW': '每級提升最大船體耐久 +35 並強化護舷修復量',
+    'zh-CN': '每级提升最大船体耐久 +35 并强化护舷修复量',
+    en: '+35 Max Hull HP & stronger Brace repairs per level',
+  },
+  upgrade_desc_cannon: {
+    'zh-TW': '每級提升兩舷火砲齊射威力 +14%',
+    'zh-CN': '每级提升两舷火炮齐射威力 +14%',
+    en: '+14% Broadside cannon damage per level',
+  },
+  upgrade_desc_sail: {
+    'zh-TW': '每級提升巡航極速 +6% 與轉向靈活度',
+    'zh-CN': '每级提升巡航极速 +6% 与转向灵活度',
+    en: '+6% Top sailing speed & rudder agility per level',
+  },
+
+  // -------------------------------------------------------------------------
+  // Port Town — Crew Roster
+  // -------------------------------------------------------------------------
+  crew_slots_fmt: {
+    'zh-TW': '座艦水手編制：{used} / {cap} 隊',
+    'zh-CN': '座舰水手编制：{used} / {cap} 队',
+    en: 'Crew Berths Filled: {used} / {cap}',
+  },
+  crew_hire: {
+    'zh-TW': '招募（{cost} 兩）',
+    'zh-CN': '招募（{cost} 两）',
+    en: 'Hire ({cost} taels)',
+  },
+  crew_dismiss: {
+    'zh-TW': '解僱',
+    'zh-CN': '解雇',
+    en: 'Dismiss',
+  },
+  crew_hired_badge: {
+    'zh-TW': '已招募',
+    'zh-CN': '已招募',
+    en: 'On Roster',
+  },
+  crew_blacktide_only: {
+    'zh-TW': '僅限【黑潮之港】招募',
+    'zh-CN': '仅限【黑潮之港】招募',
+    en: 'Recruited only at Blacktide Haven',
+  },
+
+  // -------------------------------------------------------------------------
+  // Port Town — Commissions (Quests)
+  // -------------------------------------------------------------------------
+  quest_accept: {
+    'zh-TW': '承接委託',
+    'zh-CN': '承接委托',
+    en: 'Accept Commission',
+  },
+  quest_in_progress: {
+    'zh-TW': '進行中',
+    'zh-CN': '进行中',
+    en: 'In Progress',
+  },
+  quest_claim: {
+    'zh-TW': '交付領賞',
+    'zh-CN': '交付领赏',
+    en: 'Claim Reward',
+  },
+  quest_go_target_port: {
+    'zh-TW': '前往目標港：{port}',
+    'zh-CN': '前往目标港：{port}',
+    en: 'Destination: {port}',
+  },
+  quest_reward_fmt: {
+    'zh-TW': '賞銀 {gold} 兩 · 聲望 +{renown}',
+    'zh-CN': '赏银 {gold} 两 · 声望 +{renown}',
+    en: 'Reward: {gold} taels · +{renown} Renown',
+  },
+  quest_kind_trade: {
+    'zh-TW': '商貿押運',
+    'zh-CN': '商贸押运',
+    en: 'Trade Delivery',
+  },
+  quest_kind_bounty: {
+    'zh-TW': '討伐懸賞',
+    'zh-CN': '讨伐悬赏',
+    en: 'Naval Bounty',
+  },
+  quest_kind_discovery: {
+    'zh-TW': '秘境探勘',
+    'zh-CN': '秘境探勘',
+    en: 'Sea Discovery',
+  },
+
+  // -------------------------------------------------------------------------
+  // Tavern, Hall of Fame & Settings
+  // -------------------------------------------------------------------------
+  tavern_leaderboard_title: {
+    'zh-TW': '萬洋風雲名人堂',
+    'zh-CN': '万洋风云名人堂',
+    en: 'Myriad Sea Hall of Fame',
+  },
+  tavern_discoveries_title: {
+    'zh-TW': '航海探索圖鑑（{count} / {total}）',
+    'zh-CN': '航海探索图鉴（{count} / {total}）',
+    en: 'Charted Ports & Wonders ({count} / {total})',
+  },
+  settings_title: {
+    'zh-TW': '航海儀表與音效設定',
+    'zh-CN': '航海仪表与音效设定',
+    en: 'Helm, Visual & Audio Settings',
+  },
+  setting_camera_shake: {
+    'zh-TW': '砲擊鏡頭震動',
+    'zh-CN': '炮击镜头震动',
+    en: 'Broadside Camera Shake',
+  },
+  setting_reduce_flash: {
+    'zh-TW': '降低雷火閃光特效',
+    'zh-CN': '降低雷火闪光特效',
+    en: 'Reduce Muzzle & Lightning Flash',
+  },
+  setting_audio_volume: {
+    'zh-TW': '主音量',
+    'zh-CN': '主音量',
+    en: 'Master Volume',
+  },
+  setting_audio_mute: {
+    'zh-TW': '靜音',
+    'zh-CN': '静音',
+    en: 'Mute Audio',
+  },
+
+  // -------------------------------------------------------------------------
+  // Floating Sea Callouts & Combat / Economy Notifications
+  // -------------------------------------------------------------------------
+  callout_banked_silver: {
+    'zh-TW': '⚓ 入港結算：海撈浮銀 +{gold} 兩已存入庫銀！',
+    'zh-CN': '⚓ 入港结算：海捞浮银 +{gold} 两已存入库银！',
+    en: '⚓ Safe Harbor: Banked +{gold} taels into Treasury!',
+  },
+  callout_chest_pickup: {
+    'zh-TW': '撈起海上寶箱：浮銀 +{gold} 兩',
+    'zh-CN': '捞起海上宝箱：浮银 +{gold} 两',
+    en: 'Salvaged sea chest: +{gold} taels',
+  },
+  callout_chest_good: {
+    'zh-TW': '撈獲漂流船貨：【{good}】×1！',
+    'zh-CN': '捞获漂流船货：【{good}】×1！',
+    en: 'Salvaged floating cargo: {good} ×1!',
+  },
+  callout_demon_core: {
+    'zh-TW': '🔮 奪獲【寒北妖核】！可至靖北港帥府換取重賞！',
+    'zh-CN': '🔮 夺获【寒北妖核】！可至靖北港帅府换取重赏！',
+    en: '🔮 Looted a Northern Demon Core! Turn it in at Jingbei Fortress!',
+  },
+  callout_sunk_ship: {
+    'zh-TW': '💥 擊沉【{target}】！聲望 +{renown}',
+    'zh-CN': '💥 击沉【{target}】！声望 +{renown}',
+    en: '💥 Sank {target}! +{renown} Renown',
+  },
+  callout_port_discovery: {
+    'zh-TW': '🧭 新航路開闢：發現【{port}】！賞銀 +{gold} 兩 · 聲望 +{renown}',
+    'zh-CN': '🧭 新航路开辟：发现【{port}】！赏银 +{gold} 两 · 声望 +{renown}',
+    en: '🧭 New Port Charted: {port}! +{gold} taels · +{renown} Renown',
+  },
+  callout_skill_cast: {
+    'zh-TW': '施展門派絕學：{skill}！',
+    'zh-CN': '施展门派绝学：{skill}！',
+    en: 'Unleashed Sect Art: {skill}!',
+  },
+  callout_quest_complete: {
+    'zh-TW': '📜 達成航海委託【{title}】！獲賞 {gold} 兩、聲望 +{renown}！',
+    'zh-CN': '📜 达成航海委托【{title}】！获赏 {gold} 两、声望 +{renown}！',
+    en: '📜 Commission Completed [{title}]! +{gold} taels, +{renown} Renown!',
+  },
+  callout_whirlpool_warn: {
+    'zh-TW': '🌀 誤入斷魂漩渦！拉滿風帆衝出漩心！',
+    'zh-CN': '🌀 误入断魂漩涡！拉满风帆冲出漩心！',
+    en: '🌀 Caught in a Soul-Severing Whirlpool! Raise full sails to break free!',
+  },
+  callout_not_enough_gold: {
+    'zh-TW': '庫銀不足！',
+    'zh-CN': '库银不足！',
+    en: 'Insufficient Treasury silver!',
+  },
+  callout_cargo_full: {
+    'zh-TW': '貨艙已滿！請先出售貨物或換乘更大船艦。',
+    'zh-CN': '货舱已满！请先出售货物或换乘更大船舰。',
+    en: 'Cargo hold is full! Sell goods or upgrade to a larger ship.',
+  },
+  callout_no_demon_core: {
+    'zh-TW': '尚未持有寒北妖核（可於北溟海域擊沉寒北妖艦奪取）',
+    'zh-CN': '尚未持有寒北妖核（可于北溟海域击沉寒北妖舰夺取）',
+    en: 'No Northern Demon Cores carried (Sink Northern Demon Ships near Jingbei to loot one).',
+  },
+
+  // -------------------------------------------------------------------------
+  // Phase 3: Day/Night Phases, Weather, World Boss HUD, Sea Chart & Auto-Sail
+  // -------------------------------------------------------------------------
+  timeDawn: {
+    'zh-TW': '晨曦',
+    'zh-CN': '晨曦',
+    en: 'Dawn',
+  },
+  timeDay: {
+    'zh-TW': '晴晝',
+    'zh-CN': '晴昼',
+    en: 'Midday',
+  },
+  timeDusk: {
+    'zh-TW': '殘陽',
+    'zh-CN': '残阳',
+    en: 'Dusk',
+  },
+  timeNight: {
+    'zh-TW': '星夜',
+    'zh-CN': '星夜',
+    en: 'Starlit Night',
+  },
+  weatherClear: {
+    'zh-TW': '晴空萬里',
+    'zh-CN': '晴空万里',
+    en: 'Clear Skies',
+  },
+  weatherMonsoon: {
+    'zh-TW': '季風疾浪',
+    'zh-CN': '季风疾浪',
+    en: 'Brisk Monsoon',
+  },
+  weatherStorm: {
+    'zh-TW': '暴雨雷鳴',
+    'zh-CN': '暴雨雷鸣',
+    en: 'Squall & Thunder',
+  },
+  weatherFrostMist: {
+    'zh-TW': '寒北靈霧',
+    'zh-CN': '寒北灵雾',
+    en: 'Northern Frost Mist',
+  },
+  bossBannerTitle: {
+    'zh-TW': '寒北妖艦王 · 玄冰七尾妖母艦',
+    'zh-CN': '寒北妖舰王 · 玄冰七尾妖母舰',
+    en: 'Northern Dreadnought · Frost-Tail Flagship',
+  },
+  bossSetCourse: {
+    'zh-TW': '鎖定討伐航線',
+    'zh-CN': '锁定讨伐航线',
+    en: 'Plot Intercept Course',
+  },
+  bossRewardHint: {
+    'zh-TW': '參戰同享 350 兩與 2 枚妖核',
+    'zh-CN': '参战同享 350 两与 2 枚妖核',
+    en: 'Shared Bounty: 350 silver & 2 Demon Cores',
+  },
+  btnSeaChart: {
+    'zh-TW': '萬洋海圖',
+    'zh-CN': '万洋海图',
+    en: 'Sea Chart',
+  },
+  seaChartTitle: {
+    'zh-TW': '萬洋四國總海圖',
+    'zh-CN': '万洋四国总海图',
+    en: 'Grand Chart of the Myriad Seas',
+  },
+  seaChartSubtitle: {
+    'zh-TW': '點擊任一港口檢視行情與設定自動航線（按 Tab 或 M 切換小地圖／全圖）',
+    'zh-CN': '点击任一港口查看行情与设定自动航线（按 Tab 或 M 切换小地图／全图）',
+    en: 'Click any port to inspect trade prices & plot Auto-Sail (Press Tab or M to toggle Minimap / World Map)',
+  },
+  minimapTabHint: {
+    'zh-TW': 'Tab 切換全圖',
+    'zh-CN': 'Tab 切换全图',
+    en: 'Tab: World Map',
+  },
+  seaChartAutoSail: {
+    'zh-TW': '自動航行至此港',
+    'zh-CN': '自动航行至此港',
+    en: 'Auto-Sail to Port',
+  },
+  seaChartCancelAuto: {
+    'zh-TW': '取消自動航行',
+    'zh-CN': '取消自动航线',
+    en: 'Cancel Auto-Sail',
+  },
+  seaChartDistance: {
+    'zh-TW': '航程距離',
+    'zh-CN': '航程距离',
+    en: 'Distance',
+  },
+  seaChartUnitZhang: {
+    'zh-TW': '丈',
+    'zh-CN': '丈',
+    en: 'leagues',
+  },
+  seaChartSpecialties: {
+    'zh-TW': '本港特產（買進）',
+    'zh-CN': '本港特产（买进）',
+    en: 'Local Specialties (Buy)',
+  },
+  seaChartDemands: {
+    'zh-TW': '高價收購（賣出）',
+    'zh-CN': '高价收购（卖出）',
+    en: 'High Demand (Sell)',
+  },
+  seaChartHoldProfit: {
+    'zh-TW': '貨艙預估獲利',
+    'zh-CN': '货舱预估获利',
+    en: 'Est. Cargo Profit Here',
+  },
+  seaChartNoCargo: {
+    'zh-TW': '貨艙目前無商貨',
+    'zh-CN': '货舱目前无商货',
+    en: 'No trade cargo aboard',
+  },
+  seaChartClickPort: {
+    'zh-TW': '點選左側海圖上的港口或妖艦王標記',
+    'zh-CN': '点选左侧海图上的港口或妖舰王标记',
+    en: 'Select a port or the Dreadnought marker on the chart',
+  },
+  seaChartLegendYou: {
+    'zh-TW': '本艦位置',
+    'zh-CN': '本舰位置',
+    en: 'Your Ship',
+  },
+  seaChartLegendBoss: {
+    'zh-TW': '寒北妖艦王',
+    'zh-CN': '寒北妖舰王',
+    en: 'Demon Dreadnought',
+  },
+  seaChartLegendRelic: {
+    'zh-TW': '漂流秘寶',
+    'zh-CN': '漂流秘宝',
+    en: 'Drift Relic',
+  },
+  seaChartLegendWhirlpool: {
+    'zh-TW': '斷魂漩渦',
+    'zh-CN': '断魂漩涡',
+    en: 'Whirlpool',
+  },
+  autoSailActive: {
+    'zh-TW': '自動航行 → {target}（{dist} 丈）',
+    'zh-CN': '自动航行 → {target}（{dist} 丈）',
+    en: 'Auto-Sail → {target} ({dist} leagues)',
+  },
+  autoSailArrived: {
+    'zh-TW': '已抵達 {target} 外港，自動航行結束。',
+    'zh-CN': '已抵达 {target} 外港，自动航行结束。',
+    en: 'Arrived off {target}. Auto-Sail disengaged.',
+  },
+  autoSailCancelled: {
+    'zh-TW': '已改為手動掌舵。',
+    'zh-CN': '已改为手动掌舵。',
+    en: 'Manual helm engaged.',
+  },
+  dmgCrit: {
+    'zh-TW': '破甲重創',
+    'zh-CN': '破甲重创',
+    en: 'Heavy Hit',
+  },
+  relicFound: {
+    'zh-TW': '秘寶加護',
+    'zh-CN': '秘宝加护',
+    en: 'Relic Blessing',
+  },
+
+  // -------------------------------------------------------------------------
+  // Phase 4: Escort Fleet, Dynamic Four-Kingdom Market Booms & Voyage Codex
+  // -------------------------------------------------------------------------
+  escortSectionTitle: {
+    'zh-TW': '艦隊編組・護航副艦',
+    'zh-CN': '舰队编组・护航副舰',
+    en: 'Escort Fleet (Wingmen)',
+  },
+  escortSectionHint: {
+    'zh-TW': '可於船塢編組最多 2 艘護航副艦，隨旗艦列陣航行、擴充艙容並自動砲擊敵艦。',
+    'zh-CN': '可于船坞编组最多 2 艘护航副舰，随旗舰列阵航行、扩充舱容并自动炮击敌舰。',
+    en: 'Commission up to 2 escort ships at shipyards to sail in formation, expand cargo hold, and provide broadside cover.',
+  },
+  escortBuyBtn: {
+    'zh-TW': '編組出航',
+    'zh-CN': '编组出航',
+    en: 'Commission',
+  },
+  escortDismissBtn: {
+    'zh-TW': '解編退銀',
+    'zh-CN': '解编退银',
+    en: 'Dismiss (+40%)',
+  },
+  escortFull: {
+    'zh-TW': '副艦編制已滿（2 / 2）',
+    'zh-CN': '副舰编制已满（2 / 2）',
+    en: 'Escort Slots Full (2 / 2)',
+  },
+  escortHudLabel: {
+    'zh-TW': '副艦',
+    'zh-CN': '副舰',
+    en: 'Escorts',
+  },
+  escortNone: {
+    'zh-TW': '尚未編組護航副艦',
+    'zh-CN': '尚未编组护航副舰',
+    en: 'No escort ships commissioned',
+  },
+  marketBoomTag: {
+    'zh-TW': '🔥 熱銷 +45%',
+    'zh-CN': '🔥 热销 +45%',
+    en: '🔥 Boom +45%',
+  },
+  marketTickerPrefix: {
+    'zh-TW': '商市快訊',
+    'zh-CN': '商市快讯',
+    en: 'Market Boom',
+  },
+  marketBoomTimeLeft: {
+    'zh-TW': '剩餘 {sec} 秒',
+    'zh-CN': '剩余 {sec} 秒',
+    en: '{sec}s left',
+  },
+  codexSummaryTitle: {
+    'zh-TW': '萬洋航行圖鑑',
+    'zh-CN': '万洋航行图鉴',
+    en: 'Voyage Chronicle',
+  },
+  codexPortsVisited: {
+    'zh-TW': '已探訪港島',
+    'zh-CN': '已探访港岛',
+    en: 'Ports Charted',
+  },
+  codexSectsLearned: {
+    'zh-TW': '已習得絕學',
+    'zh-CN': '已习得绝学',
+    en: 'Sect Arts Learned',
+  },
+  codexFleetSize: {
+    'zh-TW': '護航副艦編隊',
+    'zh-CN': '护航副舰编队',
+    en: 'Escort Wingmen',
+  },
+
+  // -------------------------------------------------------------------------
+  // Phase 6: Four-Kingdom Reputation & Sea Encounters
+  // -------------------------------------------------------------------------
+  repLabel: {
+    'zh-TW': '國度聲望',
+    'zh-CN': '国度声望',
+    en: 'Kingdom Standing',
+  },
+  repPerkFmt: {
+    'zh-TW': '買 -{disc}%・賣 +{bonus}%',
+    'zh-CN': '买 -{disc}%・卖 +{bonus}%',
+    en: 'Buy -{disc}% · Sell +{bonus}%',
+  },
+  repFreeRepair: {
+    'zh-TW': '免費入港修船',
+    'zh-CN': '免费入港修船',
+    en: 'Free Dock Repair',
+  },
+  encounterTickerPrefix: {
+    'zh-TW': '海上急訊',
+    'zh-CN': '海上急讯',
+    en: 'Sea Signal',
+  },
+  encounterSetCourse: {
+    'zh-TW': '馳援航線',
+    'zh-CN': '驰援航线',
+    en: 'Plot Rescue Course',
+  },
+  seaChartLegendEncounter: {
+    'zh-TW': '海上急訊',
+    'zh-CN': '海上急讯',
+    en: 'Sea Signal',
+  },
+};
+
+export function t(
+  lang: LangCode,
+  key: string,
+  vars?: Record<string, string | number>,
+): string {
+  const entry = UI_STRINGS[key];
+  let template = entry?.[lang] ?? entry?.['zh-TW'] ?? key;
+  if (vars) {
+    template = template.replace(/\{(\w+)\}/g, (_match, token: string) => {
+      const val = vars[token];
+      return val !== undefined ? String(val) : `{${token}}`;
+    });
+  }
+  return template;
+}

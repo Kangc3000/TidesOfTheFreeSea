@@ -1,0 +1,4747 @@
+import type { User } from 'firebase/auth';
+import {
+  DEFAULT_LANG,
+  loc,
+  t,
+} from '../shared/i18n';
+import {
+  BRACE_COOLDOWN,
+  RELOAD_BASE,
+  RELOAD_MIN,
+  RELOAD_STEP,
+  UPGRADE_MAX_LEVEL,
+  cargoUsedCount,
+  findNearestDockablePort,
+  getTimePhase,
+  normalizeAngle,
+  reloadTimeForLevel,
+  upgradeCost,
+} from '../shared/sim';
+import {
+  DEFAULT_SHIP_COLORS,
+  UPGRADE_LABELS,
+  type CaptainProfileData,
+  type CrewId,
+  type KingdomId,
+  type LangCode,
+  type LocalizedText,
+  type PortActionPayload,
+  type PortBuildingDef,
+  type PortDef,
+  type QuestDef,
+  type SectSkillId,
+  type SerializedShip,
+  type ShipClassId,
+  type TimePhase,
+  type UpgradeKind,
+  type WeatherKind,
+  type WorldEvent,
+  type WorldSnapshot,
+} from '../shared/types';
+import {
+  CREW_LIST,
+  ESCORT_DEFS,
+  ESCORT_LIST,
+  KINGDOM_NAMES,
+  MAX_ESCORTS,
+  PORT_BY_ID,
+  PORTS,
+  QUEST_BY_ID,
+  QUESTS,
+  SECT_SKILLS,
+  SHIP_CLASSES,
+  SHIP_CLASS_ORDER,
+  TRADE_GOOD_LIST,
+  TRADE_GOODS,
+  WHIRLPOOLS,
+  getKingdomRank,
+  getPortBuyPrice,
+  getPortSellPrice,
+  portHasShipyard,
+} from '../shared/worldData';
+import {
+  FANTATOPIA_LAND_GRID,
+  FANTATOPIA_REEF_CELLS,
+  MAP_CELL_SIZE,
+  MAP_COLS,
+  MAP_HALF_X,
+  MAP_HALF_Z,
+  MAP_ROWS,
+  isLandCell,
+  isLandWorld,
+} from '../shared/fantatopiaMap';
+import { NavalAudio } from './audio';
+import {
+  createTavernPost,
+  ensureCaptainProfile,
+  getStandaloneUrlString,
+  isEmbeddedPreview,
+  normalizeLocalhostRedirect,
+  removeTavernPost,
+  saveCaptainCustomization,
+  signInWithGoogle,
+  signOutCaptain,
+  subscribeLeaderboard,
+  subscribeTavernPosts,
+  watchAuth,
+  type TavernPostRecord,
+} from './firebase';
+import { OceanScene } from './oceanScene';
+
+if (normalizeLocalhostRedirect()) {
+  throw new Error('Redirecting to localhost for sign-in compatibility');
+}
+
+// ---------------------------------------------------------------------------
+// Types & Constants
+// ---------------------------------------------------------------------------
+
+type PortTabId = 'town' | 'market' | 'shipyard' | 'crew' | 'quests' | 'tavern';
+
+interface PortActionResponse {
+  ok: boolean;
+  action?: PortActionPayload['action'];
+  error?: string;
+  messageI18n?: LocalizedText;
+  eventSeq?: number;
+  snapshot?: WorldSnapshot;
+}
+
+const STORAGE_LANG = 'tides_lang';
+const STORAGE_NAME = 'tides_captain_name';
+const STORAGE_COLOR = 'tides_ship_color';
+const STORAGE_SHAKE = 'tides_shake';
+const STORAGE_FLASH = 'tides_reduce_flash';
+const STORAGE_VOLUME = 'tides_volume';
+
+const KINGDOM_MINIMAP_COLOR: Record<KingdomId, string> = {
+  republic: '#f0b942',
+  shuntian: '#e05545',
+  moonrise: '#b07df0',
+  changfeng: '#34d399',
+  coalition: '#58d5ff',
+  outlaw: '#f43f5e',
+};
+
+const PORT_SHORT_LABELS: Record<string, LocalizedText> = {
+  jinding: { 'zh-TW': '金鼎', 'zh-CN': '金鼎', en: 'Jinding' },
+  qingzhou: { 'zh-TW': '青州', 'zh-CN': '青州', en: 'Qingzhou' },
+  longbei: { 'zh-TW': '龍北', 'zh-CN': '龙北', en: 'Longbei' },
+  tsukikyo: { 'zh-TW': '月京', 'zh-CN': '月京', en: 'Tsukikyo' },
+  chunyu: { 'zh-TW': '春雨', 'zh-CN': '春雨', en: 'Chunyu' },
+  jingbei: { 'zh-TW': '靖北', 'zh-CN': '靖北', en: 'Jingbei' },
+  blacktide: { 'zh-TW': '黑潮', 'zh-CN': '黑潮', en: 'Blacktide' },
+  jianchao: { 'zh-TW': '劍潮', 'zh-CN': '剑潮', en: 'Sword' },
+  yingqian: { 'zh-TW': '影錢', 'zh-CN': '影钱', en: 'Coin' },
+};
+
+const CATEGORY_LABELS: Record<'provision' | 'luxury' | 'ore' | 'relic', LocalizedText> = {
+  provision: { 'zh-TW': '糧藥酒食', 'zh-CN': '粮药酒食', en: 'Provisions' },
+  luxury: { 'zh-TW': '珍品華服', 'zh-CN': '珍品华服', en: 'Luxury' },
+  ore: { 'zh-TW': '礦產玄鐵', 'zh-CN': '矿产玄铁', en: 'Ore & Bullion' },
+  relic: { 'zh-TW': '奇珍異寶', 'zh-CN': '奇珍异宝', en: 'Relic' },
+};
+
+const PORT_TAB_IDS: PortTabId[] = ['town', 'market', 'shipyard', 'crew', 'quests', 'tavern'];
+
+// ---------------------------------------------------------------------------
+// DOM References
+// ---------------------------------------------------------------------------
+
+function reqEl<T extends HTMLElement = HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Missing required element: #${id}`);
+  return el as T;
+}
+
+const canvas = reqEl<HTMLCanvasElement>('game-canvas');
+canvas.tabIndex = -1;
+const launchOverlay = reqEl('launch-overlay');
+const launchCrest = reqEl('launch-crest');
+const launchTitle = reqEl('launch-title');
+const launchSubtitle = reqEl('launch-subtitle');
+const launchLore = reqEl('launch-lore');
+const featTrade = reqEl('feat-trade');
+const featSects = reqEl('feat-sects');
+const featShips = reqEl('feat-ships');
+const labelCaptainName = reqEl('label-captain-name');
+const captainNameInput = reqEl<HTMLInputElement>('captain-name-input');
+const labelShipColor = reqEl('label-ship-color');
+const colorSwatchesEl = reqEl('color-swatches');
+const setSailBtn = reqEl<HTMLButtonElement>('set-sail-btn');
+const launchSignInBtn = reqEl<HTMLButtonElement>('launch-signin-btn');
+const launchAuthStatus = reqEl('launch-auth-status');
+const authFallbackBanner = reqEl('auth-fallback-banner');
+const openBrowserLink = reqEl<HTMLAnchorElement>('open-browser-link');
+const launchControlsStrip = reqEl('launch-controls-strip');
+const launchCodexLink = reqEl<HTMLAnchorElement>('launch-codex-link');
+
+const hud = reqEl('hud');
+const hudName = reqEl('hud-captain-name');
+const hudShipClass = reqEl('hud-ship-class');
+const hudEscortChip = reqEl('hud-escort-chip');
+const hudHarborBadge = reqEl('hud-harbor-badge');
+const hudHpFill = reqEl('hud-hp-fill');
+const hudHpText = reqEl('hud-hp-text');
+const lblTreasury = reqEl('lbl-treasury');
+const hudTreasury = reqEl('hud-treasury');
+const lblCargo = reqEl('lbl-cargo');
+const hudCargo = reqEl('hud-cargo');
+const lblHold = reqEl('lbl-hold');
+const hudCargoHold = reqEl('hud-cargo-hold');
+const lblCores = reqEl('lbl-cores');
+const hudDemonCores = reqEl('hud-demon-cores');
+const lblNotoriety = reqEl('lbl-notoriety');
+const hudNotoriety = reqEl('hud-notoriety');
+const lblSunk = reqEl('lbl-sunk');
+const hudSunk = reqEl('hud-sunk');
+const hudQuestChip = reqEl<HTMLButtonElement>('hud-quest-chip');
+const hudOnlinePill = reqEl('hud-online-pill');
+const hudConnPill = reqEl('hud-conn-pill');
+const hudWeatherPill = reqEl('hud-weather-pill');
+const hudMarketTicker = reqEl<HTMLButtonElement>('hud-market-ticker');
+const hudEncounterTicker = reqEl<HTMLButtonElement>('hud-encounter-ticker');
+const floatingFxLayer = reqEl('floating-fx-layer');
+const bossBanner = reqEl('boss-banner');
+const bossBannerTitle = reqEl('boss-banner-title');
+const bossCourseBtn = reqEl<HTMLButtonElement>('boss-course-btn');
+const bossHpFill = reqEl('boss-hp-fill');
+const bossHpText = reqEl('boss-hp-text');
+const bossRewardHint = reqEl('boss-reward-hint');
+const enterPortBtn = reqEl<HTMLButtonElement>('enter-port-btn');
+const autoSailBanner = reqEl('autosail-banner');
+const autoSailText = reqEl('autosail-text');
+const autoSailCancelBtn = reqEl<HTMLButtonElement>('autosail-cancel-btn');
+const windArrow = reqEl('wind-arrow');
+const headingNeedle = reqEl('heading-needle');
+const lblWind = reqEl('lbl-wind');
+const hudWindMult = reqEl('hud-wind-mult');
+const hudSpeed = reqEl('hud-speed');
+const hudSailState = reqEl('hud-sail-state');
+const minimapCanvas = reqEl<HTMLCanvasElement>('minimap-canvas');
+const minimapCtx = minimapCanvas.getContext('2d')!;
+const seaChartBtn = reqEl<HTMLButtonElement>('sea-chart-btn');
+const drawerToggleBtn = reqEl<HTMLButtonElement>('drawer-toggle-btn');
+const muteBtn = reqEl<HTMLButtonElement>('mute-btn');
+const accountBtn = reqEl<HTMLButtonElement>('account-btn');
+const hudCodexLink = reqEl<HTMLAnchorElement>('hud-codex-link');
+const calloutFeed = reqEl('callout-feed');
+const respawnBanner = reqEl('respawn-banner');
+const respawnTitle = reqEl('respawn-title');
+const respawnTimerEl = reqEl('respawn-timer');
+
+const btnPort = reqEl<HTMLButtonElement>('btn-port');
+const lblBtnPort = reqEl('lbl-btn-port');
+const cdPortFill = reqEl('cd-port-fill');
+const btnSailDown = reqEl<HTMLButtonElement>('btn-sail-down');
+const btnSailUp = reqEl<HTMLButtonElement>('btn-sail-up');
+const btnBrace = reqEl<HTMLButtonElement>('btn-brace');
+const lblBtnBrace = reqEl('lbl-btn-brace');
+const cdBraceFill = reqEl('cd-brace-fill');
+const btnSkill = reqEl<HTMLButtonElement>('btn-skill');
+const lblBtnSkill = reqEl('lbl-btn-skill');
+const cdSkillFill = reqEl('cd-skill-fill');
+const btnStarboard = reqEl<HTMLButtonElement>('btn-starboard');
+const lblBtnStarboard = reqEl('lbl-btn-starboard');
+const cdStarboardFill = reqEl('cd-starboard-fill');
+const touchLeft = reqEl<HTMLButtonElement>('touch-left');
+const touchFire = reqEl<HTMLButtonElement>('touch-fire');
+const touchSkill = reqEl<HTMLButtonElement>('touch-skill');
+const touchRight = reqEl<HTMLButtonElement>('touch-right');
+
+// Port Town & Captain's Log Modal
+const portModal = reqEl('port-modal');
+const portModalKingdom = reqEl('port-modal-kingdom');
+const portModalName = reqEl('port-modal-name');
+const portModalTagline = reqEl('port-modal-tagline');
+const portRepBadge = reqEl('port-rep-badge');
+const portModalTreasury = reqEl('port-modal-treasury');
+const portModalCargo = reqEl('port-modal-cargo');
+const portModalCores = reqEl('port-modal-cores');
+const leavePortBtn = reqEl<HTMLButtonElement>('leave-port-btn');
+const portTabsNav = reqEl('port-tabs');
+
+const portBuildingList = reqEl('port-building-list');
+const npcHeader = reqEl('npc-header');
+const npcGreeting = reqEl('npc-greeting');
+const npcLore = reqEl('npc-lore');
+const npcResultBox = reqEl('npc-result-box');
+const npcChoices = reqEl('npc-choices');
+const learnedSkillsBar = reqEl('learned-skills-bar');
+
+const marketPortSummary = reqEl('market-port-summary');
+const marketGoodsList = reqEl('market-goods-list');
+
+const shipyardClassList = reqEl('shipyard-class-list');
+const upgradeList = reqEl('upgrade-list');
+const lblProfileTitle = reqEl('lbl-profile-title');
+const lblProfileName = reqEl('lbl-profile-name');
+const profileNameInput = reqEl<HTMLInputElement>('profile-name-input');
+const profileSwatchesEl = reqEl('profile-swatches');
+const saveProfileBtn = reqEl<HTMLButtonElement>('save-profile-btn');
+const profileMsg = reqEl('profile-msg');
+
+const crewSlotsSummary = reqEl('crew-slots-summary');
+const crewListEl = reqEl('crew-list');
+
+const activeQuestBox = reqEl('active-quest-box');
+const questListEl = reqEl('quest-list');
+
+const tavernPanel = reqEl('port-panel-tavern');
+const codexSummaryTitle = reqEl('codex-summary-title');
+const lblCodexPorts = reqEl('lbl-codex-ports');
+const codexPortsVal = reqEl('codex-ports-val');
+const lblCodexSects = reqEl('lbl-codex-sects');
+const codexSectsVal = reqEl('codex-sects-val');
+const lblCodexFleet = reqEl('lbl-codex-fleet');
+const codexFleetVal = reqEl('codex-fleet-val');
+const lblLbTitle = reqEl('lbl-lb-title');
+const leaderboardNote = reqEl('leaderboard-note');
+const lbSignInBtn = reqEl<HTMLButtonElement>('lb-signin-btn');
+const leaderboardList = reqEl('leaderboard-list');
+const lblTavernTitle = reqEl('lbl-tavern-title');
+const tavernForm = reqEl<HTMLFormElement>('tavern-form');
+const tavernInput = reqEl<HTMLTextAreaElement>('tavern-input');
+const tavernPostBtn = reqEl<HTMLButtonElement>('tavern-post-btn');
+const tavernMsg = reqEl('tavern-msg');
+const tavernList = reqEl('tavern-list');
+const lblSettingsTitle = reqEl('lbl-settings-title');
+const lblShake = reqEl('lbl-shake');
+const shakeSlider = reqEl<HTMLInputElement>('shake-slider');
+const shakeVal = reqEl('shake-val');
+const reduceFlashCb = reqEl<HTMLInputElement>('reduce-flash-cb');
+const lblReduceFlash = reqEl('lbl-reduce-flash');
+const lblVolume = reqEl('lbl-volume');
+const volSlider = reqEl<HTMLInputElement>('vol-slider');
+const volVal = reqEl('vol-val');
+const drawerSignOutBtn = reqEl<HTMLButtonElement>('drawer-signout-btn');
+
+// Interactive Parchment Sea Chart Modal
+const seaChartModal = reqEl('sea-chart-modal');
+const seaChartTitle = reqEl('sea-chart-title');
+const seaChartSubtitle = reqEl('sea-chart-subtitle');
+const seaChartCloseBtn = reqEl<HTMLButtonElement>('sea-chart-close-btn');
+const seaChartCanvas = reqEl<HTMLCanvasElement>('sea-chart-canvas');
+const seaChartCtx = seaChartCanvas.getContext('2d')!;
+const seaChartLegend = reqEl('sea-chart-legend');
+const seaChartEmptyHint = reqEl('sea-chart-empty-hint');
+const seaChartDetail = reqEl('sea-chart-detail');
+const chartPortName = reqEl('chart-port-name');
+const chartPortKingdom = reqEl('chart-port-kingdom');
+const chartPortBlurb = reqEl('chart-port-blurb');
+const chartPortDist = reqEl('chart-port-dist');
+const chartProfitBox = reqEl('chart-profit-box');
+const chartGoodsSections = reqEl('chart-goods-sections');
+const seaChartSailBtn = reqEl<HTMLButtonElement>('sea-chart-sail-btn');
+const seaChartCancelBtn = reqEl<HTMLButtonElement>('sea-chart-cancel-btn');
+
+// Compact dynamically-inserted discoveries tracker card inside Tavern tab
+const discoveriesCard = document.createElement('div');
+discoveriesCard.className = 'modal-card';
+tavernPanel.insertBefore(discoveriesCard, tavernPanel.firstChild);
+
+// Phase 4: Escort Fleet section inside Shipyard tab (below upgrades)
+const escortSection = document.createElement('div');
+escortSection.className = 'escort-section hidden';
+upgradeList.insertAdjacentElement('afterend', escortSection);
+
+// ---------------------------------------------------------------------------
+// Utility Helpers
+// ---------------------------------------------------------------------------
+
+function readStoredLang(): LangCode {
+  try {
+    const raw = localStorage.getItem(STORAGE_LANG);
+    if (raw === 'zh-TW' || raw === 'zh-CN' || raw === 'en') return raw;
+  } catch {
+    // Ignore storage errors
+  }
+  return DEFAULT_LANG;
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeUiError(err: unknown, fallback: string): string {
+  const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  if (!msg) return fallback;
+  if (/firebase|firestore|websocket|cloud run|http|auth\/|{"error":/i.test(msg)) {
+    return fallback;
+  }
+  return msg.slice(0, 120);
+}
+
+function stripKeySuffix(label: string): string {
+  return label.replace(/\s+(Q|E|F|Space|Shift)$/i, '').trim();
+}
+
+function formatTael(n: number): string {
+  return `${Math.round(n)} ${t(currentLang, 'unit_tael')}`;
+}
+
+// ---------------------------------------------------------------------------
+// App State
+// ---------------------------------------------------------------------------
+
+let currentLang: LangCode = readStoredLang();
+
+function lt(zhTW: string, zhCN: string, en: string): string {
+  if (currentLang === 'zh-CN') return zhCN;
+  if (currentLang === 'en') return en;
+  return zhTW;
+}
+
+function getAppBaseUrl(): URL {
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  if (!url.pathname.endsWith('/') && !/\.[a-z0-9]+$/i.test(url.pathname)) {
+    url.pathname = `${url.pathname}/`;
+  }
+  return new URL('./', url);
+}
+
+function apiUrl(relPath: string): string {
+  return new URL(relPath.replace(/^\/+/, ''), getAppBaseUrl()).toString();
+}
+
+function wsEndpointUrl(): string {
+  const u = new URL('ws', getAppBaseUrl());
+  u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+  return u.toString();
+}
+
+let selectedColor: string = DEFAULT_SHIP_COLORS[0];
+let currentUser: User | null = null;
+let myPlayerId: string | null = null;
+let lastSelfShip: SerializedShip | null = null;
+let lastSnapshot: WorldSnapshot | null = null;
+let ws: WebSocket | null = null;
+let hasLaunched = false;
+let transportMode: 'ws' | 'http' = 'ws';
+let connState: 'connecting' | 'live' | 'http' | 'offline' = 'connecting';
+let httpPollTimer: number | null = null;
+let httpEventSeq = 0;
+let unsubLeaderboard: (() => void) | null = null;
+let unsubTavern: (() => void) | null = null;
+let cachedLeaderboard: CaptainProfileData[] = [];
+let cachedTavernPosts: TavernPostRecord[] = [];
+
+// Port modal & UI state
+let activePortTab: PortTabId = 'town';
+let selectedBuildingId: string | null = null;
+let lastNpcResult: { text: string; ok: boolean; seq: number } | null = null;
+let npcResultSeq = 0;
+let lastPortRenderSig = '';
+let lastPreviewPortId: string | null = null;
+let lastAuthStatusMode: 'guest' | 'signed' | 'custom' = 'guest';
+
+// Phase 3 & 6: Auto-Sail, Sea Chart & Weather HUD State
+type AutoSailTarget = { kind: 'port'; portId: string } | { kind: 'boss' } | { kind: 'encounter' };
+let autoSailTarget: AutoSailTarget | null = null;
+let selectedChartTarget: AutoSailTarget | null = null;
+let lastSeaChartDrawAt = 0;
+let lastWeatherPillSig = '';
+
+function createFallbackSnapshot(): WorldSnapshot {
+  return {
+    tick: 0,
+    time: 0,
+    windAngle: Math.PI * 0.28,
+    windSpeed: 14,
+    weather: 'clear',
+    timeOfDay: 0.18,
+    marketEvent: null,
+    seaEncounter: null,
+    onlineCaptains: 1,
+    ships: [],
+    projectiles: [],
+    chests: [],
+    events: [],
+  };
+}
+
+// Input state
+const keys = new Set<string>();
+let touchRudder = 0;
+let pendingUseSkill = false;
+let lastHttpRudderSent = 0;
+let lastHttpInputAt = 0;
+let lastSkillToastAt = 0;
+
+openBrowserLink.href = getStandaloneUrlString();
+
+// Restore saved customization & settings
+try {
+  const savedColor = localStorage.getItem(STORAGE_COLOR);
+  if (savedColor && (DEFAULT_SHIP_COLORS as readonly string[]).includes(savedColor)) {
+    selectedColor = savedColor;
+  }
+  const savedName = localStorage.getItem(STORAGE_NAME);
+  if (savedName && savedName.trim()) {
+    captainNameInput.value = savedName.trim().slice(0, 32);
+  } else {
+    const num = Math.floor(100 + Math.random() * 899);
+    captainNameInput.value = `${lt('海商浪人', '海商浪人', 'Free Captain')} ${num}`;
+  }
+  profileNameInput.value = captainNameInput.value;
+
+  const savedShake = localStorage.getItem(STORAGE_SHAKE);
+  if (savedShake !== null) {
+    const v = Math.max(0, Math.min(100, Number(savedShake)));
+    if (Number.isFinite(v)) {
+      shakeSlider.value = String(v);
+      shakeVal.textContent = String(v);
+    }
+  }
+  const savedFlash = localStorage.getItem(STORAGE_FLASH);
+  if (savedFlash === '1') {
+    reduceFlashCb.checked = true;
+  }
+  const savedVol = localStorage.getItem(STORAGE_VOLUME);
+  if (savedVol !== null) {
+    const v = Math.max(0, Math.min(100, Number(savedVol)));
+    if (Number.isFinite(v)) {
+      volSlider.value = String(v);
+      volVal.textContent = String(v);
+    }
+  }
+} catch {
+  captainNameInput.value = `Free Captain ${Math.floor(100 + Math.random() * 899)}`;
+  profileNameInput.value = captainNameInput.value;
+}
+
+// ---------------------------------------------------------------------------
+// Callouts, Audio & 3D Ocean Scene Setup
+// ---------------------------------------------------------------------------
+
+function pushCallout(text: string, kind = 'info'): void {
+  const el = document.createElement('div');
+  el.className = `callout-toast ${kind}`;
+  el.textContent = text;
+  calloutFeed.appendChild(el);
+  while (calloutFeed.children.length > 3) {
+    calloutFeed.removeChild(calloutFeed.firstChild!);
+  }
+  window.setTimeout(() => el.remove(), 4200);
+}
+
+const audio = new NavalAudio();
+audio.setVolume(Number(volSlider.value) / 100);
+
+const oceanScene = new OceanScene(canvas, PORTS, WHIRLPOOLS, {
+  onCallout: (text, kind) => pushCallout(text, kind),
+  onLightning: () => audio.playThunder(),
+});
+oceanScene.setAudio(audio);
+oceanScene.setAccessibility({
+  shakeStrength: Number(shakeSlider.value) / 100,
+  reduceFlash: reduceFlashCb.checked,
+});
+oceanScene.setLanguage(currentLang);
+
+// ---------------------------------------------------------------------------
+// Color Swatch Pickers
+// ---------------------------------------------------------------------------
+
+function renderSwatches(container: HTMLElement, onSelect: (hex: string) => void): void {
+  container.innerHTML = '';
+  for (const hex of DEFAULT_SHIP_COLORS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `swatch${hex === selectedColor ? ' selected' : ''}`;
+    b.style.background = hex;
+    b.setAttribute('aria-label', hex);
+    b.addEventListener('click', () => {
+      selectedColor = hex;
+      try {
+        localStorage.setItem(STORAGE_COLOR, hex);
+      } catch {
+        // Ignore
+      }
+      syncAllSwatches();
+      onSelect(hex);
+    });
+    container.appendChild(b);
+  }
+}
+
+function syncAllSwatches(): void {
+  for (const root of [colorSwatchesEl, profileSwatchesEl]) {
+    const btns = Array.from(root.querySelectorAll('.swatch')) as HTMLButtonElement[];
+    btns.forEach((btn, idx) => {
+      btn.classList.toggle('selected', DEFAULT_SHIP_COLORS[idx] === selectedColor);
+    });
+  }
+}
+
+renderSwatches(colorSwatchesEl, () => {});
+renderSwatches(profileSwatchesEl, () => {});
+
+// ---------------------------------------------------------------------------
+// Trilingual Language System
+// ---------------------------------------------------------------------------
+
+function getConnLabel(): string {
+  if (connState === 'live') return t(currentLang, 'conn_live');
+  if (connState === 'http') return t(currentLang, 'conn_http');
+  if (connState === 'offline') return t(currentLang, 'conn_offline');
+  return t(currentLang, 'conn_connecting');
+}
+
+function updateAuthLabels(): void {
+  const shortName = currentUser?.displayName?.split(' ')[0] || lt('船長', '船长', 'Captain');
+  if (!currentUser) {
+    accountBtn.textContent = lt('登入', '登录', 'Sign In');
+    launchSignInBtn.textContent = t(currentLang, 'launch_google_signin');
+    lbSignInBtn.textContent = lt('以 Google 帳號登入', '以 Google 账号登录', 'Sign in with Google');
+    lbSignInBtn.classList.remove('hidden');
+    drawerSignOutBtn.classList.add('hidden');
+    leaderboardNote.textContent = lt(
+      '登入 Google 帳號即可查看跨海名人堂並保存航海聲望。',
+      '登录 Google 账号即可查看跨海名人堂并保存航海声望。',
+      'Sign in with Google to view the persistent Hall of Fame and save your renown.',
+    );
+    if (lastAuthStatusMode === 'guest') {
+      launchAuthStatus.textContent = t(currentLang, 'launch_guest_notice');
+    }
+  } else {
+    accountBtn.textContent = shortName;
+    launchSignInBtn.textContent = t(currentLang, 'launch_signed_in_as', { name: shortName });
+    lbSignInBtn.classList.add('hidden');
+    drawerSignOutBtn.classList.remove('hidden');
+    leaderboardNote.textContent = lt(
+      '萬洋四國即時風雲名人堂：',
+      '万洋四国即时风云名人堂：',
+      'Live Hall of Fame across the Myriad Sea:',
+    );
+    if (lastAuthStatusMode === 'signed') {
+      launchAuthStatus.textContent = lt(
+        '航海進度將自動保存至雲端船籍。',
+        '航海进度将自动保存至云端船籍。',
+        'Voyage progress saves automatically to your cloud registry.',
+      );
+    }
+  }
+}
+
+function updateMuteLabel(): void {
+  muteBtn.textContent = audio.isMuted()
+    ? t(currentLang, 'setting_audio_mute')
+    : lt('音效開', '音效开', 'Sound On');
+}
+
+function applyLanguage(): void {
+  document.documentElement.lang =
+    currentLang === 'zh-TW' ? 'zh-Hant' : currentLang === 'zh-CN' ? 'zh-Hans' : 'en';
+  document.title = `${t(currentLang, 'game_title')} — ${lt('幻想國度大航海', '幻想国度大航海', 'Fantatopia')}`;
+
+  document.querySelectorAll<HTMLButtonElement>('.lang-btn[data-lang]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.lang === currentLang);
+  });
+
+  // Launch Overlay
+  launchCrest.textContent = lt(
+    '⚓ 幻想國度・萬洋四國',
+    '⚓ 幻想国度・万洋四国',
+    '⚓ Fantatopia・Four Kingdoms',
+  );
+  launchTitle.textContent = t(currentLang, 'game_title');
+  launchSubtitle.textContent = t(currentLang, 'game_subtitle');
+  launchLore.textContent = t(currentLang, 'world_lore_intro');
+  featTrade.textContent = t(currentLang, 'launch_feature_trade');
+  featSects.textContent = t(currentLang, 'launch_feature_sects');
+  featShips.textContent = t(currentLang, 'launch_feature_ships');
+  labelCaptainName.textContent = t(currentLang, 'launch_captain_name');
+  captainNameInput.placeholder = t(currentLang, 'launch_captain_placeholder');
+  labelShipColor.textContent = t(currentLang, 'launch_ship_color');
+  setSailBtn.textContent = t(currentLang, 'launch_set_sail');
+  launchCodexLink.textContent = t(currentLang, 'launch_codex_link');
+  launchControlsStrip.innerHTML = [
+    `<span><kbd>W</kbd>/<kbd>S</kbd> ${lt('升降風帆', '升降风帆', 'Sails')}</span>`,
+    `<span><kbd>A</kbd>/<kbd>D</kbd> ${lt('操舵轉向', '操舵转向', 'Steer')}</span>`,
+    `<span><kbd>Q</kbd>/<kbd>E</kbd> ${lt('左右舷齊射', '左右舷齐射', 'Broadsides')}</span>`,
+    `<span><kbd>Shift</kbd> ${lt('護舷搶修', '护舷抢修', 'Brace')}</span>`,
+    `<span><kbd>F</kbd> ${lt('門派絕學', '门派绝学', 'Sect Art')}</span>`,
+  ].join('');
+
+  const fallbackSpan = authFallbackBanner.querySelector('span');
+  if (fallbackSpan) {
+    fallbackSpan.textContent = lt(
+      '此內嵌視窗無法開啟登入視窗，請於獨立瀏覽器分頁登入。',
+      '此内嵌窗口无法开启登录窗口，请于独立浏览器分页登录。',
+      'Sign-in popups are unavailable in this embedded frame. Open in a standalone browser tab to sign in.',
+    );
+  }
+  openBrowserLink.textContent = lt(
+    '於瀏覽器開啟並登入',
+    '于浏览器开启并登录',
+    'Open in browser tab',
+  );
+
+  // HUD static labels
+  lblTreasury.textContent = t(currentLang, 'hud_treasury');
+  lblCargo.textContent = t(currentLang, 'hud_salvage_silver');
+  lblHold.textContent = t(currentLang, 'hud_cargo_hold');
+  lblCores.textContent = t(currentLang, 'hud_demon_cores');
+  lblNotoriety.textContent = t(currentLang, 'hud_renown');
+  lblSunk.textContent = t(currentLang, 'hud_ships_sunk');
+  lblWind.textContent = t(currentLang, 'hud_wind');
+  seaChartBtn.textContent = `🗺️ ${t(currentLang, 'btnSeaChart')}`;
+  drawerToggleBtn.textContent = lt('航海日誌', '航海日志', "Captain's Log");
+  hudCodexLink.textContent = lt('圖鑑', '图鉴', 'Codex');
+  respawnTitle.textContent = lt('座艦沉沒！', '座舰沉没！', 'Vessel Sunk!');
+  hudConnPill.textContent = `● ${getConnLabel()}`;
+  hudEscortChip.textContent = `⚓ ${t(currentLang, 'escortHudLabel')} ${lastSelfShip?.escorts?.length ?? 0}/${MAX_ESCORTS}`;
+
+  // Phase 3: Boss Banner, Auto-Sail, Weather Pill & Sea Chart labels
+  bossBannerTitle.textContent = t(currentLang, 'bossBannerTitle');
+  bossCourseBtn.textContent = t(currentLang, 'bossSetCourse');
+  bossRewardHint.textContent = t(currentLang, 'bossRewardHint');
+  autoSailCancelBtn.textContent = lt('取消', '取消', 'Cancel');
+  seaChartTitle.textContent = t(currentLang, 'seaChartTitle');
+  seaChartSubtitle.textContent = t(currentLang, 'seaChartSubtitle');
+  seaChartEmptyHint.textContent = t(currentLang, 'seaChartClickPort');
+  seaChartCancelBtn.textContent = t(currentLang, 'seaChartCancelAuto');
+  updateWeatherHudPill(lastSnapshot?.timeOfDay ?? 0.18, lastSnapshot?.weather ?? 'clear', true);
+  if (autoSailTarget) {
+    updateAutoSailBanner();
+  }
+
+  // Bottom controls & touch labels
+  lblBtnPort.textContent = stripKeySuffix(t(currentLang, 'ctrl_port_fire'));
+  lblBtnStarboard.textContent = stripKeySuffix(t(currentLang, 'ctrl_starboard_fire'));
+  lblBtnBrace.textContent = stripKeySuffix(t(currentLang, 'ctrl_brace'));
+  btnPort.title = t(currentLang, 'ctrl_port_fire');
+  btnStarboard.title = t(currentLang, 'ctrl_starboard_fire');
+  btnBrace.title = t(currentLang, 'ctrl_brace');
+  btnSailUp.title = lt('揚帆加速 (W)', '扬帆加速 (W)', 'Raise Sails (W)');
+  btnSailDown.title = lt('收帆減速 (S)', '收帆减速 (S)', 'Lower Sails (S)');
+  touchFire.textContent = lt('齊射', '齐射', 'Fire');
+  touchSkill.textContent = lt('絕學', '绝学', 'Skill');
+
+  // Port modal tabs & headers
+  leavePortBtn.textContent = `⚓ ${t(currentLang, 'btn_leave_port')}`;
+  for (const tabId of PORT_TAB_IDS) {
+    const btn = document.getElementById(`tab-btn-${tabId}`);
+    if (btn) btn.textContent = t(currentLang, `tab_${tabId}`);
+  }
+
+  // Shipyard profile card
+  lblProfileTitle.textContent = lt('船長名籍與旗幟', '船长名籍与旗帜', 'Captain Registry & Flag');
+  lblProfileName.textContent = t(currentLang, 'launch_captain_name');
+  saveProfileBtn.textContent = lt('保存船籍設定', '保存船籍设定', 'Save Registry');
+
+  // Tavern, Codex Summary & Settings labels
+  codexSummaryTitle.textContent = t(currentLang, 'codexSummaryTitle');
+  lblCodexPorts.textContent = t(currentLang, 'codexPortsVisited');
+  lblCodexSects.textContent = t(currentLang, 'codexSectsLearned');
+  lblCodexFleet.textContent = t(currentLang, 'codexFleetSize');
+  lblLbTitle.textContent = t(currentLang, 'tavern_leaderboard_title');
+  lblTavernTitle.textContent = lt('酒館情報榜', '酒馆情报榜', 'Tavern Rumor Board');
+  tavernInput.placeholder = lt(
+    '在酒館情報榜留下航路見聞或商訊…',
+    '在酒馆情报榜留下航路见闻或商讯…',
+    'Share sailing sightings, trade rumors, or bounties…',
+  );
+  tavernPostBtn.textContent = lt('張貼海事情報', '张贴海事情报', 'Post Dispatch');
+  lblSettingsTitle.textContent = t(currentLang, 'settings_title');
+  lblShake.textContent = t(currentLang, 'setting_camera_shake');
+  lblReduceFlash.textContent = t(currentLang, 'setting_reduce_flash');
+  lblVolume.textContent = t(currentLang, 'setting_audio_volume');
+  drawerSignOutBtn.textContent = t(currentLang, 'launch_signout');
+
+  updateAuthLabels();
+  updateMuteLabel();
+
+  if (cachedLeaderboard.length > 0 || currentUser) {
+    renderLeaderboard(cachedLeaderboard);
+  }
+  if (cachedTavernPosts.length > 0 || currentUser) {
+    renderTavern(cachedTavernPosts);
+  }
+
+  oceanScene.setLanguage(currentLang);
+  lastPortRenderSig = '';
+  if (lastSnapshot) {
+    updateHud(lastSnapshot);
+  } else {
+    drawMinimap(createFallbackSnapshot(), null);
+  }
+  if (!portModal.classList.contains('hidden')) {
+    renderPortModalIfDirty(true);
+  }
+  if (isSeaChartOpen()) {
+    renderSeaChartLegend();
+    renderSeaChartInspector();
+    drawSeaChart(lastSnapshot ?? createFallbackSnapshot(), lastSelfShip);
+  }
+}
+
+document.querySelectorAll<HTMLButtonElement>('.lang-btn[data-lang]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const next = btn.dataset.lang;
+    if (next !== 'zh-TW' && next !== 'zh-CN' && next !== 'en') return;
+    currentLang = next;
+    try {
+      localStorage.setItem(STORAGE_LANG, next);
+    } catch {
+      // Ignore
+    }
+    applyLanguage();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Auth, Cloud Registry, Leaderboard & Tavern
+// ---------------------------------------------------------------------------
+
+function showAuthFallback(msg?: string): void {
+  if (isEmbeddedPreview() || msg) {
+    authFallbackBanner.classList.remove('hidden');
+  }
+  if (msg) {
+    lastAuthStatusMode = 'custom';
+    launchAuthStatus.textContent = msg;
+  }
+}
+
+async function handleSignInClick(): Promise<void> {
+  lastAuthStatusMode = 'custom';
+  launchAuthStatus.textContent = lt(
+    '正在開啟 Google 登入視窗…',
+    '正在开启 Google 登录窗口…',
+    'Opening Google Sign-In…',
+  );
+  const res = await signInWithGoogle();
+  if (res.needsExternalBrowser) {
+    showAuthFallback(
+      lt(
+        '請在獨立瀏覽器分頁開啟本遊戲以完成 Google 登入。',
+        '请在独立浏览器分页开启本游戏以完成 Google 登录。',
+        'Open this game in a standalone browser tab to complete Google Sign-In.',
+      ),
+    );
+    return;
+  }
+  if (!res.user && res.errorMessage) {
+    launchAuthStatus.textContent = sanitizeUiError(
+      res.errorMessage,
+      lt('登入已取消。', '登录已取消。', 'Sign-in cancelled.'),
+    );
+  }
+}
+
+launchSignInBtn.addEventListener('click', () => void handleSignInClick());
+lbSignInBtn.addEventListener('click', () => void handleSignInClick());
+accountBtn.addEventListener('click', () => {
+  if (currentUser) {
+    openPortModal('tavern');
+  } else {
+    void handleSignInClick();
+  }
+});
+drawerSignOutBtn.addEventListener('click', () => void signOutCaptain());
+
+watchAuth(async (user) => {
+  currentUser = user;
+  unsubLeaderboard?.();
+  unsubLeaderboard = null;
+  unsubTavern?.();
+  unsubTavern = null;
+
+  if (!user) {
+    lastAuthStatusMode = 'guest';
+    cachedLeaderboard = [];
+    cachedTavernPosts = [];
+    leaderboardList.innerHTML = '';
+    tavernList.innerHTML = '';
+    updateAuthLabels();
+    return;
+  }
+
+  lastAuthStatusMode = 'signed';
+  authFallbackBanner.classList.add('hidden');
+  updateAuthLabels();
+
+  try {
+    const profile = await ensureCaptainProfile(user, captainNameInput.value, selectedColor);
+    if (profile) {
+      captainNameInput.value = profile.captainName;
+      if (document.activeElement !== profileNameInput) {
+        profileNameInput.value = profile.captainName;
+      }
+      selectedColor = profile.shipColor;
+      syncAllSwatches();
+      try {
+        localStorage.setItem(STORAGE_NAME, profile.captainName);
+        localStorage.setItem(STORAGE_COLOR, profile.shipColor);
+      } catch {
+        // Ignore
+      }
+    }
+    const idToken = await user.getIdToken();
+    const syncRes = await fetch(apiUrl('api/captain/sync'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        captainName: captainNameInput.value,
+        shipColor: selectedColor,
+      }),
+    });
+    if (syncRes.ok && ws && ws.readyState === WebSocket.OPEN && hasLaunched) {
+      ws.send(
+        JSON.stringify({
+          type: 'join',
+          name: captainNameInput.value,
+          color: selectedColor,
+          idToken,
+        }),
+      );
+    } else if (syncRes.ok && transportMode === 'http' && hasLaunched) {
+      void joinViaHttp();
+    }
+  } catch {
+    // Profile sync will retry on next launch/action
+  }
+
+  try {
+    unsubLeaderboard = subscribeLeaderboard(
+      (entries) => {
+        cachedLeaderboard = entries;
+        renderLeaderboard(entries);
+      },
+      () => {
+        leaderboardList.innerHTML = `<li class="rank-item muted">${escapeHtml(
+          lt('暫無法載入名人堂。', '暂无法加载名人堂。', 'Hall of Fame is temporarily unavailable.'),
+        )}</li>`;
+      },
+    );
+  } catch {
+    // Ignore sync error
+  }
+
+  try {
+    unsubTavern = subscribeTavernPosts(
+      (posts) => {
+        cachedTavernPosts = posts;
+        renderTavern(posts);
+      },
+      () => {
+        tavernList.innerHTML = `<li class="tavern-item muted">${escapeHtml(
+          lt('暫無法載入酒館情報。', '暂无法加载酒馆情报。', 'Tavern board is temporarily unavailable.'),
+        )}</li>`;
+      },
+    );
+  } catch {
+    // Ignore sync error
+  }
+});
+
+function renderLeaderboard(entries: CaptainProfileData[]): void {
+  leaderboardList.innerHTML = '';
+  if (!currentUser) return;
+  if (entries.length === 0) {
+    leaderboardList.innerHTML = `<li class="rank-item muted">${escapeHtml(
+      lt('尚無船長名錄。', '尚无船长名录。', 'No captains recorded yet.'),
+    )}</li>`;
+    return;
+  }
+  entries.forEach((c, idx) => {
+    const li = document.createElement('li');
+    li.className = 'rank-item';
+    const row = document.createElement('div');
+    row.className = 'row-between';
+
+    const left = document.createElement('strong');
+    left.style.color = c.uid === currentUser?.uid ? '#6ee7b7' : '#f4eee1';
+    left.textContent = `#${idx + 1} ${c.captainName}`;
+
+    const right = document.createElement('span');
+    right.style.color = '#fbbf24';
+    right.textContent = `${t(currentLang, 'hud_renown')} ${c.notoriety}`;
+
+    row.append(left, right);
+    const sub = document.createElement('div');
+    sub.className = 'muted small';
+    sub.textContent = `${t(currentLang, 'hud_treasury')} ${formatTael(c.treasuryGold)} · ${t(
+      currentLang,
+      'hud_ships_sunk',
+    )} ${c.shipsSunk} · ${UPGRADE_LABELS.hull[currentLang]} Lv.${c.hullLevel}`;
+    li.append(row, sub);
+    leaderboardList.appendChild(li);
+  });
+}
+
+function renderTavern(posts: TavernPostRecord[]): void {
+  tavernList.innerHTML = '';
+  if (!currentUser) return;
+  if (posts.length === 0) {
+    tavernList.innerHTML = `<li class="tavern-item muted">${escapeHtml(
+      lt(
+        '酒館情報榜尚無貼文，快留下第一則航路情報！',
+        '酒馆情报榜尚无贴文，快留下第一则航路情报！',
+        'The Tavern board is quiet. Post the first rumor!',
+      ),
+    )}</li>`;
+    return;
+  }
+  for (const post of posts) {
+    const li = document.createElement('li');
+    li.className = 'tavern-item';
+    const head = document.createElement('div');
+    head.className = 'tavern-head';
+
+    const author = document.createElement('strong');
+    author.textContent = post.authorName;
+    head.appendChild(author);
+
+    if (currentUser && post.ownerId === currentUser.uid) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'link-danger';
+      del.textContent = lt('刪除', '删除', 'Remove');
+      del.addEventListener('click', () => {
+        void removeTavernPost(post.id).catch((e) => {
+          tavernMsg.textContent = sanitizeUiError(
+            e,
+            lt('無法刪除情報。', '无法删除情报。', 'Could not remove dispatch.'),
+          );
+        });
+      });
+      head.appendChild(del);
+    }
+
+    const body = document.createElement('p');
+    body.textContent = post.message;
+    li.append(head, body);
+    tavernList.appendChild(li);
+  }
+}
+
+saveProfileBtn.addEventListener('click', async () => {
+  const name = profileNameInput.value.trim().slice(0, 32);
+  if (!name) {
+    profileMsg.textContent = lt('請輸入船長名號。', '请输入船长名号。', 'Please enter a captain name.');
+    return;
+  }
+  profileMsg.textContent = lt('保存中…', '保存中…', 'Saving…');
+  captainNameInput.value = name;
+  try {
+    localStorage.setItem(STORAGE_NAME, name);
+    localStorage.setItem(STORAGE_COLOR, selectedColor);
+  } catch {
+    // Ignore
+  }
+
+  try {
+    if (currentUser) {
+      await saveCaptainCustomization(name, selectedColor);
+    }
+    if (transportMode === 'http' && myPlayerId) {
+      await fetch(apiUrl('api/mp/update-look'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playerId: myPlayerId, name, color: selectedColor }),
+      });
+    } else if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'update_look', name, color: selectedColor }));
+    }
+    profileMsg.textContent = currentUser
+      ? lt('船籍與旗幟已同步保存！', '船籍与旗帜已同步保存！', 'Captain registry saved to cloud!')
+      : lt(
+          '已更新本次航程名號與旗幟（登入可永久保存）。',
+          '已更新本次航程名号与旗帜（登录可永久保存）。',
+          'Updated name and colors for this voyage (sign in for cloud save).',
+        );
+  } catch (err) {
+    profileMsg.textContent = sanitizeUiError(
+      err,
+      lt('保存失敗，請稍後再試。', '保存失败，请稍后再试。', 'Could not save captain registry.'),
+    );
+  }
+});
+
+tavernForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = tavernInput.value.trim();
+  if (!msg) return;
+  tavernMsg.textContent = lt('張貼中…', '张贴中…', 'Posting…');
+  try {
+    const author = lastSelfShip?.name ?? captainNameInput.value;
+    await createTavernPost(author, msg);
+    tavernInput.value = '';
+    tavernMsg.textContent = lt('已張貼海事情報！', '已张贴海事情报！', 'Dispatch posted!');
+  } catch (err) {
+    tavernMsg.textContent = sanitizeUiError(
+      err,
+      lt('請先登入 Google 帳號後再張貼情報。', '请先登录 Google 账号后再张贴情报。', 'Sign in with Google to post dispatches.'),
+    );
+    showAuthFallback();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Networking (Primary Live Channel + Seamless Sea Chart Polling Fallback)
+// ---------------------------------------------------------------------------
+
+function setConnectionState(next: typeof connState): void {
+  connState = next;
+  hudConnPill.textContent = `● ${getConnLabel()}`;
+}
+
+function stopHttpPoll(): void {
+  if (httpPollTimer !== null) {
+    window.clearInterval(httpPollTimer);
+    httpPollTimer = null;
+  }
+}
+
+function applySnapshotFromServer(snap: WorldSnapshot): void {
+  lastSnapshot = snap;
+  oceanScene.ingestSnapshot(snap);
+  processSnapshotEvents(snap.events);
+  updateHud(snap);
+}
+
+function handlePortActionResult(res: PortActionResponse, actionType?: PortActionPayload['action']): void {
+  if (res.snapshot) {
+    if (typeof res.eventSeq === 'number') httpEventSeq = res.eventSeq;
+    applySnapshotFromServer(res.snapshot);
+  }
+
+  const resolvedAction = res.action ?? actionType;
+  if (res.ok) {
+    const msg = res.messageI18n ? loc(res.messageI18n, currentLang) : '';
+    if (msg) {
+      if (resolvedAction === 'interact_npc' || activePortTab === 'town') {
+        npcResultSeq += 1;
+        lastNpcResult = { text: msg, ok: true, seq: npcResultSeq };
+      }
+      // Actions that already emit a world event ('buy_ship', 'upgrade', 'learn_skill')
+      // still benefit from a clean immediate toast on market/crew/quest/equip/npc choices.
+      if (
+        resolvedAction !== 'buy_ship' &&
+        resolvedAction !== 'upgrade'
+      ) {
+        pushCallout(msg, resolvedAction === 'sell_good' || resolvedAction === 'claim_quest' ? 'bank' : 'info');
+      }
+    }
+    if (
+      resolvedAction === 'buy_good' ||
+      resolvedAction === 'sell_good' ||
+      resolvedAction === 'hire_crew' ||
+      resolvedAction === 'dismiss_crew' ||
+      resolvedAction === 'accept_quest' ||
+      resolvedAction === 'equip_skill'
+    ) {
+      audio.playPickup();
+    } else if (resolvedAction === 'claim_quest') {
+      audio.playBank();
+    }
+  } else {
+    const errMsg = sanitizeUiError(
+      res.error,
+      lt('無法執行此操作。', '无法执行此操作。', 'Action unavailable.'),
+    );
+    if (resolvedAction === 'interact_npc' || activePortTab === 'town') {
+      npcResultSeq += 1;
+      lastNpcResult = { text: errMsg, ok: false, seq: npcResultSeq };
+    }
+    pushCallout(errMsg, 'sink');
+  }
+
+  if (!portModal.classList.contains('hidden')) {
+    renderPortModalIfDirty(true);
+  }
+}
+
+async function sendPortAction(payload: PortActionPayload): Promise<void> {
+  audio.unlock();
+  if (!myPlayerId) {
+    pushCallout(lt('尚未連入海域。', '尚未连入海域。', 'Not connected to the sea yet.'), 'info');
+    return;
+  }
+
+  if (transportMode === 'ws' && ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'port_action', payload }));
+    return;
+  }
+
+  try {
+    const res = await fetch(apiUrl('api/mp/action'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId: myPlayerId, payload }),
+    });
+    const data = (await res.json()) as PortActionResponse;
+    handlePortActionResult(data, payload.action);
+  } catch {
+    pushCallout(
+      lt('暫無法聯繫港務司，請稍後再試。', '暂无法联系港务司，请稍后再试。', 'Unable to reach harbor desk. Try again.'),
+      'sink',
+    );
+  }
+}
+
+async function joinViaHttp(): Promise<void> {
+  transportMode = 'http';
+  stopHttpPoll();
+  setConnectionState('connecting');
+
+  let idToken: string | undefined;
+  if (currentUser) {
+    try {
+      idToken = await currentUser.getIdToken();
+    } catch {
+      // Guest fallback
+    }
+  }
+
+  try {
+    const res = await fetch(apiUrl('api/mp/join'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        playerId: myPlayerId ?? undefined,
+        name: captainNameInput.value.trim() || 'Captain',
+        color: selectedColor,
+        idToken,
+      }),
+    });
+    if (!res.ok) throw new Error('Join failed');
+    const data = (await res.json()) as {
+      playerId: string;
+      eventSeq: number;
+      snapshot: WorldSnapshot;
+    };
+    myPlayerId = data.playerId;
+    httpEventSeq = data.eventSeq;
+    oceanScene.setLocalPlayerId(myPlayerId);
+    setConnectionState('http');
+    applySnapshotFromServer(data.snapshot);
+
+    httpPollTimer = window.setInterval(async () => {
+      if (!hasLaunched || !myPlayerId) return;
+      try {
+        const pr = await fetch(
+          apiUrl(`api/mp/state?playerId=${encodeURIComponent(myPlayerId)}&since=${httpEventSeq}`),
+          { cache: 'no-store' },
+        );
+        if (!pr.ok) return;
+        const pdata = (await pr.json()) as { eventSeq: number; snapshot: WorldSnapshot };
+        httpEventSeq = pdata.eventSeq;
+        setConnectionState('http');
+        applySnapshotFromServer(pdata.snapshot);
+      } catch {
+        setConnectionState('connecting');
+      }
+    }, 120);
+  } catch {
+    setConnectionState('offline');
+    if (hasLaunched && !httpPollTimer) {
+      window.setTimeout(() => {
+        if (hasLaunched && !myPlayerId && transportMode === 'http') {
+          void joinViaHttp();
+        }
+      }, 900);
+    }
+  }
+}
+
+async function connectAndJoin(): Promise<void> {
+  if (transportMode === 'http') {
+    await joinViaHttp();
+    return;
+  }
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+    ws.close();
+  }
+  const socket = new WebSocket(wsEndpointUrl());
+  ws = socket;
+  let welcomed = false;
+  let opened = false;
+  setConnectionState('connecting');
+
+  const fallbackTimer = window.setTimeout(() => {
+    if (!welcomed && ws === socket && hasLaunched) {
+      socket.close();
+      void joinViaHttp();
+    }
+  }, 1900);
+
+  socket.addEventListener('open', async () => {
+    opened = true;
+    transportMode = 'ws';
+    setConnectionState('live');
+    let idToken: string | undefined;
+    if (currentUser) {
+      try {
+        idToken = await currentUser.getIdToken();
+      } catch {
+        // Proceed as guest
+      }
+    }
+    socket.send(
+      JSON.stringify({
+        type: 'join',
+        name: captainNameInput.value.trim() || 'Captain',
+        color: selectedColor,
+        idToken,
+      }),
+    );
+  });
+
+  socket.addEventListener('message', (ev) => {
+    let msg: {
+      type: string;
+      playerId?: string;
+      snapshot?: WorldSnapshot;
+      ok?: boolean;
+      action?: PortActionPayload['action'];
+      kind?: UpgradeKind;
+      level?: number;
+      error?: string;
+      messageI18n?: LocalizedText;
+    };
+    try {
+      msg = JSON.parse(String(ev.data));
+    } catch {
+      return;
+    }
+
+    if (msg.type === 'welcome' && msg.playerId) {
+      welcomed = true;
+      window.clearTimeout(fallbackTimer);
+      myPlayerId = msg.playerId;
+      oceanScene.setLocalPlayerId(myPlayerId);
+      setConnectionState('live');
+    } else if (msg.type === 'snapshot' && msg.snapshot) {
+      applySnapshotFromServer(msg.snapshot);
+    } else if (msg.type === 'port_action_result') {
+      handlePortActionResult(
+        {
+          ok: Boolean(msg.ok),
+          action: msg.action,
+          error: msg.error,
+          messageI18n: msg.messageI18n,
+        },
+        msg.action,
+      );
+    } else if (msg.type === 'upgrade_result') {
+      if (msg.ok && msg.kind) {
+        pushCallout(
+          `${UPGRADE_LABELS[msg.kind][currentLang]} Lv.${msg.level}`,
+          'bank',
+        );
+      } else if (msg.error) {
+        pushCallout(sanitizeUiError(msg.error, lt('無法強化。', '无法强化。', 'Upgrade unavailable.')), 'sink');
+      }
+    }
+  });
+
+  socket.addEventListener('error', () => {
+    if (!welcomed && ws === socket && hasLaunched) {
+      window.clearTimeout(fallbackTimer);
+      void joinViaHttp();
+    }
+  });
+
+  socket.addEventListener('close', () => {
+    window.clearTimeout(fallbackTimer);
+    if (!welcomed && hasLaunched && transportMode === 'ws') {
+      void joinViaHttp();
+      return;
+    }
+    if (transportMode === 'ws' && opened) {
+      setConnectionState('connecting');
+      if (hasLaunched) {
+        window.setTimeout(() => {
+          if (ws === socket && transportMode === 'ws') void connectAndJoin();
+        }, 2000);
+      }
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Launch Flow
+// ---------------------------------------------------------------------------
+
+setSailBtn.addEventListener('click', () => {
+  audio.unlock();
+  const safeName = captainNameInput.value.trim().slice(0, 32) || lt('海商浪人', '海商浪人', 'Free Captain');
+  captainNameInput.value = safeName;
+  profileNameInput.value = safeName;
+  try {
+    localStorage.setItem(STORAGE_NAME, safeName);
+    localStorage.setItem(STORAGE_COLOR, selectedColor);
+  } catch {
+    // Ignore
+  }
+
+  hasLaunched = true;
+  launchOverlay.classList.add('hidden');
+  canvas.focus({ preventScroll: true });
+  hud.classList.remove('hidden');
+  drawMinimap(createFallbackSnapshot(), null);
+  void connectAndJoin();
+});
+setSailBtn.focus();
+
+// ---------------------------------------------------------------------------
+// Helm, Broadside & Sect Skill Controls
+// ---------------------------------------------------------------------------
+
+function isPortModalOpen(): boolean {
+  return !portModal.classList.contains('hidden');
+}
+
+function getDockedPort(ship: SerializedShip | null): PortDef | null {
+  if (!ship) return null;
+  if (ship.dockedPortId && PORT_BY_ID[ship.dockedPortId] && !PORT_BY_ID[ship.dockedPortId].isDiscoveryOnly) {
+    return PORT_BY_ID[ship.dockedPortId];
+  }
+  return findNearestDockablePort(ship.x, ship.z, PORTS);
+}
+
+function triggerSectSkillInput(): void {
+  audio.unlock();
+  if (!lastSelfShip || !lastSelfShip.alive) return;
+  const equipped = lastSelfShip.sectSkill;
+  const def = equipped ? SECT_SKILLS[equipped] : null;
+  if (!def || def.passive) {
+    const now = performance.now();
+    if (now - lastSkillToastAt > 1200) {
+      lastSkillToastAt = now;
+      pushCallout(t(currentLang, 'ctrl_skill_none'), 'info');
+    }
+    return;
+  }
+  pendingUseSkill = true;
+  sendInput();
+}
+
+function sendInput(extra: Record<string, unknown> = {}): void {
+  if (!myPlayerId) return;
+
+  const modalOpen = isPortModalOpen();
+  const hasManualHelmKey =
+    !modalOpen &&
+    (keys.has('KeyA') ||
+      keys.has('KeyD') ||
+      keys.has('ArrowLeft') ||
+      keys.has('ArrowRight') ||
+      keys.has('KeyW') ||
+      keys.has('KeyS') ||
+      keys.has('ArrowUp') ||
+      keys.has('ArrowDown') ||
+      touchRudder !== 0);
+
+  if (hasManualHelmKey && autoSailTarget) {
+    cancelAutoSail(false);
+  }
+
+  let rudder = modalOpen ? 0 : touchRudder;
+  if (!modalOpen) {
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) rudder += 1;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) rudder -= 1;
+  }
+
+  const autoExtra: Record<string, unknown> = {};
+  if (!modalOpen && !hasManualHelmKey && autoSailTarget && lastSelfShip && lastSelfShip.alive) {
+    const resolved = resolveAutoSailTarget(autoSailTarget);
+    if (!resolved) {
+      cancelAutoSail(true);
+    } else {
+      if (autoSailTarget.kind === 'boss') {
+        oceanScene.setWaypoint(resolved.x, resolved.z);
+      }
+      const dx = resolved.x - lastSelfShip.x;
+      const dz = resolved.z - lastSelfShip.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (resolved.port) {
+        const arrivalDist = (resolved.port.harborRadius || 120) * 0.85;
+        if (dist <= arrivalDist || lastSelfShip.dockedPortId === resolved.port.id) {
+          rudder = 0;
+          autoExtra.sailLevelTarget = 0;
+          pushCallout(t(currentLang, 'autoSailArrived', { target: resolved.name }), 'bank');
+          cancelAutoSail(true);
+        }
+      } else if (resolved.boss && dist <= 135) {
+        rudder = 0;
+        pushCallout(t(currentLang, 'autoSailArrived', { target: resolved.name }), 'info');
+        cancelAutoSail(true);
+      } else if (autoSailTarget.kind === 'encounter' && dist <= 115) {
+        rudder = 0;
+        pushCallout(t(currentLang, 'autoSailArrived', { target: resolved.name }), 'info');
+        cancelAutoSail(true);
+      }
+
+      if (autoSailTarget && dist > 1) {
+        let vx = dx / dist;
+        let vz = dz / dist;
+
+        // Gentle whirlpool avoidance while under Auto-Sail
+        for (const wp of WHIRLPOOLS) {
+          const wdx = lastSelfShip.x - wp.x;
+          const wdz = lastSelfShip.z - wp.z;
+          const wDist = Math.hypot(wdx, wdz);
+          const avoidRadius = wp.radius * 1.4;
+          if (wDist < avoidRadius && wDist > 0.5) {
+            const push = ((avoidRadius - wDist) / avoidRadius) * 1.85;
+            vx += (wdx / wDist) * push;
+            vz += (wdz / wDist) * push;
+          }
+        }
+
+        let desiredHeading = Math.atan2(vx, vz);
+
+        // Gentle coastline lookahead so Auto-Sail smoothly rounds capes and islands
+        const lookDist = 140;
+        if (
+          isLandWorld(
+            lastSelfShip.x + Math.sin(desiredHeading) * lookDist,
+            lastSelfShip.z + Math.cos(desiredHeading) * lookDist,
+          )
+        ) {
+          const leftH = desiredHeading + 0.65;
+          const rightH = desiredHeading - 0.65;
+          const leftBlocked = isLandWorld(
+            lastSelfShip.x + Math.sin(leftH) * lookDist,
+            lastSelfShip.z + Math.cos(leftH) * lookDist,
+          );
+          const rightBlocked = isLandWorld(
+            lastSelfShip.x + Math.sin(rightH) * lookDist,
+            lastSelfShip.z + Math.cos(rightH) * lookDist,
+          );
+          if (!leftBlocked && rightBlocked) {
+            desiredHeading = leftH;
+          } else if (!rightBlocked && leftBlocked) {
+            desiredHeading = rightH;
+          } else if (!leftBlocked && !rightBlocked) {
+            const dLeft = Math.abs(normalizeAngle(leftH - lastSelfShip.heading));
+            const dRight = Math.abs(normalizeAngle(rightH - lastSelfShip.heading));
+            desiredHeading = dLeft <= dRight ? leftH : rightH;
+          } else {
+            const wideLeft = desiredHeading + 1.25;
+            const wideRight = desiredHeading - 1.25;
+            const wideLeftBlocked = isLandWorld(
+              lastSelfShip.x + Math.sin(wideLeft) * lookDist,
+              lastSelfShip.z + Math.cos(wideLeft) * lookDist,
+            );
+            desiredHeading = !wideLeftBlocked ? wideLeft : wideRight;
+          }
+        }
+
+        const diff = normalizeAngle(desiredHeading - lastSelfShip.heading);
+        if (diff > 0.07) rudder = 1;
+        else if (diff < -0.07) rudder = -1;
+        else rudder = 0;
+
+        if (lastSelfShip.sailLevel !== 2 && extra.sailLevelTarget === undefined) {
+          autoExtra.sailLevelTarget = 2;
+        }
+        updateAutoSailBanner(resolved.name, dist);
+      }
+    }
+  }
+
+  rudder = Math.max(-1, Math.min(1, rudder));
+
+  const useSkill = pendingUseSkill;
+  pendingUseSkill = false;
+
+  const payload: Record<string, unknown> = {
+    rudder,
+    useSkill,
+    ...autoExtra,
+    ...extra,
+  };
+
+  if (transportMode === 'http') {
+    const hasAction = Object.keys(extra).length > 0 || Object.keys(autoExtra).length > 0 || useSkill;
+    const now = performance.now();
+    if (!hasAction && rudder === lastHttpRudderSent && now - lastHttpInputAt < 100) {
+      return;
+    }
+    if (!hasAction && rudder === lastHttpRudderSent) {
+      return;
+    }
+    lastHttpRudderSent = rudder;
+    lastHttpInputAt = now;
+    void fetch(apiUrl('api/mp/input'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId: myPlayerId, ...payload }),
+    }).catch(() => {});
+    return;
+  }
+
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ type: 'input', ...payload }));
+}
+
+document.addEventListener(
+  'keydown',
+  (e) => {
+    if (!hasLaunched) return;
+    if (e.key !== 'Tab' && e.code !== 'Tab') return;
+    if (isPortModalOpen()) return;
+    const active = document.activeElement as HTMLElement | null;
+    const tag = active?.tagName;
+    if ((tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') && active?.offsetParent !== null) {
+      return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    audio.unlock();
+    toggleSeaChartModal();
+  },
+  true,
+);
+
+window.addEventListener('keydown', (e) => {
+  if (!hasLaunched) {
+    if (e.code === 'Enter' && document.activeElement !== captainNameInput) {
+      setSailBtn.click();
+    }
+    return;
+  }
+
+  if (e.code === 'Escape') {
+    if (isSeaChartOpen()) {
+      e.preventDefault();
+      closeSeaChartModal();
+      return;
+    }
+    if (isPortModalOpen()) {
+      e.preventDefault();
+      closePortModal();
+      return;
+    }
+  }
+
+  const tag = (document.activeElement as HTMLElement | null)?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+  if (e.code === 'KeyM' && !isPortModalOpen()) {
+    e.preventDefault();
+    audio.unlock();
+    toggleSeaChartModal();
+    return;
+  }
+
+  if (isPortModalOpen() || isSeaChartOpen()) {
+    // Keep ship safe and steady while browsing harbor services or sea chart
+    return;
+  }
+
+  if (e.code === 'Enter' || e.code === 'KeyR') {
+    const docked = getDockedPort(lastSelfShip);
+    if (docked) {
+      e.preventDefault();
+      openPortModal('town');
+    }
+    return;
+  }
+
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+    e.preventDefault();
+  }
+
+  if (!keys.has(e.code)) {
+    keys.add(e.code);
+    if (
+      autoSailTarget &&
+      (e.code === 'KeyA' ||
+        e.code === 'KeyD' ||
+        e.code === 'ArrowLeft' ||
+        e.code === 'ArrowRight' ||
+        e.code === 'KeyW' ||
+        e.code === 'KeyS' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown')
+    ) {
+      cancelAutoSail(false);
+    }
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') sendInput({ sailStepDelta: 1 });
+    else if (e.code === 'KeyS' || e.code === 'ArrowDown') sendInput({ sailStepDelta: -1 });
+    else if (e.code === 'KeyQ') sendInput({ firePort: true });
+    else if (e.code === 'KeyE') sendInput({ fireStarboard: true });
+    else if (e.code === 'Space') sendInput({ fireAuto: true });
+    else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') sendInput({ brace: true });
+    else if (e.code === 'KeyF') triggerSectSkillInput();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+});
+
+window.setInterval(() => {
+  if (hasLaunched && myPlayerId) {
+    sendInput();
+  }
+}, 100);
+
+// Action Bar & Touch Controls
+btnPort.addEventListener('click', () => {
+  audio.unlock();
+  sendInput({ firePort: true });
+});
+btnStarboard.addEventListener('click', () => {
+  audio.unlock();
+  sendInput({ fireStarboard: true });
+});
+btnBrace.addEventListener('click', () => {
+  audio.unlock();
+  sendInput({ brace: true });
+});
+btnSkill.addEventListener('click', () => triggerSectSkillInput());
+btnSailUp.addEventListener('click', () => {
+  audio.unlock();
+  if (autoSailTarget) cancelAutoSail(false);
+  sendInput({ sailStepDelta: 1 });
+});
+btnSailDown.addEventListener('click', () => {
+  audio.unlock();
+  if (autoSailTarget) cancelAutoSail(false);
+  sendInput({ sailStepDelta: -1 });
+});
+touchFire.addEventListener('click', () => {
+  audio.unlock();
+  sendInput({ fireAuto: true });
+});
+touchSkill.addEventListener('click', () => triggerSectSkillInput());
+
+const bindHold = (el: HTMLElement, val: number) => {
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    audio.unlock();
+    if (autoSailTarget) cancelAutoSail(false);
+    touchRudder = val;
+  });
+  const clear = () => {
+    if (touchRudder === val) touchRudder = 0;
+  };
+  el.addEventListener('pointerup', clear);
+  el.addEventListener('pointercancel', clear);
+  el.addEventListener('pointerleave', clear);
+};
+bindHold(touchLeft, 1);
+bindHold(touchRight, -1);
+
+// HUD Icon & Settings Controls
+enterPortBtn.addEventListener('click', () => {
+  audio.unlock();
+  openPortModal('town');
+});
+bossCourseBtn.addEventListener('click', () => {
+  audio.unlock();
+  startAutoSail({ kind: 'boss' });
+});
+autoSailCancelBtn.addEventListener('click', () => {
+  audio.unlock();
+  cancelAutoSail(false);
+});
+seaChartBtn.addEventListener('click', () => {
+  audio.unlock();
+  toggleSeaChartModal();
+});
+minimapCanvas.style.cursor = 'pointer';
+minimapCanvas.addEventListener('click', () => {
+  audio.unlock();
+  openSeaChartModal();
+});
+hudMarketTicker.addEventListener('click', () => {
+  audio.unlock();
+  const mev = lastSnapshot?.marketEvent;
+  if (mev) {
+    selectedChartTarget = { kind: 'port', portId: mev.portId };
+  }
+  openSeaChartModal();
+});
+hudEncounterTicker.addEventListener('click', () => {
+  audio.unlock();
+  startAutoSail({ kind: 'encounter' });
+});
+seaChartCloseBtn.addEventListener('click', () => closeSeaChartModal());
+seaChartModal.addEventListener('click', (e) => {
+  if (e.target === seaChartModal) {
+    closeSeaChartModal();
+  }
+});
+seaChartSailBtn.addEventListener('click', () => {
+  audio.unlock();
+  if (selectedChartTarget) {
+    startAutoSail(selectedChartTarget);
+  }
+});
+seaChartCancelBtn.addEventListener('click', () => {
+  audio.unlock();
+  cancelAutoSail(false);
+});
+seaChartCanvas.addEventListener('click', (e) => handleSeaChartClick(e));
+
+drawerToggleBtn.addEventListener('click', () => {
+  audio.unlock();
+  if (isPortModalOpen() && activePortTab === 'tavern') {
+    closePortModal();
+  } else {
+    openPortModal('tavern');
+  }
+});
+hudQuestChip.addEventListener('click', () => {
+  audio.unlock();
+  openPortModal('quests');
+});
+leavePortBtn.addEventListener('click', () => closePortModal());
+
+portModal.addEventListener('click', (e) => {
+  const target = e.target as HTMLElement | null;
+  if (target && target.classList.contains('port-modal-backdrop')) {
+    closePortModal();
+  }
+});
+
+portTabsNav.querySelectorAll<HTMLButtonElement>('.port-tab-btn[data-port-tab]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.portTab as PortTabId | undefined;
+    if (tab && PORT_TAB_IDS.includes(tab)) {
+      activatePortTab(tab);
+    }
+  });
+});
+
+muteBtn.addEventListener('click', () => {
+  audio.unlock();
+  audio.setMuted(!audio.isMuted());
+  updateMuteLabel();
+});
+shakeSlider.addEventListener('input', () => {
+  shakeVal.textContent = shakeSlider.value;
+  const v = Number(shakeSlider.value);
+  oceanScene.setAccessibility({ shakeStrength: v / 100 });
+  try {
+    localStorage.setItem(STORAGE_SHAKE, String(v));
+  } catch {
+    // Ignore
+  }
+});
+reduceFlashCb.addEventListener('change', () => {
+  oceanScene.setAccessibility({ reduceFlash: reduceFlashCb.checked });
+  try {
+    localStorage.setItem(STORAGE_FLASH, reduceFlashCb.checked ? '1' : '0');
+  } catch {
+    // Ignore
+  }
+});
+volSlider.addEventListener('input', () => {
+  volVal.textContent = volSlider.value;
+  const v = Number(volSlider.value);
+  audio.setVolume(v / 100);
+  try {
+    localStorage.setItem(STORAGE_VOLUME, String(v));
+  } catch {
+    // Ignore
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Port Town & Captain's Log Modal (6 Complete Tabs)
+// ---------------------------------------------------------------------------
+
+function openPortModal(tab: PortTabId = 'town'): void {
+  keys.clear();
+  touchRudder = 0;
+  sendInput({ rudder: 0 });
+
+  const docked = getDockedPort(lastSelfShip);
+  if (docked) {
+    oceanScene.focusPortPreview(docked);
+    lastPreviewPortId = docked.id;
+    if (!selectedBuildingId || !docked.buildings.some((b) => b.id === selectedBuildingId)) {
+      selectedBuildingId = docked.buildings[0]?.id ?? null;
+    }
+  } else {
+    oceanScene.focusPortPreview(null);
+    lastPreviewPortId = null;
+  }
+
+  portModal.classList.remove('hidden');
+  if (lastSelfShip && document.activeElement !== profileNameInput) {
+    profileNameInput.value = lastSelfShip.name;
+  }
+  activatePortTab(tab);
+}
+
+function closePortModal(): void {
+  portModal.classList.add('hidden');
+  oceanScene.focusPortPreview(null);
+  lastPreviewPortId = null;
+  canvas.focus({ preventScroll: true });
+}
+
+function activatePortTab(tab: PortTabId): void {
+  activePortTab = tab;
+  for (const id of PORT_TAB_IDS) {
+    const btn = document.getElementById(`tab-btn-${id}`);
+    const panel = document.getElementById(`port-panel-${id}`);
+    btn?.classList.toggle('active', id === tab);
+    panel?.classList.toggle('hidden', id !== tab);
+  }
+  renderPortModalIfDirty(true);
+}
+
+function getQuestTargetCount(q: QuestDef): number {
+  if (q.kind === 'trade') return q.goodQty ?? 1;
+  if (q.kind === 'bounty') return q.targetCount ?? 1;
+  return 1;
+}
+
+function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): string {
+  if (!me) return `none|${activePortTab}|${currentLang}|${port?.id ?? ''}`;
+  return [
+    activePortTab,
+    currentLang,
+    port?.id ?? '',
+    selectedBuildingId ?? '',
+    me.treasuryGold,
+    me.cargoUsed,
+    me.cargoCap,
+    JSON.stringify(me.cargoItems),
+    me.shipClass,
+    me.hullUpgrade,
+    me.cannonUpgrade,
+    me.sailUpgrade,
+    me.crew.join(','),
+    me.crewCap,
+    (me.escorts ?? []).join(','),
+    lastSnapshot?.marketEvent?.id ?? '',
+    me.sectSkill ?? '',
+    me.learnedSkills.join(','),
+    me.visitedEvents.join(','),
+    me.activeQuestId ?? '',
+    me.questProgress,
+    me.discoveries.join(','),
+    me.demonCores,
+    me.inSafeHarbor ? 1 : 0,
+    port ? (me.kingdomRep?.[port.kingdom] ?? 0) : 0,
+    lastNpcResult?.seq ?? 0,
+  ].join('|');
+}
+
+function updatePortHeaderMeta(me: SerializedShip | null, port: PortDef | null): void {
+  if (port) {
+    portModalKingdom.textContent = loc(port.kingdomName, currentLang);
+    portModalName.textContent = `${loc(port.name, currentLang)}${
+      port.kingdom === 'outlaw' ? ` · ${t(currentLang, 'badge_outlaw_cove')}` : ''
+    }`;
+    portModalTagline.textContent = loc(port.tagline, currentLang);
+
+    const rep = me?.kingdomRep?.[port.kingdom] ?? 0;
+    const rank = getKingdomRank(rep);
+    let repText = `${t(currentLang, 'repLabel')}：${loc(rank.titleI18n, currentLang)} (${rep})`;
+    if (rank.discountPct > 0) {
+      repText += ` · ${t(currentLang, 'repPerkFmt')
+        .replace('{disc}', String(rank.discountPct))
+        .replace('{bonus}', String(rank.bonusPct))}`;
+    }
+    if (rank.freeRepair) {
+      repText += ` · ${t(currentLang, 'repFreeRepair')}`;
+    }
+    portRepBadge.textContent = repText;
+    portRepBadge.classList.remove('hidden');
+  } else {
+    portModalKingdom.textContent = lt('航海日誌', '航海日志', "Captain's Log");
+    portModalName.textContent = lt('萬洋外海', '万洋外海', 'Open Myriad Sea');
+    portModalTagline.textContent = lt(
+      '航入任意港口光環內即可進行城內拜訪、特產交易與購艦改裝',
+      '航入任意港口光环内即可进行城内拜访、特产交易与购舰改装',
+      'Sail inside any harbor ring to visit sects, trade goods, or commission vessels.',
+    );
+    portRepBadge.textContent = '';
+    portRepBadge.classList.add('hidden');
+  }
+
+  const treasury = me?.treasuryGold ?? 0;
+  const used = me ? cargoUsedCount(me.cargoItems) : 0;
+  const cap = me?.cargoCap ?? SHIP_CLASSES.skiff.cargoCap;
+  const cores = me?.demonCores ?? 0;
+
+  portModalTreasury.textContent = `${t(currentLang, 'hud_treasury')} ${formatTael(treasury)}`;
+  portModalCargo.textContent = `${t(currentLang, 'hud_cargo_hold')} ${used} / ${cap}`;
+  portModalCores.textContent = `${t(currentLang, 'hud_demon_cores')} ${cores}`;
+}
+
+function renderPortModalIfDirty(force = false): void {
+  const me = lastSelfShip;
+  const port = getDockedPort(me);
+
+  // Keep camera preview synced if player drifts out of a port while modal is open
+  if ((port?.id ?? null) !== lastPreviewPortId) {
+    oceanScene.focusPortPreview(port);
+    lastPreviewPortId = port?.id ?? null;
+  }
+
+  updatePortHeaderMeta(me, port);
+
+  const sig = computePortRenderSig(me, port);
+  if (!force && sig === lastPortRenderSig) return;
+  lastPortRenderSig = sig;
+
+  if (!me) {
+    return;
+  }
+
+  switch (activePortTab) {
+    case 'town':
+      renderTownTab(me, port);
+      break;
+    case 'market':
+      renderMarketTab(me, port);
+      break;
+    case 'shipyard':
+      renderShipyardTab(me, port);
+      break;
+    case 'crew':
+      renderCrewTab(me, port);
+      break;
+    case 'quests':
+      renderQuestsTab(me);
+      break;
+    case 'tavern':
+      renderDiscoveriesCard(me);
+      break;
+  }
+}
+
+function renderLearnedSkillsBar(me: SerializedShip): void {
+  learnedSkillsBar.innerHTML = '';
+  const heading = document.createElement('span');
+  heading.className = 'muted small';
+  heading.style.fontWeight = '700';
+  heading.style.marginRight = '4px';
+  heading.textContent = `${t(currentLang, 'town_sect_arsenal')}：`;
+  learnedSkillsBar.appendChild(heading);
+
+  if (me.learnedSkills.length === 0) {
+    const none = document.createElement('span');
+    none.className = 'muted small';
+    none.textContent = t(currentLang, 'ctrl_skill_none');
+    learnedSkillsBar.appendChild(none);
+    return;
+  }
+
+  for (const skillId of me.learnedSkills) {
+    const skill = SECT_SKILLS[skillId];
+    if (!skill) continue;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const isEquipped = !skill.passive && me.sectSkill === skillId;
+    btn.className = `skill-chip${isEquipped || skill.passive ? ' active' : ''}`;
+    btn.style.borderColor = isEquipped || skill.passive ? skill.color : '';
+    btn.title = `${loc(skill.sectName, currentLang)} — ${loc(skill.desc, currentLang)}`;
+
+    if (skill.passive) {
+      btn.textContent = `${loc(skill.name, currentLang)} · ${t(currentLang, 'skill_passive_always')}`;
+      btn.disabled = true;
+      btn.style.cursor = 'default';
+    } else if (isEquipped) {
+      btn.textContent = `✓ ${loc(skill.name, currentLang)} · ${t(currentLang, 'skill_equipped')}`;
+      btn.disabled = true;
+      btn.style.cursor = 'default';
+    } else {
+      btn.textContent = `${loc(skill.name, currentLang)} · ${t(currentLang, 'skill_equip')}`;
+      btn.addEventListener('click', () => {
+        void sendPortAction({ action: 'equip_skill', skillId });
+      });
+    }
+    learnedSkillsBar.appendChild(btn);
+  }
+}
+
+function renderDockRequiredNotice(container: HTMLElement): void {
+  const portNames = PORTS.filter((p) => !p.isDiscoveryOnly)
+    .map((p) => loc(p.name, currentLang))
+    .join(currentLang === 'en' ? ', ' : '、');
+  container.innerHTML = `<div class="modal-card"><p class="npc-greeting">${escapeHtml(
+    lt(
+      '目前航行於萬洋外海，請駛入任一港口光環內即可拜訪名勝與交易。',
+      '目前航行于万洋外海，请驶入任一港口光环内即可拜访名胜与交易。',
+      'You are currently at sea. Sail into any harbor ring to visit town landmarks and trade.',
+    ),
+  )}</p><p class="muted" style="margin-top:8px;">${escapeHtml(
+    `${lt('可停泊港口', '可停泊港口', 'Dockable Ports')}：${portNames}`,
+  )}</p></div>`;
+}
+
+function renderTownTab(me: SerializedShip, port: PortDef | null): void {
+  portBuildingList.innerHTML = '';
+  npcHeader.innerHTML = '';
+  npcGreeting.textContent = '';
+  npcLore.textContent = '';
+  npcChoices.innerHTML = '';
+
+  if (lastNpcResult) {
+    npcResultBox.classList.remove('hidden');
+    npcResultBox.textContent = lastNpcResult.text;
+    npcResultBox.style.background = lastNpcResult.ok
+      ? 'rgba(52, 211, 153, 0.18)'
+      : 'rgba(200, 62, 50, 0.22)';
+    npcResultBox.style.borderColor = lastNpcResult.ok
+      ? 'rgba(52, 211, 153, 0.55)'
+      : 'rgba(239, 68, 68, 0.65)';
+    npcResultBox.style.color = lastNpcResult.ok ? '#d1fae5' : '#fecaca';
+  } else {
+    npcResultBox.classList.add('hidden');
+  }
+
+  if (!port || port.buildings.length === 0) {
+    renderDockRequiredNotice(portBuildingList);
+    npcGreeting.textContent = t(currentLang, 'town_select_building');
+    npcLore.textContent = lt(
+      '已習得的門派絕學仍可在此隨時檢視或切換裝備。',
+      '已习得的门派绝学仍可在此随时检视或切换装备。',
+      'You can still inspect or switch your learned sect arts below while at sea.',
+    );
+    renderLearnedSkillsBar(me);
+    return;
+  }
+
+  if (!selectedBuildingId || !port.buildings.some((b) => b.id === selectedBuildingId)) {
+    selectedBuildingId = port.buildings[0].id;
+  }
+
+  for (const b of port.buildings) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `building-card${b.id === selectedBuildingId ? ' active' : ''}`;
+
+    const avatar = document.createElement('span');
+    avatar.textContent = b.npcAvatar;
+    avatar.style.cssText = `width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;background:${b.npcColor}33;border:1.5px solid ${b.npcColor};`;
+
+    const meta = document.createElement('div');
+    meta.style.cssText = 'min-width:0;display:flex;flex-direction:column;gap:2px;';
+
+    const title = document.createElement('strong');
+    title.style.cssText = 'font-size:13.5px;color:#fff6e3;';
+    title.textContent = loc(b.name, currentLang);
+
+    const sub = document.createElement('span');
+    sub.className = 'muted small';
+    sub.style.marginTop = '0';
+    sub.textContent = b.sectName
+      ? `${loc(b.sectName, currentLang)} · ${loc(b.npcName, currentLang)}`
+      : `${loc(b.npcName, currentLang)} · ${loc(b.npcTitle, currentLang)}`;
+
+    meta.append(title, sub);
+    btn.append(avatar, meta);
+    btn.addEventListener('click', () => {
+      selectedBuildingId = b.id;
+      lastNpcResult = null;
+      renderPortModalIfDirty(true);
+    });
+    portBuildingList.appendChild(btn);
+  }
+
+  const building: PortBuildingDef =
+    port.buildings.find((b) => b.id === selectedBuildingId) ?? port.buildings[0];
+
+  const badge = document.createElement('div');
+  badge.textContent = building.npcAvatar;
+  badge.style.cssText = `width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0;background:${building.npcColor}38;border:2px solid ${building.npcColor};box-shadow:0 0 18px ${building.npcColor}33;`;
+
+  const info = document.createElement('div');
+  info.style.cssText = 'display:flex;flex-direction:column;gap:3px;min-width:0;';
+  const nameRow = document.createElement('div');
+  nameRow.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
+  const npcNameEl = document.createElement('strong');
+  npcNameEl.style.cssText = 'font-size:17px;font-family:var(--font-display);color:#fff6e3;';
+  npcNameEl.textContent = loc(building.npcName, currentLang);
+  nameRow.appendChild(npcNameEl);
+
+  if (building.sectName) {
+    const sectPill = document.createElement('span');
+    sectPill.className = 'res-pill';
+    sectPill.style.borderColor = building.npcColor;
+    sectPill.style.color = '#fff6e3';
+    sectPill.textContent = loc(building.sectName, currentLang);
+    nameRow.appendChild(sectPill);
+  }
+
+  const npcTitleEl = document.createElement('span');
+  npcTitleEl.className = 'muted small';
+  npcTitleEl.style.marginTop = '0';
+  npcTitleEl.textContent = `${loc(building.name, currentLang)} · ${loc(building.npcTitle, currentLang)}`;
+
+  info.append(nameRow, npcTitleEl);
+  npcHeader.append(badge, info);
+
+  npcGreeting.textContent = loc(building.greeting, currentLang);
+  npcLore.textContent = loc(building.loreNote, currentLang);
+
+  const totalCoresAvailable = me.demonCores + (me.cargoItems['demon_core_good'] ?? 0);
+
+  for (const choice of building.choices) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'npc-choice-btn';
+
+    const labelSpan = document.createElement('span');
+    labelSpan.textContent = loc(choice.label, currentLang);
+
+    const pillsWrap = document.createElement('span');
+    pillsWrap.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0;';
+
+    const addPill = (text: string, tone: 'gold' | 'jade' | 'danger' | 'muted') => {
+      const p = document.createElement('span');
+      p.style.cssText =
+        'font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap;';
+      if (tone === 'gold') {
+        p.style.background = 'rgba(200,159,84,0.2)';
+        p.style.border = '1px solid rgba(230,200,122,0.55)';
+        p.style.color = '#e6c87a';
+      } else if (tone === 'jade') {
+        p.style.background = 'rgba(52,211,153,0.18)';
+        p.style.border = '1px solid rgba(52,211,153,0.6)';
+        p.style.color = '#6ee7b7';
+      } else if (tone === 'danger') {
+        p.style.background = 'rgba(200,62,50,0.24)';
+        p.style.border = '1px solid rgba(239,68,68,0.55)';
+        p.style.color = '#fca5a5';
+      } else {
+        p.style.background = 'rgba(167,184,198,0.12)';
+        p.style.border = '1px solid rgba(167,184,198,0.35)';
+        p.style.color = '#a7b8c6';
+      }
+      p.textContent = text;
+      pillsWrap.appendChild(p);
+    };
+
+    const visitKey = `${port.id}:${building.id}:${choice.id}`;
+    const alreadyVisited = me.visitedEvents.includes(visitKey);
+    const costGold = choice.costGold ?? 0;
+
+    if (choice.effect === 'learn_skill' && choice.skillId) {
+      const skill = SECT_SKILLS[choice.skillId];
+      const alreadyLearned = me.learnedSkills.includes(choice.skillId);
+      if (alreadyLearned) {
+        addPill(t(currentLang, 'skill_learned'), 'jade');
+        btn.disabled = true;
+      } else {
+        if (skill) {
+          addPill(lt(`習得${loc(skill.name, 'zh-TW')}`, `习得${loc(skill.name, 'zh-CN')}`, `Learn ${skill.name.en}`), 'gold');
+        }
+        if (costGold > 0) {
+          addPill(`-${formatTael(costGold)}`, me.treasuryGold < costGold ? 'danger' : 'muted');
+          if (me.treasuryGold < costGold) btn.disabled = true;
+        }
+      }
+    } else if (choice.effect === 'exchange_core') {
+      addPill(lt('需寒北妖核 ×1', '需寒北妖核 ×1', 'Req. Demon Core ×1'), totalCoresAvailable > 0 ? 'gold' : 'danger');
+      if (choice.rewardGold) addPill(`+${formatTael(choice.rewardGold)}`, 'jade');
+      if (totalCoresAvailable <= 0) btn.disabled = true;
+    } else if (choice.effect === 'heal_blessing') {
+      if (costGold > 0) {
+        addPill(`-${formatTael(costGold)}`, me.treasuryGold < costGold ? 'danger' : 'muted');
+        if (me.treasuryGold < costGold) btn.disabled = true;
+      }
+      addPill(lt('全滿修復・順風', '全满修复・顺风', 'Full Repair + Gale'), 'jade');
+    } else if (choice.effect === 'intel_gold') {
+      if (alreadyVisited) {
+        addPill(t(currentLang, 'choice_visited'), 'muted');
+      } else {
+        if (choice.rewardGold) addPill(`+${formatTael(choice.rewardGold)}`, 'jade');
+        if (choice.rewardRenown) addPill(`+${choice.rewardRenown} ${t(currentLang, 'hud_renown')}`, 'gold');
+      }
+    } else if (choice.effect === 'lore') {
+      if (alreadyVisited) {
+        addPill(t(currentLang, 'choice_visited'), 'muted');
+      } else if (choice.rewardRenown) {
+        addPill(`+${choice.rewardRenown} ${t(currentLang, 'hud_renown')}`, 'gold');
+      }
+    } else if (choice.effect === 'wager') {
+      if (costGold > 0) {
+        addPill(`-${formatTael(costGold)}`, me.treasuryGold < costGold ? 'danger' : 'muted');
+        if (me.treasuryGold < costGold) btn.disabled = true;
+      }
+      if (choice.rewardGold) {
+        addPill(lt(`勝 +${formatTael(choice.rewardGold)}`, `胜 +${formatTael(choice.rewardGold)}`, `Win +${formatTael(choice.rewardGold)}`), 'gold');
+      }
+    }
+
+    btn.append(labelSpan, pillsWrap);
+    btn.addEventListener('click', () => {
+      void sendPortAction({
+        action: 'interact_npc',
+        buildingId: building.id,
+        choiceId: choice.id,
+      });
+    });
+    npcChoices.appendChild(btn);
+  }
+
+  renderLearnedSkillsBar(me);
+}
+
+function renderMarketTab(me: SerializedShip, port: PortDef | null): void {
+  marketPortSummary.innerHTML = '';
+  marketGoodsList.innerHTML = '';
+
+  const used = cargoUsedCount(me.cargoItems);
+  const cargoFree = Math.max(0, me.cargoCap - used);
+  const hasWealthAura = me.learnedSkills.includes('wealth_aura');
+
+  const capEl = document.createElement('strong');
+  capEl.style.color = '#e6c87a';
+  capEl.textContent = t(currentLang, 'market_cargo_cap', { used, cap: me.cargoCap });
+  marketPortSummary.appendChild(capEl);
+
+  if (port) {
+    const specNames = port.specialtyGoods
+      .map((id) => TRADE_GOODS[id])
+      .filter(Boolean)
+      .map((g) => `${g.icon}${loc(g.name, currentLang)}`)
+      .join('、');
+    const demandNames = port.demandGoods
+      .map((id) => TRADE_GOODS[id])
+      .filter(Boolean)
+      .map((g) => `${g.icon}${loc(g.name, currentLang)}`)
+      .join('、');
+
+    const routeInfo = document.createElement('span');
+    routeInfo.className = 'muted';
+    routeInfo.style.marginTop = '0';
+    routeInfo.textContent = `${t(currentLang, 'market_specialty_badge')}：${specNames || '—'} ｜ ${t(
+      currentLang,
+      'market_demand_badge',
+    )}：${demandNames || '—'}`;
+    marketPortSummary.appendChild(routeInfo);
+  } else {
+    const hint = document.createElement('span');
+    hint.className = 'muted';
+    hint.style.marginTop = '0';
+    hint.textContent = lt(
+      '需停泊港口光環內方可買賣貨物（以下為參考目錄）。',
+      '需停泊港口光环内方可买卖货物（以下为参考目录）。',
+      'Dock inside a port harbor ring to buy or sell cargo.',
+    );
+    marketPortSummary.appendChild(hint);
+  }
+
+  if (hasWealthAura) {
+    const bonus = document.createElement('div');
+    bonus.style.cssText = 'width:100%;color:#6ee7b7;font-size:12px;font-weight:700;';
+    bonus.textContent = t(currentLang, 'market_wealth_bonus_note');
+    marketPortSummary.appendChild(bonus);
+  }
+
+  const goods = [...TRADE_GOOD_LIST].sort((a, b) => {
+    const rank = (gid: string): number => {
+      if (port?.specialtyGoods.includes(gid)) return 0;
+      if (port?.demandGoods.includes(gid)) return 1;
+      if ((me.cargoItems[gid] ?? 0) > 0) return 2;
+      return 3;
+    };
+    return rank(a.id) - rank(b.id);
+  });
+
+  const activeBoom = lastSnapshot?.marketEvent ?? null;
+  const portRep = port ? (me.kingdomRep?.[port.kingdom] ?? 0) : 0;
+  for (const good of goods) {
+    const owned = me.cargoItems[good.id] ?? 0;
+    const isSpec = port ? port.specialtyGoods.includes(good.id) : false;
+    const isDemand = port ? port.demandGoods.includes(good.id) : false;
+    const isBoom = Boolean(
+      port && activeBoom && activeBoom.portId === port.id && activeBoom.goodIds.includes(good.id),
+    );
+    const buyPrice = port ? getPortBuyPrice(port, good.id, portRep) : good.basePrice;
+    const sellPrice = port
+      ? getPortSellPrice(port, good.id, hasWealthAura, activeBoom, portRep)
+      : good.basePrice;
+
+    const row = document.createElement('div');
+    row.className = 'good-row';
+
+    // Col 1: Good identity & tags
+    const left = document.createElement('div');
+    left.style.cssText = 'display:flex;align-items:flex-start;gap:10px;min-width:0;';
+    const icon = document.createElement('span');
+    icon.style.cssText = 'font-size:22px;line-height:1.1;flex-shrink:0;';
+    icon.textContent = good.icon;
+
+    const txt = document.createElement('div');
+    txt.style.cssText = 'min-width:0;display:flex;flex-direction:column;gap:2px;';
+    const titleRow = document.createElement('div');
+    titleRow.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+    const nameEl = document.createElement('strong');
+    nameEl.style.cssText = 'font-size:13.5px;color:#fff6e3;';
+    nameEl.textContent = loc(good.name, currentLang);
+    titleRow.appendChild(nameEl);
+
+    if (isSpec) {
+      const tag = document.createElement('span');
+      tag.className = 'tag-specialty';
+      tag.textContent = t(currentLang, 'market_specialty_badge');
+      titleRow.appendChild(tag);
+    } else if (isDemand) {
+      const tag = document.createElement('span');
+      tag.className = 'tag-demand';
+      tag.textContent = t(currentLang, 'market_demand_badge');
+      titleRow.appendChild(tag);
+    }
+
+    if (isBoom) {
+      const boomBadge = document.createElement('span');
+      boomBadge.className = 'market-boom-badge';
+      boomBadge.textContent = t(currentLang, 'marketBoomTag');
+      titleRow.appendChild(boomBadge);
+    }
+
+    const catTag = document.createElement('span');
+    catTag.className = 'muted small';
+    catTag.style.marginTop = '0';
+    catTag.textContent = loc(CATEGORY_LABELS[good.category], currentLang);
+    titleRow.appendChild(catTag);
+
+    const descEl = document.createElement('span');
+    descEl.className = 'muted small';
+    descEl.style.marginTop = '0';
+    descEl.textContent = loc(good.desc, currentLang);
+
+    txt.append(titleRow, descEl);
+    left.append(icon, txt);
+
+    // Col 2: Prices & Hold qty
+    const mid = document.createElement('div');
+    mid.style.cssText = 'display:flex;flex-direction:column;gap:2px;font-size:12px;';
+    mid.innerHTML =
+      `<div>${escapeHtml(t(currentLang, 'market_buy_price'))}：<strong style="color:${
+        isSpec ? '#e6c87a' : '#f3ead8'
+      };">${escapeHtml(formatTael(buyPrice))}</strong></div>` +
+      `<div>${escapeHtml(t(currentLang, 'market_sell_price'))}：<strong style="color:${
+        isBoom ? '#ffe08a' : isDemand ? '#6ee7b7' : '#f3ead8'
+      };">${escapeHtml(formatTael(sellPrice))}</strong></div>` +
+      `<div class="muted small" style="margin-top:0;color:${owned > 0 ? '#fbbf24' : '#a7b8c6'};">${escapeHtml(
+        t(currentLang, 'market_owned_qty', { qty: owned }),
+      )}</div>`;
+
+    // Col 3: Trade buttons
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;';
+
+    const makeBtn = (
+      label: string,
+      cls: string,
+      disabled: boolean,
+      onClick: () => void,
+    ) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `btn btn-sm ${cls}`;
+      b.textContent = label;
+      b.disabled = disabled;
+      b.addEventListener('click', onClick);
+      actions.appendChild(b);
+    };
+
+    makeBtn(
+      t(currentLang, 'btn_buy_1'),
+      'btn-gold',
+      !port || cargoFree < 1 || me.treasuryGold < buyPrice,
+      () => void sendPortAction({ action: 'buy_good', goodId: good.id, qty: 1 }),
+    );
+    makeBtn(
+      t(currentLang, 'btn_buy_5'),
+      'btn-gold',
+      !port || cargoFree < 5 || me.treasuryGold < buyPrice * 5,
+      () => void sendPortAction({ action: 'buy_good', goodId: good.id, qty: 5 }),
+    );
+    makeBtn(
+      t(currentLang, 'btn_sell_1'),
+      'btn-secondary',
+      !port || owned < 1,
+      () => void sendPortAction({ action: 'sell_good', goodId: good.id, qty: 1 }),
+    );
+    makeBtn(
+      t(currentLang, 'btn_sell_all'),
+      'btn-primary',
+      !port || owned < 1,
+      () => void sendPortAction({ action: 'sell_good', goodId: good.id, qty: 999 }),
+    );
+
+    row.append(left, mid, actions);
+    marketGoodsList.appendChild(row);
+  }
+}
+
+function renderShipyardTab(me: SerializedShip, port: PortDef | null): void {
+  shipyardClassList.innerHTML = '';
+  upgradeList.innerHTML = '';
+
+  const hasDrydock = port ? portHasShipyard(port.id) : false;
+  if (!port || !hasDrydock) {
+    const notice = document.createElement('div');
+    notice.style.cssText =
+      'grid-column:1 / -1;padding:10px 12px;border-radius:10px;background:rgba(200,159,84,0.14);border:1px solid rgba(230,200,122,0.45);font-size:12.5px;color:#e6c87a;';
+    notice.textContent = t(currentLang, 'shipyard_no_dock');
+    shipyardClassList.appendChild(notice);
+  }
+
+  const currentClassDef = SHIP_CLASSES[me.shipClass];
+  const tradeInValue = Math.round(currentClassDef.cost * 0.5);
+  const cargoUsed = cargoUsedCount(me.cargoItems);
+
+  for (const classId of SHIP_CLASS_ORDER) {
+    const def = SHIP_CLASSES[classId];
+    const isCurrent = me.shipClass === classId;
+    const netCost = Math.max(0, def.cost - tradeInValue);
+    const cargoTooHeavy = cargoUsed > def.cargoCap;
+
+    const card = document.createElement('div');
+    card.className = `ship-card${isCurrent ? ' current' : ''}`;
+
+    const top = document.createElement('div');
+    top.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+
+    const head = document.createElement('div');
+    head.className = 'row-between';
+    const title = document.createElement('strong');
+    title.style.cssText = 'font-family:var(--font-display);font-size:16px;color:#fff6e3;';
+    title.textContent = loc(def.name, currentLang);
+    const badge = document.createElement('span');
+    badge.className = isCurrent ? 'badge badge-harbor' : 'ship-chip';
+    badge.textContent = isCurrent
+      ? t(currentLang, 'ship_current')
+      : `${def.masts} ${lt('桅', '桅', 'Masts')}`;
+    head.append(title, badge);
+
+    const blurb = document.createElement('p');
+    blurb.className = 'muted';
+    blurb.style.marginTop = '0';
+    blurb.textContent = loc(def.blurb, currentLang);
+
+    const stats = document.createElement('div');
+    stats.className = 'small';
+    stats.style.cssText = 'color:#e6c87a;line-height:1.45;';
+    stats.textContent = t(currentLang, 'ship_stats_line', {
+      hp: def.maxHp,
+      cargo: def.cargoCap,
+      crew: def.crewCap,
+      guns: def.cannonsPerSide,
+      spd: def.baseSpeed,
+      dr: Math.round(def.dmgReduction * 100),
+    });
+
+    top.append(head, blurb, stats);
+
+    if (!isCurrent && tradeInValue > 0 && def.cost > 0) {
+      const tradeNote = document.createElement('div');
+      tradeNote.className = 'muted small';
+      tradeNote.style.marginTop = '0';
+      tradeNote.textContent = lt(
+        `原艦折抵 ${formatTael(tradeInValue)}（原價 ${formatTael(def.cost)}）`,
+        `原舰折抵 ${formatTael(tradeInValue)}（原价 ${formatTael(def.cost)}）`,
+        `Trade-in credit: ${formatTael(tradeInValue)} (Base ${formatTael(def.cost)})`,
+      );
+      top.appendChild(tradeNote);
+    }
+
+    const buyBtn = document.createElement('button');
+    buyBtn.type = 'button';
+    buyBtn.className = `btn btn-sm btn-block ${isCurrent ? 'btn-secondary' : 'btn-gold'}`;
+    if (isCurrent) {
+      buyBtn.textContent = t(currentLang, 'ship_current');
+      buyBtn.disabled = true;
+    } else if (cargoTooHeavy) {
+      buyBtn.textContent = lt(
+        `貨艙超重（${cargoUsed} / ${def.cargoCap}）`,
+        `货舱超重（${cargoUsed} / ${def.cargoCap}）`,
+        `Cargo exceeds hold (${cargoUsed}/${def.cargoCap})`,
+      );
+      buyBtn.disabled = true;
+    } else {
+      buyBtn.textContent =
+        netCost === 0
+          ? t(currentLang, 'ship_free_switch')
+          : t(currentLang, 'ship_purchase', { cost: netCost });
+      buyBtn.disabled = !hasDrydock || me.treasuryGold < netCost;
+      buyBtn.addEventListener('click', () => {
+        void sendPortAction({ action: 'buy_ship', shipClass: classId as ShipClassId });
+      });
+    }
+
+    card.append(top, buyBtn);
+    shipyardClassList.appendChild(card);
+  }
+
+  // Permanent Hull / Cannon / Sail Upgrades (Lv.1-5)
+  const canUpgrade = Boolean(port || me.inSafeHarbor);
+  const upgDefs: { kind: UpgradeKind; lvl: number; descKey: string }[] = [
+    { kind: 'hull', lvl: me.hullUpgrade, descKey: 'upgrade_desc_hull' },
+    { kind: 'cannon', lvl: me.cannonUpgrade, descKey: 'upgrade_desc_cannon' },
+    { kind: 'sail', lvl: me.sailUpgrade, descKey: 'upgrade_desc_sail' },
+  ];
+
+  for (const item of upgDefs) {
+    const row = document.createElement('div');
+    row.className = 'upgrade-row';
+
+    const info = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = `${UPGRADE_LABELS[item.kind][currentLang]} · ${t(currentLang, 'upgrade_level_fmt', {
+      lvl: item.lvl,
+    })}`;
+    const desc = document.createElement('span');
+    desc.textContent = t(currentLang, item.descKey);
+    info.append(title, desc);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-sm btn-primary';
+    if (item.lvl >= UPGRADE_MAX_LEVEL) {
+      btn.textContent = t(currentLang, 'upgrade_maxed');
+      btn.disabled = true;
+    } else {
+      const cost = upgradeCost(item.lvl);
+      btn.textContent = t(currentLang, 'upgrade_btn_fmt', { next: item.lvl + 1, cost });
+      btn.disabled = !canUpgrade || me.treasuryGold < cost;
+      btn.addEventListener('click', () => {
+        void sendPortAction({ action: 'upgrade', upgradeKind: item.kind });
+      });
+    }
+
+    row.append(info, btn);
+    upgradeList.appendChild(row);
+  }
+
+  // Phase 4: Shipyard Escort Fleet Section
+  escortSection.innerHTML = '';
+  if (port && hasDrydock) {
+    escortSection.classList.remove('hidden');
+    const escorts = me.escorts ?? [];
+
+    const header = document.createElement('div');
+    header.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+    const title = document.createElement('h3');
+    title.textContent = `${t(currentLang, 'escortSectionTitle')} (${escorts.length}/${MAX_ESCORTS})`;
+    const hint = document.createElement('p');
+    hint.className = 'muted small';
+    hint.style.marginTop = '0';
+    hint.textContent = t(currentLang, 'escortSectionHint');
+    header.append(title, hint);
+    escortSection.appendChild(header);
+
+    // Current commissioned escort roster
+    const roster = document.createElement('div');
+    roster.className = 'escort-roster';
+    if (escorts.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'muted small';
+      empty.style.gridColumn = '1 / -1';
+      empty.textContent = t(currentLang, 'escortNone');
+      roster.appendChild(empty);
+    } else {
+      escorts.forEach((kind, i) => {
+        const def = ESCORT_DEFS[kind];
+        if (!def) return;
+        const card = document.createElement('div');
+        card.className = 'escort-card active';
+
+        const top = document.createElement('div');
+        top.className = 'row-between';
+        const nameEl = document.createElement('strong');
+        nameEl.style.cssText = 'font-size:14px;color:#fff6e3;';
+        nameEl.textContent = `⚓ ${loc(def.name, currentLang)}`;
+        const statsEl = document.createElement('span');
+        statsEl.className = 'muted small';
+        statsEl.style.marginTop = '0';
+        statsEl.textContent = `+${def.cargoBonus} ${t(currentLang, 'hud_cargo_hold')} · ${def.cannonDmg} ${lt('砲傷', '炮伤', 'DMG')}`;
+        top.append(nameEl, statsEl);
+
+        const dismissBtn = document.createElement('button');
+        dismissBtn.type = 'button';
+        dismissBtn.className = 'btn btn-sm btn-secondary';
+        dismissBtn.textContent = t(currentLang, 'escortDismissBtn');
+        dismissBtn.addEventListener('click', () => {
+          void sendPortAction({ action: 'dismiss_escort', escortIndex: i });
+        });
+
+        card.append(top, dismissBtn);
+        roster.appendChild(card);
+      });
+    }
+    escortSection.appendChild(roster);
+
+    // Commissionable escort cards
+    const grid = document.createElement('div');
+    grid.className = 'escort-grid';
+    for (const def of ESCORT_LIST) {
+      const card = document.createElement('div');
+      card.className = 'escort-card';
+
+      const top = document.createElement('div');
+      top.style.cssText = 'display:flex;flex-direction:column;gap:5px;';
+
+      const head = document.createElement('div');
+      head.className = 'row-between';
+      const nameEl = document.createElement('strong');
+      nameEl.style.cssText = 'font-family:var(--font-display);font-size:15px;color:#fff6e3;';
+      nameEl.textContent = loc(def.name, currentLang);
+      const costBadge = document.createElement('span');
+      costBadge.className = 'ship-chip';
+      costBadge.textContent = `${def.cost} ${t(currentLang, 'unit_tael')}`;
+      head.append(nameEl, costBadge);
+
+      const desc = document.createElement('p');
+      desc.className = 'muted small';
+      desc.style.marginTop = '0';
+      desc.textContent = loc(def.desc, currentLang);
+
+      const stats = document.createElement('div');
+      stats.className = 'small';
+      stats.style.color = '#e6c87a';
+      stats.textContent = `${t(currentLang, 'hud_cargo_hold')} +${def.cargoBonus} · ${lt('砲擊傷害', '炮击伤害', 'Cannon DMG')} ${def.cannonDmg}`;
+
+      top.append(head, desc, stats);
+
+      const buyBtn = document.createElement('button');
+      buyBtn.type = 'button';
+      buyBtn.className = 'btn btn-sm btn-gold btn-block';
+      buyBtn.textContent = t(currentLang, 'escortBuyBtn');
+      const isFull = escorts.length >= MAX_ESCORTS;
+      buyBtn.disabled = isFull || me.treasuryGold < def.cost;
+      if (isFull) {
+        buyBtn.title = t(currentLang, 'escortFull');
+      }
+      buyBtn.addEventListener('click', () => {
+        void sendPortAction({ action: 'buy_escort', escortKind: def.id });
+      });
+
+      card.append(top, buyBtn);
+      grid.appendChild(card);
+    }
+    escortSection.appendChild(grid);
+  } else {
+    escortSection.classList.add('hidden');
+  }
+}
+
+function renderCrewTab(me: SerializedShip, port: PortDef | null): void {
+  crewSlotsSummary.textContent = t(currentLang, 'crew_slots_fmt', {
+    used: me.crew.length,
+    cap: me.crewCap,
+  });
+  crewListEl.innerHTML = '';
+
+  const rosterFull = me.crew.length >= me.crewCap;
+
+  for (const def of CREW_LIST) {
+    const ownedCount = me.crew.filter((id) => id === def.id).length;
+    const wrongPort = Boolean(def.onlyPortId && port?.id !== def.onlyPortId);
+    const refund = Math.round(def.cost * 0.4);
+
+    const card = document.createElement('div');
+    card.className = 'crew-card';
+
+    const top = document.createElement('div');
+    top.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+
+    const head = document.createElement('div');
+    head.className = 'row-between';
+    const nameEl = document.createElement('strong');
+    nameEl.style.cssText = 'font-family:var(--font-display);font-size:15.5px;color:#fff6e3;';
+    nameEl.textContent = loc(def.name, currentLang);
+    const countBadge = document.createElement('span');
+    countBadge.className = ownedCount > 0 ? 'badge badge-harbor' : 'ship-chip';
+    countBadge.textContent = `${t(currentLang, 'crew_hired_badge')} ×${ownedCount}`;
+    head.append(nameEl, countBadge);
+
+    const bonus = document.createElement('span');
+    bonus.className = 'tag-demand';
+    bonus.style.alignSelf = 'flex-start';
+    bonus.textContent = loc(def.bonusLabel, currentLang);
+
+    const desc = document.createElement('p');
+    desc.className = 'muted';
+    desc.style.marginTop = '0';
+    desc.textContent = loc(def.desc, currentLang);
+
+    top.append(head, bonus, desc);
+
+    if (def.onlyPortId) {
+      const onlyBadge = document.createElement('span');
+      onlyBadge.className = 'badge badge-outlaw';
+      onlyBadge.style.alignSelf = 'flex-start';
+      onlyBadge.textContent = t(currentLang, 'crew_blacktide_only');
+      top.appendChild(onlyBadge);
+    }
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:8px;';
+
+    const hireBtn = document.createElement('button');
+    hireBtn.type = 'button';
+    hireBtn.className = 'btn btn-sm btn-gold';
+    hireBtn.style.flex = '1';
+    hireBtn.textContent = t(currentLang, 'crew_hire', { cost: def.cost });
+    hireBtn.disabled = !port || wrongPort || rosterFull || me.treasuryGold < def.cost;
+    hireBtn.addEventListener('click', () => {
+      void sendPortAction({ action: 'hire_crew', crewId: def.id as CrewId });
+    });
+
+    const dismissBtn = document.createElement('button');
+    dismissBtn.type = 'button';
+    dismissBtn.className = 'btn btn-sm btn-secondary';
+    dismissBtn.textContent = `${t(currentLang, 'crew_dismiss')} (+${refund})`;
+    dismissBtn.disabled = !port || ownedCount <= 0;
+    dismissBtn.addEventListener('click', () => {
+      void sendPortAction({ action: 'dismiss_crew', crewId: def.id as CrewId });
+    });
+
+    actions.append(hireBtn, dismissBtn);
+    card.append(top, actions);
+    crewListEl.appendChild(card);
+  }
+}
+
+function renderQuestsTab(me: SerializedShip): void {
+  activeQuestBox.innerHTML = '';
+  questListEl.innerHTML = '';
+
+  const activeQuest = me.activeQuestId ? QUEST_BY_ID[me.activeQuestId] : undefined;
+  if (activeQuest) {
+    const target = getQuestTargetCount(activeQuest);
+    const cur = Math.min(target, me.questProgress);
+    const pct = target > 0 ? Math.round((cur / target) * 100) : 0;
+    const ready = cur >= target;
+
+    const head = document.createElement('div');
+    head.className = 'row-between';
+    const title = document.createElement('strong');
+    title.style.cssText = 'font-family:var(--font-display);font-size:16px;color:#e6c87a;';
+    title.textContent = `${t(currentLang, 'quest_tracker_title')}：${loc(activeQuest.title, currentLang)}`;
+    const kindBadge = document.createElement('span');
+    kindBadge.className = ready ? 'badge badge-harbor' : 'ship-chip';
+    kindBadge.textContent = ready
+      ? t(currentLang, 'quest_ready_claim')
+      : t(currentLang, `quest_kind_${activeQuest.kind}`);
+    head.append(title, kindBadge);
+
+    const desc = document.createElement('p');
+    desc.className = 'muted';
+    desc.textContent = loc(activeQuest.desc, currentLang);
+
+    const progWrap = document.createElement('div');
+    progWrap.className = 'hp-wrap';
+    progWrap.style.marginTop = '8px';
+    const progFill = document.createElement('div');
+    progFill.className = 'hp-fill';
+    progFill.style.width = `${pct}%`;
+    progFill.style.background = ready
+      ? 'linear-gradient(90deg, #10b981, #34d399)'
+      : 'linear-gradient(90deg, #ba8832, #ebd088)';
+    const progText = document.createElement('span');
+    progText.className = 'hp-text';
+    progText.textContent = t(currentLang, 'quest_progress_fmt', { cur, max: target });
+    progWrap.append(progFill, progText);
+
+    const foot = document.createElement('div');
+    foot.className = 'row-between';
+    foot.style.marginTop = '8px';
+    const reward = document.createElement('span');
+    reward.className = 'small';
+    reward.style.color = '#fbbf24';
+    reward.textContent = t(currentLang, 'quest_reward_fmt', {
+      gold: activeQuest.rewardGold,
+      renown: activeQuest.rewardRenown,
+    });
+    const claimBtn = document.createElement('button');
+    claimBtn.type = 'button';
+    claimBtn.className = 'btn btn-sm btn-gold';
+    claimBtn.textContent = t(currentLang, 'quest_claim');
+    claimBtn.disabled = !ready;
+    claimBtn.addEventListener('click', () => {
+      void sendPortAction({ action: 'claim_quest', questId: activeQuest.id });
+    });
+    foot.append(reward, claimBtn);
+
+    activeQuestBox.append(head, desc, progWrap, foot);
+  } else {
+    activeQuestBox.innerHTML = `<div class="muted">${escapeHtml(t(currentLang, 'quest_none'))}</div>`;
+  }
+
+  for (const q of QUESTS) {
+    const isActive = me.activeQuestId === q.id;
+    const card = document.createElement('div');
+    card.className = 'quest-card';
+
+    const top = document.createElement('div');
+    top.style.cssText = 'display:flex;flex-direction:column;gap:5px;';
+
+    const head = document.createElement('div');
+    head.className = 'row-between';
+    const title = document.createElement('strong');
+    title.style.cssText = 'font-family:var(--font-display);font-size:15px;color:#fff6e3;';
+    title.textContent = loc(q.title, currentLang);
+    const kindBadge = document.createElement('span');
+    kindBadge.className =
+      q.kind === 'bounty'
+        ? 'badge badge-sea'
+        : q.kind === 'discovery'
+        ? 'badge badge-outlaw'
+        : 'tag-specialty';
+    kindBadge.textContent = t(currentLang, `quest_kind_${q.kind}`);
+    head.append(title, kindBadge);
+
+    const origin = PORT_BY_ID[q.originPortId];
+    const targetPort = q.targetPortId ? PORT_BY_ID[q.targetPortId] : undefined;
+    const routeText = document.createElement('div');
+    routeText.className = 'muted small';
+    routeText.style.marginTop = '0';
+    routeText.textContent = targetPort
+      ? `${origin ? loc(origin.name, currentLang) : q.originPortId} → ${t(
+          currentLang,
+          'quest_go_target_port',
+          { port: loc(targetPort.name, currentLang) },
+        )}`
+      : `${lt('發佈港', '发布港', 'Posted at')}：${origin ? loc(origin.name, currentLang) : q.originPortId}`;
+
+    const desc = document.createElement('p');
+    desc.className = 'muted';
+    desc.style.marginTop = '0';
+    desc.textContent = loc(q.desc, currentLang);
+
+    const reward = document.createElement('div');
+    reward.className = 'small';
+    reward.style.color = '#fbbf24';
+    reward.textContent = t(currentLang, 'quest_reward_fmt', {
+      gold: q.rewardGold,
+      renown: q.rewardRenown,
+    });
+
+    top.append(head, routeText, desc, reward);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `btn btn-sm btn-block ${isActive ? 'btn-secondary' : 'btn-primary'}`;
+    btn.textContent = isActive
+      ? t(currentLang, 'quest_in_progress')
+      : t(currentLang, 'quest_accept');
+    btn.disabled = isActive;
+    btn.addEventListener('click', () => {
+      void sendPortAction({ action: 'accept_quest', questId: q.id });
+    });
+
+    card.append(top, btn);
+    questListEl.appendChild(card);
+  }
+}
+
+function renderDiscoveriesCard(me: SerializedShip): void {
+  const wonders = PORTS.filter((p) => p.isDiscoveryOnly);
+  const foundCount = me.discoveries.filter((id) => wonders.some((w) => w.id === id)).length;
+  discoveriesCard.innerHTML = '';
+
+  const h3 = document.createElement('h3');
+  h3.textContent = t(currentLang, 'tavern_discoveries_title', {
+    count: foundCount,
+    total: wonders.length,
+  });
+  discoveriesCard.appendChild(h3);
+
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
+  for (const w of wonders) {
+    const found = me.discoveries.includes(w.id);
+    const chip = document.createElement('span');
+    chip.className = found ? 'badge badge-harbor' : 'ship-chip';
+    chip.textContent = found
+      ? `🧭 ${loc(w.name, currentLang)}`
+      : `? ${lt('未知秘境', '未知秘境', 'Uncharted Wonder')}`;
+    row.appendChild(chip);
+  }
+  discoveriesCard.appendChild(row);
+}
+
+// ---------------------------------------------------------------------------
+// Live HUD Update & Minimap
+// ---------------------------------------------------------------------------
+
+function updateHud(snap: WorldSnapshot): void {
+  hudOnlinePill.textContent = `● ${t(currentLang, 'hud_online_captains', {
+    count: snap.onlineCaptains,
+  })}`;
+
+  // SVG Compass: SVG angle 0 = North (-Z), clockwise; world angle PI = North (-Z)
+  const windSvgDeg = 180 - (snap.windAngle * 180) / Math.PI;
+  windArrow.setAttribute('transform', `translate(44,44) rotate(${windSvgDeg.toFixed(1)})`);
+
+  const me = myPlayerId ? snap.ships.find((s) => s.id === myPlayerId) ?? null : null;
+  if (me) {
+    lastSelfShip = me;
+    const docked = getDockedPort(me);
+
+    hudName.textContent = me.name;
+    hudShipClass.textContent = loc(SHIP_CLASSES[me.shipClass].name, currentLang);
+
+    if (docked && docked.kingdom === 'outlaw') {
+      hudHarborBadge.textContent = t(currentLang, 'badge_outlaw_cove');
+      hudHarborBadge.className = 'badge badge-outlaw';
+    } else if (me.inSafeHarbor) {
+      hudHarborBadge.textContent = t(currentLang, 'badge_safe_harbor');
+      hudHarborBadge.className = 'badge badge-harbor';
+    } else {
+      hudHarborBadge.textContent = t(currentLang, 'badge_open_sea');
+      hudHarborBadge.className = 'badge badge-sea';
+    }
+
+    const hpPct = me.maxHp > 0 ? Math.max(0, Math.min(100, (me.hp / me.maxHp) * 100)) : 0;
+    hudHpFill.style.width = `${hpPct}%`;
+    hudHpFill.style.background =
+      hpPct > 50
+        ? 'linear-gradient(90deg, #10b981, #34d399)'
+        : hpPct > 25
+        ? 'linear-gradient(90deg, #d97706, #fbbf24)'
+        : 'linear-gradient(90deg, #b91c1c, #ef4444)';
+    hudHpText.textContent = `${me.hp} / ${me.maxHp}`;
+
+    hudTreasury.textContent = formatTael(me.treasuryGold);
+    hudCargo.textContent = formatTael(me.cargoGold);
+    hudCargoHold.textContent = `${cargoUsedCount(me.cargoItems)} / ${me.cargoCap}`;
+    hudDemonCores.textContent = String(me.demonCores);
+    hudNotoriety.textContent = String(me.notoriety);
+    hudSunk.textContent = String(me.shipsSunk);
+
+    // Active quest HUD chip
+    const q = me.activeQuestId ? QUEST_BY_ID[me.activeQuestId] : undefined;
+    if (q) {
+      const target = getQuestTargetCount(q);
+      const cur = Math.min(target, me.questProgress);
+      hudQuestChip.classList.remove('hidden');
+      hudQuestChip.textContent =
+        cur >= target
+          ? `✅ ${loc(q.title, currentLang)} — ${t(currentLang, 'quest_ready_claim')}`
+          : `📜 ${loc(q.title, currentLang)} (${cur}/${target})`;
+    } else {
+      hudQuestChip.classList.add('hidden');
+    }
+
+    // Enter Port button
+    if (docked && me.alive && !isPortModalOpen()) {
+      enterPortBtn.classList.remove('hidden');
+      enterPortBtn.textContent = t(currentLang, 'prompt_enter_port', {
+        port: loc(docked.name, currentLang),
+      });
+      enterPortBtn.title = t(currentLang, 'prompt_enter_port_hint');
+    } else {
+      enterPortBtn.classList.add('hidden');
+    }
+
+    // Wind & Sail readout
+    if (me.windBuffTimer > 0) {
+      hudWindMult.textContent = t(currentLang, 'hud_qimen_active', {
+        sec: Math.ceil(me.windBuffTimer),
+      });
+    } else {
+      hudWindMult.textContent = `${me.windMult.toFixed(2)}×`;
+    }
+    hudSpeed.textContent = me.speed.toFixed(0);
+    hudSailState.textContent = t(currentLang, `sail_${me.sailLevel}`);
+
+    const headingSvgDeg = 180 - (me.heading * 180) / Math.PI;
+    headingNeedle.setAttribute('transform', `translate(44,44) rotate(${headingSvgDeg.toFixed(1)})`);
+
+    // Cooldown fills
+    const maxReload = reloadTimeForLevel(me.cannonUpgrade);
+    const safeReload = Math.max(RELOAD_MIN, Math.min(RELOAD_BASE, maxReload));
+    cdPortFill.style.width = `${Math.max(0, Math.min(100, (1 - me.portCooldown / safeReload) * 100))}%`;
+    cdStarboardFill.style.width = `${Math.max(
+      0,
+      Math.min(100, (1 - me.starboardCooldown / safeReload) * 100),
+    )}%`;
+    cdBraceFill.style.width = `${Math.max(
+      0,
+      Math.min(100, (1 - me.braceCooldown / BRACE_COOLDOWN) * 100),
+    )}%`;
+
+    // Active sect skill button label & cooldown
+    const equippedDef = me.sectSkill ? SECT_SKILLS[me.sectSkill] : null;
+    if (equippedDef && !equippedDef.passive) {
+      const skillName = loc(equippedDef.name, currentLang);
+      btnSkill.style.opacity = '1';
+      touchSkill.style.opacity = '1';
+      btnSkill.style.borderColor = equippedDef.color;
+      btnSkill.title = `${skillName} — ${loc(equippedDef.desc, currentLang)}`;
+      const cdMax = Math.max(1, equippedDef.cooldown);
+      cdSkillFill.style.width = `${Math.max(0, Math.min(100, (1 - me.skillCooldown / cdMax) * 100))}%`;
+      cdSkillFill.style.background = equippedDef.color;
+      lblBtnSkill.textContent =
+        me.skillCooldown > 0
+          ? `${skillName.replace(/[《》]/g, '')} ${Math.ceil(me.skillCooldown)}s`
+          : skillName.replace(/[《》]/g, '');
+    } else {
+      btnSkill.style.opacity = '0.58';
+      touchSkill.style.opacity = '0.58';
+      btnSkill.style.borderColor = '';
+      btnSkill.title = t(currentLang, 'ctrl_skill_none');
+      cdSkillFill.style.width = '0%';
+      lblBtnSkill.textContent = stripKeySuffix(t(currentLang, 'ctrl_skill'));
+    }
+
+    // Respawn banner
+    respawnBanner.classList.toggle('hidden', me.alive);
+    if (!me.alive) {
+      respawnTimerEl.textContent = t(currentLang, 'hud_respawning', {
+        sec: Math.max(1, Math.ceil(me.respawnTimer)),
+      });
+    }
+
+    if (isPortModalOpen()) {
+      renderPortModalIfDirty(false);
+    }
+  }
+
+  // Phase 4: HUD Escort Chip & Codex Summary
+  hudEscortChip.textContent = `⚓ ${t(currentLang, 'escortHudLabel')} ${me?.escorts?.length ?? 0}/${MAX_ESCORTS}`;
+  codexPortsVal.textContent = `${Math.max(1, me?.discoveries?.length ?? 1)} / ${PORTS.length}`;
+  codexSectsVal.textContent = `${me?.learnedSkills?.length ?? 0} / 7`;
+  codexFleetVal.textContent = `${me?.escorts?.length ?? 0} / ${MAX_ESCORTS}`;
+
+  // Phase 4: Clickable Market Boom HUD Ticker
+  const mev = snap.marketEvent ?? null;
+  if (mev && hasLaunched) {
+    hudMarketTicker.classList.remove('hidden');
+    hudMarketTicker.textContent = `🔥 ${loc(mev.labelI18n, currentLang)} (${t(
+      currentLang,
+      'marketBoomTimeLeft',
+    ).replace('{sec}', String(mev.remainingSec))})`;
+  } else {
+    hudMarketTicker.classList.add('hidden');
+  }
+
+  // Phase 6: Clickable Sea Encounter HUD Ticker
+  const enc = snap.seaEncounter ?? null;
+  if (enc && hasLaunched) {
+    hudEncounterTicker.classList.remove('hidden');
+    hudEncounterTicker.textContent = `🚨 ${loc(enc.titleI18n, currentLang)} (${t(
+      currentLang,
+      'marketBoomTimeLeft',
+    ).replace('{sec}', String(enc.remainingSec))})`;
+  } else {
+    hudEncounterTicker.classList.add('hidden');
+  }
+
+  // Phase 3: Weather & Time-of-Day Pill + Dynamic Ambient Ocean/Storm Audio
+  const weather: WeatherKind = snap.weather ?? 'clear';
+  const timeOfDay = typeof snap.timeOfDay === 'number' ? snap.timeOfDay : 0.18;
+  updateWeatherHudPill(timeOfDay, weather, false);
+  audio.updateAmbient(Math.min(1, (me?.speed ?? 0) / 70), weather);
+
+  // Phase 3: World Boss Top-Center Banner
+  const boss = snap.ships.find((s) => s.isBoss && s.alive) ?? null;
+  if (boss && hasLaunched) {
+    bossBanner.classList.remove('hidden');
+    bossBannerTitle.textContent = t(currentLang, 'bossBannerTitle');
+    const bossPct = boss.maxHp > 0 ? Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100)) : 0;
+    bossHpFill.style.width = `${bossPct}%`;
+    bossHpText.textContent = `${Math.ceil(boss.hp)} / ${boss.maxHp}`;
+    bossRewardHint.textContent = t(currentLang, 'bossRewardHint');
+    bossCourseBtn.textContent = t(currentLang, 'bossSetCourse');
+  } else {
+    bossBanner.classList.add('hidden');
+  }
+
+  // Expose lightweight runtime snapshot for automated playtesting
+  Object.assign(window, {
+    __gameState: {
+      tick: snap.tick,
+      onlineCaptains: snap.onlineCaptains,
+      weather,
+      timeOfDay,
+      marketEvent: mev,
+      seaEncounter: enc,
+      bossAlive: Boolean(boss),
+      autoSailActive: autoSailTarget !== null,
+      seaChartOpen: isSeaChartOpen(),
+      projectiles: snap.projectiles.length,
+      chests: snap.chests.length,
+      lang: currentLang,
+      portModalOpen: isPortModalOpen(),
+      playerId: myPlayerId,
+      player: me
+        ? {
+            x: me.x,
+            z: me.z,
+            heading: me.heading,
+            speed: me.speed,
+            sailLevel: me.sailLevel,
+            hp: me.hp,
+            maxHp: me.maxHp,
+            escorts: me.escorts ?? [],
+            shipClass: me.shipClass,
+            cargoGold: me.cargoGold,
+            treasuryGold: me.treasuryGold,
+            cargoUsed: cargoUsedCount(me.cargoItems),
+            cargoCap: me.cargoCap,
+            crewCount: me.crew.length,
+            sectSkill: me.sectSkill,
+            learnedSkills: me.learnedSkills,
+            demonCores: me.demonCores,
+            dockedPortId: me.dockedPortId,
+            activeQuestId: me.activeQuestId,
+            discoveries: me.discoveries,
+            portCooldown: me.portCooldown,
+            starboardCooldown: me.starboardCooldown,
+          }
+        : null,
+    },
+  });
+
+  drawMinimap(snap, me);
+
+  // Throttled live refresh (~4Hz) while Parchment Sea Chart is open
+  if (isSeaChartOpen()) {
+    const now = performance.now();
+    if (now - lastSeaChartDrawAt >= 240) {
+      drawSeaChart(snap, me);
+      renderSeaChartInspector();
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 萬洋輿圖 — Pre-rendered 60×50 Fantatopia Parchment Base Canvas & Local Minimap
+// ---------------------------------------------------------------------------
+
+const FANTATOPIA_BASE_CELL_PX = 10;
+const FANTATOPIA_BASE_W = MAP_COLS * FANTATOPIA_BASE_CELL_PX; // 600
+const FANTATOPIA_BASE_H = MAP_ROWS * FANTATOPIA_BASE_CELL_PX; // 500
+
+function buildFantatopiaBaseCanvas(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = FANTATOPIA_BASE_W;
+  c.height = FANTATOPIA_BASE_H;
+  const ctx = c.getContext('2d')!;
+  const cellPx = FANTATOPIA_BASE_CELL_PX;
+
+  // 1. Warm aged-parchment ocean background
+  const oceanGrad = ctx.createRadialGradient(
+    FANTATOPIA_BASE_W * 0.48,
+    FANTATOPIA_BASE_H * 0.48,
+    24,
+    FANTATOPIA_BASE_W * 0.5,
+    FANTATOPIA_BASE_H * 0.5,
+    FANTATOPIA_BASE_W * 0.68,
+  );
+  oceanGrad.addColorStop(0, '#e4d5b3');
+  oceanGrad.addColorStop(1, '#d8c59d');
+  ctx.fillStyle = oceanGrad;
+  ctx.fillRect(0, 0, FANTATOPIA_BASE_W, FANTATOPIA_BASE_H);
+
+  // Delicate ink grid lines every 5 cells
+  ctx.strokeStyle = 'rgba(104, 86, 58, 0.22)';
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  for (let col = 5; col < MAP_COLS; col += 5) {
+    const gx = col * cellPx + 0.5;
+    ctx.moveTo(gx, 0);
+    ctx.lineTo(gx, FANTATOPIA_BASE_H);
+  }
+  for (let row = 5; row < MAP_ROWS; row += 5) {
+    const gy = row * cellPx + 0.5;
+    ctx.moveTo(0, gy);
+    ctx.lineTo(FANTATOPIA_BASE_W, gy);
+  }
+  ctx.stroke();
+
+  // 2. Drop-shadow pass for all 908 land cells
+  ctx.save();
+  ctx.fillStyle = '#2c2214';
+  ctx.globalAlpha = 0.22;
+  for (let r = 0; r < MAP_ROWS; r++) {
+    const rowStr = FANTATOPIA_LAND_GRID[r];
+    for (let col = 0; col < MAP_COLS; col++) {
+      if (rowStr.charCodeAt(col) !== 35) continue;
+      ctx.fillRect(col * cellPx + 2, r * cellPx + 2.5, cellPx, cellPx);
+    }
+  }
+  ctx.restore();
+
+  // 3. Landmass fill pass with authentic Fantatopia regional tones
+  for (let r = 0; r < MAP_ROWS; r++) {
+    const rowStr = FANTATOPIA_LAND_GRID[r];
+    for (let col = 0; col < MAP_COLS; col++) {
+      if (rowStr.charCodeAt(col) !== 35) continue;
+      if (r <= 5) {
+        ctx.fillStyle = '#d8dce0'; // Northern frost
+      } else if (col >= 40) {
+        ctx.fillStyle = '#cbb98d'; // Eastern Shuntian continent
+      } else if (col <= 16 && r <= 20) {
+        ctx.fillStyle = '#b8c49e'; // NW Moonrise Twin-Moon
+      } else if (col <= 16 && r >= 30) {
+        ctx.fillStyle = '#b3c297'; // SW Changfeng island
+      } else {
+        ctx.fillStyle = '#d5be8a'; // Center Commercial Republic Coin Island & Outer Isles
+      }
+      ctx.fillRect(col * cellPx, r * cellPx, cellPx, cellPx);
+    }
+  }
+
+  // 4. Crisp hand-drawn coastline ink pass (only edges bordering water)
+  ctx.save();
+  ctx.strokeStyle = '#53432d';
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let r = 0; r < MAP_ROWS; r++) {
+    const rowStr = FANTATOPIA_LAND_GRID[r];
+    for (let col = 0; col < MAP_COLS; col++) {
+      if (rowStr.charCodeAt(col) !== 35) continue;
+      const x0 = col * cellPx;
+      const y0 = r * cellPx;
+      const x1 = x0 + cellPx;
+      const y1 = y0 + cellPx;
+      if (!isLandCell(col - 1, r)) {
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x0, y1);
+      }
+      if (!isLandCell(col + 1, r)) {
+        ctx.moveTo(x1, y0);
+        ctx.lineTo(x1, y1);
+      }
+      if (!isLandCell(col, r - 1)) {
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y0);
+      }
+      if (!isLandCell(col, r + 1)) {
+        ctx.moveTo(x0, y1);
+        ctx.lineTo(x1, y1);
+      }
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  // 5. Reef / whirlpool wave chevrons (^) at all 54 canonical reef cells
+  ctx.save();
+  ctx.strokeStyle = 'rgba(72, 56, 36, 0.72)';
+  ctx.lineWidth = 1.25;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const [col, row] of FANTATOPIA_REEF_CELLS) {
+    const cx = col * cellPx + cellPx * 0.5;
+    const cy = row * cellPx + cellPx * 0.55;
+    ctx.moveTo(cx - 3.1, cy + 1.8);
+    ctx.lineTo(cx, cy - 2.1);
+    ctx.lineTo(cx + 3.1, cy + 1.8);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  return c;
+}
+
+const fantatopiaBaseCanvas = buildFantatopiaBaseCanvas();
+
+const MINIMAP_VIEW_HALF_X = 3200;
+const MINIMAP_VIEW_HALF_Z = 2800;
+
+function drawMinimap(snap: WorldSnapshot, me: SerializedShip | null): void {
+  const w = minimapCanvas.width;
+  const h = minimapCanvas.height;
+  const centerX = me ? me.x : 0;
+  const centerZ = me ? me.z : 0;
+
+  const viewMinX = centerX - MINIMAP_VIEW_HALF_X;
+  const viewMaxX = centerX + MINIMAP_VIEW_HALF_X;
+  const viewMinZ = centerZ - MINIMAP_VIEW_HALF_Z;
+  const viewMaxZ = centerZ + MINIMAP_VIEW_HALF_Z;
+
+  const toPx = (wx: number) => ((wx - viewMinX) / (MINIMAP_VIEW_HALF_X * 2)) * w;
+  const toPy = (wz: number) => ((wz - viewMinZ) / (MINIMAP_VIEW_HALF_Z * 2)) * h;
+  const scaleR = w / (MINIMAP_VIEW_HALF_X * 2);
+
+  minimapCtx.clearRect(0, 0, w, h);
+
+  // Open parchment sea backdrop beyond world bounds
+  minimapCtx.fillStyle = '#d9c69e';
+  minimapCtx.fillRect(0, 0, w, h);
+
+  // Blit cropped sub-rectangle of the pre-rendered 60×50 Fantatopia base canvas
+  const clipMinX = Math.max(-MAP_HALF_X, viewMinX);
+  const clipMaxX = Math.min(MAP_HALF_X, viewMaxX);
+  const clipMinZ = Math.max(-MAP_HALF_Z, viewMinZ);
+  const clipMaxZ = Math.min(MAP_HALF_Z, viewMaxZ);
+
+  if (clipMaxX > clipMinX && clipMaxZ > clipMinZ) {
+    const sx = ((clipMinX + MAP_HALF_X) / (MAP_HALF_X * 2)) * FANTATOPIA_BASE_W;
+    const sy = ((clipMinZ + MAP_HALF_Z) / (MAP_HALF_Z * 2)) * FANTATOPIA_BASE_H;
+    const sw = ((clipMaxX - clipMinX) / (MAP_HALF_X * 2)) * FANTATOPIA_BASE_W;
+    const sh = ((clipMaxZ - clipMinZ) / (MAP_HALF_Z * 2)) * FANTATOPIA_BASE_H;
+    const dx = toPx(clipMinX);
+    const dy = toPy(clipMinZ);
+    const dw = toPx(clipMaxX) - dx;
+    const dh = toPy(clipMaxZ) - dy;
+    minimapCtx.drawImage(fantatopiaBaseCanvas, sx, sy, sw, sh, dx, dy, dw, dh);
+
+    // Subtle ink world boundary line if visible
+    minimapCtx.strokeStyle = 'rgba(83, 67, 45, 0.55)';
+    minimapCtx.lineWidth = 1.2;
+    minimapCtx.strokeRect(
+      toPx(-MAP_HALF_X),
+      toPy(-MAP_HALF_Z),
+      (MAP_HALF_X * 2) * scaleR,
+      (MAP_HALF_Z * 2) * (h / (MINIMAP_VIEW_HALF_Z * 2)),
+    );
+  }
+
+  // Whirlpools (animated indigo swirls)
+  for (const wp of WHIRLPOOLS) {
+    const wx = toPx(wp.x);
+    const wy = toPy(wp.z);
+    if (wx < -24 || wx > w + 24 || wy < -24 || wy > h + 24) continue;
+    const wr = Math.max(5.5, wp.radius * scaleR);
+    minimapCtx.strokeStyle = 'rgba(30, 64, 145, 0.62)';
+    minimapCtx.lineWidth = 1.1;
+    minimapCtx.beginPath();
+    minimapCtx.arc(wx, wy, wr, 0, Math.PI * 2);
+    minimapCtx.stroke();
+
+    const rot = snap.time * 1.4;
+    minimapCtx.beginPath();
+    minimapCtx.arc(wx, wy, wr * 0.56, rot, rot + Math.PI * 1.25);
+    minimapCtx.stroke();
+  }
+
+  // Nearby Ports & Sea Wonders
+  const discoveries = me?.discoveries ?? [];
+  minimapCtx.font = 'bold 9px "Noto Serif TC", system-ui, sans-serif';
+  minimapCtx.textAlign = 'center';
+  minimapCtx.textBaseline = 'top';
+
+  for (const port of PORTS) {
+    const px = toPx(port.x);
+    const py = toPy(port.z);
+    if (px < -30 || px > w + 30 || py < -30 || py > h + 30) continue;
+
+    if (port.isDiscoveryOnly) {
+      const discovered = discoveries.includes(port.id);
+      if (discovered) {
+        minimapCtx.fillStyle = '#0ea5e9';
+        minimapCtx.beginPath();
+        minimapCtx.arc(px, py, 3.8, 0, Math.PI * 2);
+        minimapCtx.fill();
+        minimapCtx.strokeStyle = 'rgba(14, 116, 144, 0.6)';
+        minimapCtx.lineWidth = 1.1;
+        minimapCtx.beginPath();
+        minimapCtx.arc(px, py, 6.5, 0, Math.PI * 2);
+        minimapCtx.stroke();
+      } else {
+        minimapCtx.strokeStyle = 'rgba(71, 85, 105, 0.75)';
+        minimapCtx.lineWidth = 1.2;
+        minimapCtx.beginPath();
+        minimapCtx.arc(px, py, 3.2, 0, Math.PI * 2);
+        minimapCtx.stroke();
+      }
+      const short = loc(PORT_SHORT_LABELS[port.id], currentLang);
+      const text = discovered ? short : `?${short}`;
+      const tw = minimapCtx.measureText(text).width;
+      const ly = py + 5;
+      minimapCtx.fillStyle = 'rgba(246, 236, 212, 0.82)';
+      minimapCtx.fillRect(px - tw / 2 - 2, ly - 1, tw + 4, 11);
+      minimapCtx.fillStyle = discovered ? '#0c4a6e' : '#475569';
+      minimapCtx.fillText(text, px, ly);
+      continue;
+    }
+
+    // Safe harbor / outlaw cove ring
+    const hr = Math.max(6.5, port.harborRadius * scaleR);
+    minimapCtx.strokeStyle =
+      port.kingdom === 'outlaw' ? 'rgba(185, 28, 28, 0.58)' : 'rgba(16, 128, 92, 0.55)';
+    minimapCtx.lineWidth = 1.1;
+    minimapCtx.beginPath();
+    minimapCtx.arc(px, py, hr, 0, Math.PI * 2);
+    minimapCtx.stroke();
+
+    // Market Boom pulsing golden glow
+    const isBoomPort = Boolean(snap.marketEvent && snap.marketEvent.portId === port.id);
+    if (isBoomPort) {
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.006);
+      minimapCtx.strokeStyle = `rgba(245, 158, 11, ${(0.65 + pulse * 0.35).toFixed(2)})`;
+      minimapCtx.lineWidth = 2.2;
+      minimapCtx.beginPath();
+      minimapCtx.arc(px, py, hr + 3 + pulse * 2.5, 0, Math.PI * 2);
+      minimapCtx.stroke();
+    }
+
+    // Port core
+    const coreR = Math.max(3.8, port.radius * scaleR);
+    minimapCtx.fillStyle = KINGDOM_MINIMAP_COLOR[port.kingdom];
+    minimapCtx.strokeStyle = '#3b2410';
+    minimapCtx.lineWidth = 1.1;
+    minimapCtx.beginPath();
+    minimapCtx.arc(px, py, coreR, 0, Math.PI * 2);
+    minimapCtx.fill();
+    minimapCtx.stroke();
+
+    // Port name label with parchment backing
+    const short = loc(PORT_SHORT_LABELS[port.id], currentLang);
+    const labelText = isBoomPort ? `🔥${short}` : short;
+    const tw = minimapCtx.measureText(labelText).width;
+    const labelX = Math.max(tw / 2 + 4, Math.min(w - tw / 2 - 4, px));
+    const labelY = py > h - 24 ? py - 14 : py + coreR + 3;
+    minimapCtx.fillStyle = 'rgba(246, 236, 212, 0.84)';
+    minimapCtx.fillRect(labelX - tw / 2 - 2, labelY - 1, tw + 4, 11);
+    minimapCtx.fillStyle = '#2d1a0b';
+    minimapCtx.fillText(labelText, labelX, labelY);
+  }
+
+  // Chests, Relics & Northern Demon Cores
+  for (const c of snap.chests) {
+    const cx = toPx(c.x);
+    const cy = toPy(c.z);
+    if (cx < -8 || cx > w + 8 || cy < -8 || cy > h + 8) continue;
+    if (c.isRelic) {
+      minimapCtx.fillStyle = '#f59e0b';
+      minimapCtx.strokeStyle = '#065f46';
+      minimapCtx.lineWidth = 1;
+      minimapCtx.beginPath();
+      minimapCtx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+      minimapCtx.fill();
+      minimapCtx.stroke();
+    } else if (c.isDemonCore) {
+      minimapCtx.fillStyle = '#7c3aed';
+      minimapCtx.beginPath();
+      minimapCtx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+      minimapCtx.fill();
+      minimapCtx.fillStyle = '#38f8ff';
+      minimapCtx.beginPath();
+      minimapCtx.arc(cx, cy, 1.5, 0, Math.PI * 2);
+      minimapCtx.fill();
+    } else {
+      minimapCtx.fillStyle = c.isPlunder ? '#ea580c' : '#d97706';
+      minimapCtx.fillRect(cx - 1.5, cy - 1.5, 3, 3);
+    }
+  }
+
+  // Nearby Ships & Demon Boss
+  let bossShip: SerializedShip | null = null;
+  for (const s of snap.ships) {
+    if (!s.alive || s.id === me?.id) continue;
+    if (s.isBoss) {
+      bossShip = s;
+      continue;
+    }
+    const sx = toPx(s.x);
+    const sy = toPy(s.z);
+    if (sx < -8 || sx > w + 8 || sy < -8 || sy > h + 8) continue;
+    if (s.kind === 'demon') {
+      minimapCtx.fillStyle = 'rgba(124, 58, 237, 0.35)';
+      minimapCtx.beginPath();
+      minimapCtx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+      minimapCtx.fill();
+      minimapCtx.fillStyle = '#0891b2';
+      minimapCtx.beginPath();
+      minimapCtx.arc(sx, sy, 2.4, 0, Math.PI * 2);
+      minimapCtx.fill();
+    } else if (s.kind === 'pirate') {
+      minimapCtx.fillStyle = '#dc2626';
+      minimapCtx.beginPath();
+      minimapCtx.arc(sx, sy, 2.6, 0, Math.PI * 2);
+      minimapCtx.fill();
+    } else if (s.kind === 'merchant') {
+      minimapCtx.fillStyle = '#b45309';
+      minimapCtx.beginPath();
+      minimapCtx.arc(sx, sy, 2.3, 0, Math.PI * 2);
+      minimapCtx.fill();
+    } else {
+      minimapCtx.fillStyle = '#1e3a5f';
+      minimapCtx.strokeStyle = '#f8fafc';
+      minimapCtx.lineWidth = 0.8;
+      minimapCtx.beginPath();
+      minimapCtx.arc(sx, sy, 2.9, 0, Math.PI * 2);
+      minimapCtx.fill();
+      minimapCtx.stroke();
+    }
+  }
+
+  if (bossShip) {
+    const bx = toPx(bossShip.x);
+    const by = toPy(bossShip.z);
+    if (bx >= -12 && bx <= w + 12 && by >= -12 && by <= h + 12) {
+      minimapCtx.save();
+      minimapCtx.translate(bx, by);
+      minimapCtx.fillStyle = 'rgba(34, 211, 238, 0.38)';
+      minimapCtx.beginPath();
+      minimapCtx.arc(0, 0, 7.5, 0, Math.PI * 2);
+      minimapCtx.fill();
+      minimapCtx.fillStyle = '#0891b2';
+      minimapCtx.strokeStyle = '#e0f2fe';
+      minimapCtx.lineWidth = 1.2;
+      minimapCtx.beginPath();
+      minimapCtx.moveTo(0, -5.5);
+      minimapCtx.lineTo(5.5, 0);
+      minimapCtx.lineTo(0, 5.5);
+      minimapCtx.lineTo(-5.5, 0);
+      minimapCtx.closePath();
+      minimapCtx.fill();
+      minimapCtx.stroke();
+      minimapCtx.restore();
+    }
+  }
+
+  // Phase 6: Pulsing crimson-gold star/flare ring for active Sea Encounter
+  if (snap.seaEncounter) {
+    const ex = toPx(snap.seaEncounter.x);
+    const ey = toPy(snap.seaEncounter.z);
+    if (ex >= -14 && ex <= w + 14 && ey >= -14 && ey <= h + 14) {
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+      minimapCtx.save();
+      minimapCtx.translate(ex, ey);
+      minimapCtx.strokeStyle = `rgba(248, 113, 113, ${(0.55 + pulse * 0.45).toFixed(2)})`;
+      minimapCtx.lineWidth = 1.8;
+      minimapCtx.beginPath();
+      minimapCtx.arc(0, 0, 7 + pulse * 4, 0, Math.PI * 2);
+      minimapCtx.stroke();
+
+      minimapCtx.fillStyle = 'rgba(239, 68, 68, 0.28)';
+      minimapCtx.beginPath();
+      minimapCtx.arc(0, 0, 6.5, 0, Math.PI * 2);
+      minimapCtx.fill();
+
+      minimapCtx.fillStyle = '#fbbf24';
+      minimapCtx.strokeStyle = '#dc2626';
+      minimapCtx.lineWidth = 1.1;
+      minimapCtx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const r = i % 2 === 0 ? 5.6 : 2.3;
+        if (i === 0) minimapCtx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else minimapCtx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      minimapCtx.closePath();
+      minimapCtx.fill();
+      minimapCtx.stroke();
+      minimapCtx.restore();
+    }
+  }
+
+  // Auto-Sail bearing line (works even when target is off-screen!)
+  if (autoSailTarget && me && me.alive) {
+    const resolved = resolveAutoSailTarget(autoSailTarget);
+    if (resolved) {
+      const mx = toPx(me.x);
+      const my = toPy(me.z);
+      const tx = toPx(resolved.x);
+      const ty = toPy(resolved.z);
+      minimapCtx.save();
+      minimapCtx.strokeStyle = '#b45309';
+      minimapCtx.lineWidth = 1.8;
+      minimapCtx.setLineDash([5, 4]);
+      minimapCtx.beginPath();
+      minimapCtx.moveTo(mx, my);
+      minimapCtx.lineTo(tx, ty);
+      minimapCtx.stroke();
+      minimapCtx.setLineDash([]);
+
+      // If target is off-screen, draw an edge bearing indicator
+      if (tx < 4 || tx > w - 4 || ty < 4 || ty > h - 4) {
+        const dx = tx - mx;
+        const dy = ty - my;
+        const pad = 7;
+        const tX =
+          dx !== 0
+            ? (dx > 0 ? w - pad - mx : pad - mx) / dx
+            : Number.POSITIVE_INFINITY;
+        const tY =
+          dy !== 0
+            ? (dy > 0 ? h - pad - my : pad - my) / dy
+            : Number.POSITIVE_INFINITY;
+        const tEdge = Math.min(Math.abs(tX), Math.abs(tY));
+        if (Number.isFinite(tEdge) && tEdge > 0 && tEdge < 1) {
+          const ex = mx + dx * tEdge;
+          const ey = my + dy * tEdge;
+          minimapCtx.fillStyle = '#d97706';
+          minimapCtx.strokeStyle = '#fef3c7';
+          minimapCtx.lineWidth = 1.1;
+          minimapCtx.beginPath();
+          minimapCtx.arc(ex, ey, 3.2, 0, Math.PI * 2);
+          minimapCtx.fill();
+          minimapCtx.stroke();
+        }
+      }
+      minimapCtx.restore();
+    }
+  }
+
+  // Local captain centered heading arrow
+  if (me && me.alive) {
+    const mx = toPx(me.x);
+    const my = toPy(me.z);
+    const angle = Math.atan2(Math.cos(me.heading), Math.sin(me.heading));
+    minimapCtx.save();
+    minimapCtx.translate(mx, my);
+    minimapCtx.rotate(angle);
+    minimapCtx.fillStyle = '#c83e32';
+    minimapCtx.strokeStyle = '#fef3c7';
+    minimapCtx.lineWidth = 1.4;
+    minimapCtx.beginPath();
+    minimapCtx.moveTo(6.8, 0);
+    minimapCtx.lineTo(-4.6, -4.1);
+    minimapCtx.lineTo(-2.4, 0);
+    minimapCtx.lineTo(-4.6, 4.1);
+    minimapCtx.closePath();
+    minimapCtx.fill();
+    minimapCtx.stroke();
+    minimapCtx.restore();
+  }
+
+  // Crisp inner ink border
+  minimapCtx.strokeStyle = 'rgba(83, 67, 45, 0.55)';
+  minimapCtx.lineWidth = 1.2;
+  minimapCtx.strokeRect(0.6, 0.6, w - 1.2, h - 1.2);
+
+  // Compass North hint (top-center)
+  minimapCtx.save();
+  minimapCtx.font = 'bold 9px Georgia, serif';
+  minimapCtx.textAlign = 'center';
+  minimapCtx.textBaseline = 'top';
+  minimapCtx.fillStyle = 'rgba(45, 26, 11, 0.78)';
+  minimapCtx.fillRect(w / 2 - 7, 2, 14, 11);
+  minimapCtx.fillStyle = '#f6e8c3';
+  minimapCtx.fillText('N', w / 2, 3);
+  minimapCtx.restore();
+
+  // Bottom-right compact pill: Tab switch hint
+  minimapCtx.save();
+  const hint = t(currentLang, 'minimapTabHint');
+  minimapCtx.font = 'bold 8.5px system-ui, -apple-system, sans-serif';
+  const hintW = minimapCtx.measureText(hint).width;
+  const pillW = hintW + 10;
+  const pillH = 14;
+  const pillX = w - pillW - 4;
+  const pillY = h - pillH - 4;
+  minimapCtx.fillStyle = 'rgba(30, 22, 13, 0.78)';
+  minimapCtx.strokeStyle = 'rgba(229, 193, 108, 0.65)';
+  minimapCtx.lineWidth = 0.9;
+  minimapCtx.beginPath();
+  minimapCtx.roundRect(pillX, pillY, pillW, pillH, 4);
+  minimapCtx.fill();
+  minimapCtx.stroke();
+  minimapCtx.fillStyle = '#f7e6bd';
+  minimapCtx.textAlign = 'center';
+  minimapCtx.textBaseline = 'middle';
+  minimapCtx.fillText(hint, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+  minimapCtx.restore();
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3: Weather Pill, Floating Combat/Loot FX, Auto-Sail & Sea Chart
+// ---------------------------------------------------------------------------
+
+const TIME_PHASE_UI: Record<TimePhase, { icon: string; key: string }> = {
+  dawn: { icon: '🌅', key: 'timeDawn' },
+  day: { icon: '☀️', key: 'timeDay' },
+  dusk: { icon: '🌇', key: 'timeDusk' },
+  night: { icon: '🌙', key: 'timeNight' },
+};
+
+const WEATHER_KEY_MAP: Record<WeatherKind, string> = {
+  clear: 'weatherClear',
+  monsoon: 'weatherMonsoon',
+  storm: 'weatherStorm',
+  frost_mist: 'weatherFrostMist',
+};
+
+function updateWeatherHudPill(timeOfDay: number, weather: WeatherKind, force = false): void {
+  const phase = getTimePhase(timeOfDay);
+  const sig = `${phase}|${weather}|${currentLang}`;
+  if (!force && sig === lastWeatherPillSig) return;
+  lastWeatherPillSig = sig;
+  const phaseInfo = TIME_PHASE_UI[phase];
+  const weatherKey = WEATHER_KEY_MAP[weather] ?? 'weatherClear';
+  hudWeatherPill.textContent = `${phaseInfo.icon} ${t(currentLang, phaseInfo.key)} · ${t(currentLang, weatherKey)}`;
+}
+
+function spawnFloatingFx(
+  worldX: number,
+  worldY: number,
+  worldZ: number,
+  text: string,
+  variant: 'dmg' | 'crit' | 'gold' | 'relic' | 'heal',
+): void {
+  const proj = oceanScene.projectToScreen(worldX, worldY, worldZ);
+  if (!proj.visible) return;
+  while (floatingFxLayer.children.length >= 24) {
+    floatingFxLayer.removeChild(floatingFxLayer.firstChild!);
+  }
+  const el = document.createElement('div');
+  el.className = `floating-fx fx-${variant}`;
+  el.style.left = `${proj.x.toFixed(1)}px`;
+  el.style.top = `${proj.y.toFixed(1)}px`;
+  el.textContent = text;
+  floatingFxLayer.appendChild(el);
+  window.setTimeout(() => el.remove(), 980);
+}
+
+function processSnapshotEvents(events: WorldEvent[]): void {
+  if (!events || events.length === 0) return;
+  for (const ev of events) {
+    switch (ev.type) {
+      case 'hit': {
+        if (typeof ev.amount === 'number' && ev.amount > 0) {
+          const amt = Math.round(ev.amount);
+          const isCrit = amt >= 45;
+          spawnFloatingFx(ev.x, ev.y + 8, ev.z, `-${amt}`, isCrit ? 'crit' : 'dmg');
+        }
+        break;
+      }
+      case 'pickup': {
+        const rawText = `${ev.textI18n?.['zh-TW'] ?? ''} ${ev.text ?? ''}`;
+        const isRelic =
+          /秘寶|秘宝|relic|加護|blessing/i.test(rawText) ||
+          (typeof ev.amount === 'number' && ev.amount >= 120);
+        if (isRelic) {
+          if (ev.shipId === myPlayerId) {
+            audio.playRelicChime();
+          }
+          const label =
+            typeof ev.amount === 'number' && ev.amount > 0
+              ? `✨ +${Math.round(ev.amount)} ${t(currentLang, 'unit_tael')}`
+              : `✨ ${t(currentLang, 'relicFound')}`;
+          spawnFloatingFx(ev.x, ev.y + 7, ev.z, label, 'relic');
+        } else if (typeof ev.amount === 'number' && ev.amount > 0) {
+          spawnFloatingFx(
+            ev.x,
+            ev.y + 7,
+            ev.z,
+            `+${Math.round(ev.amount)} ${t(currentLang, 'unit_tael')}`,
+            'gold',
+          );
+        }
+        break;
+      }
+      case 'brace': {
+        if (typeof ev.amount === 'number' && ev.amount > 0 && ev.shipId === myPlayerId) {
+          spawnFloatingFx(ev.x, ev.y + 8, ev.z, `+${Math.round(ev.amount)} HP`, 'heal');
+        }
+        break;
+      }
+      case 'boss_spawn': {
+        audio.playBossHorn();
+        if (!ev.textI18n && !ev.text) {
+          pushCallout(`☠ ${t(currentLang, 'bossBannerTitle')}`, 'boss');
+        }
+        break;
+      }
+      case 'boss_pulse': {
+        audio.playBossHorn();
+        const pulseMsg = ev.textI18n ? loc(ev.textI18n, currentLang) : ev.text;
+        if (pulseMsg) {
+          pushCallout(pulseMsg, 'boss');
+        }
+        break;
+      }
+      case 'boss_defeat': {
+        audio.playRelicChime();
+        if (!ev.textI18n && !ev.text) {
+          pushCallout(`🏆 ${t(currentLang, 'bossBannerTitle')}`, 'boss');
+        }
+        break;
+      }
+      case 'weather_change': {
+        if (!ev.textI18n && !ev.text) {
+          pushCallout(t(currentLang, WEATHER_KEY_MAP[lastSnapshot?.weather ?? 'clear']), 'info');
+        }
+        break;
+      }
+      case 'market_boom': {
+        audio.playAutoSail();
+        break;
+      }
+      case 'sea_encounter': {
+        audio.playAutoSail();
+        break;
+      }
+      case 'encounter_clear': {
+        audio.playRelicChime();
+        break;
+      }
+    }
+  }
+}
+
+// Auto-Sail Autopilot
+function resolveAutoSailTarget(
+  target: AutoSailTarget,
+): { x: number; z: number; name: string; port: PortDef | null; boss: SerializedShip | null } | null {
+  if (target.kind === 'port') {
+    const port = PORT_BY_ID[target.portId];
+    if (!port) return null;
+    return { x: port.x, z: port.z, name: loc(port.name, currentLang), port, boss: null };
+  }
+  if (target.kind === 'encounter') {
+    const enc = lastSnapshot?.seaEncounter;
+    if (!enc) return null;
+    return { x: enc.x, z: enc.z, name: loc(enc.titleI18n, currentLang), port: null, boss: null };
+  }
+  const boss = lastSnapshot?.ships.find((s) => s.isBoss && s.alive) ?? null;
+  if (!boss) return null;
+  return { x: boss.x, z: boss.z, name: t(currentLang, 'bossBannerTitle'), port: null, boss };
+}
+
+function updateAutoSailBanner(targetName?: string, distWorld?: number): void {
+  if (!autoSailTarget) {
+    autoSailBanner.classList.add('hidden');
+    return;
+  }
+  const resolved = resolveAutoSailTarget(autoSailTarget);
+  if (!resolved) {
+    autoSailBanner.classList.add('hidden');
+    return;
+  }
+  const name = targetName ?? resolved.name;
+  const dist =
+    distWorld ??
+    (lastSelfShip ? Math.hypot(resolved.x - lastSelfShip.x, resolved.z - lastSelfShip.z) : 0);
+  autoSailText.textContent = `🧭 ${t(currentLang, 'autoSailActive', {
+    target: name,
+    dist: Math.round(dist / 12),
+  })}`;
+  autoSailBanner.classList.remove('hidden');
+}
+
+function startAutoSail(target: AutoSailTarget): void {
+  const resolved = resolveAutoSailTarget(target);
+  if (!resolved) {
+    pushCallout(
+      lt('目標目前不在海域中。', '目标目前不在海域中。', 'Target is not currently on the sea.'),
+      'info',
+    );
+    return;
+  }
+  autoSailTarget = target;
+  audio.unlock();
+  audio.playAutoSail();
+  oceanScene.setWaypoint(resolved.x, resolved.z);
+  if (isSeaChartOpen()) {
+    closeSeaChartModal();
+  }
+  updateAutoSailBanner(resolved.name);
+  sendInput({ sailLevelTarget: 2 });
+}
+
+function cancelAutoSail(silent = false): void {
+  if (!autoSailTarget) return;
+  autoSailTarget = null;
+  oceanScene.clearWaypoint();
+  autoSailBanner.classList.add('hidden');
+  if (!silent) {
+    pushCallout(t(currentLang, 'autoSailCancelled'), 'info');
+  }
+  if (isSeaChartOpen()) {
+    renderSeaChartInspector();
+    drawSeaChart(lastSnapshot ?? createFallbackSnapshot(), lastSelfShip);
+  }
+}
+
+// Interactive Parchment Sea Chart Modal (60:50 exact inner rect inside 640×560 canvas)
+const CHART_PAD_X = 20;
+const CHART_PAD_Y = 30;
+const CHART_W = 600;
+const CHART_H = 500;
+
+function seaChartToPx(wx: number): number {
+  return CHART_PAD_X + ((wx + MAP_HALF_X) / (MAP_HALF_X * 2)) * CHART_W;
+}
+
+function seaChartToPy(wz: number): number {
+  return CHART_PAD_Y + ((wz + MAP_HALF_Z) / (MAP_HALF_Z * 2)) * CHART_H;
+}
+
+function isSeaChartOpen(): boolean {
+  return !seaChartModal.classList.contains('hidden');
+}
+
+function openSeaChartModal(): void {
+  if (isPortModalOpen()) {
+    closePortModal();
+  }
+  keys.clear();
+  touchRudder = 0;
+  seaChartModal.classList.remove('hidden');
+  renderSeaChartLegend();
+  renderSeaChartInspector();
+  drawSeaChart(lastSnapshot ?? createFallbackSnapshot(), lastSelfShip);
+}
+
+function closeSeaChartModal(): void {
+  seaChartModal.classList.add('hidden');
+  canvas.focus({ preventScroll: true });
+}
+
+function toggleSeaChartModal(): void {
+  if (isSeaChartOpen()) closeSeaChartModal();
+  else openSeaChartModal();
+}
+
+function renderSeaChartLegend(): void {
+  const items: { color: string; label: string; shape?: 'diamond' | 'ring' }[] = [
+    { color: '#c83e32', label: t(currentLang, 'seaChartLegendYou') },
+    { color: '#22d3ee', label: t(currentLang, 'seaChartLegendBoss'), shape: 'diamond' },
+    { color: '#f87171', label: t(currentLang, 'seaChartLegendEncounter'), shape: 'ring' },
+    { color: '#f59e0b', label: t(currentLang, 'seaChartLegendRelic') },
+    { color: '#3b82f6', label: t(currentLang, 'seaChartLegendWhirlpool'), shape: 'ring' },
+  ];
+  seaChartLegend.innerHTML = items
+    .map((it) => {
+      const style =
+        it.shape === 'ring'
+          ? `display:inline-block;width:10px;height:10px;border-radius:999px;border:2px solid ${it.color};`
+          : it.shape === 'diamond'
+          ? `display:inline-block;width:9px;height:9px;background:${it.color};transform:rotate(45deg);`
+          : `display:inline-block;width:10px;height:10px;border-radius:999px;background:${it.color};`;
+      return `<span class="legend-item"><i style="${style}"></i>${escapeHtml(it.label)}</span>`;
+    })
+    .join('');
+}
+
+function renderSeaChartInspector(): void {
+  const me = lastSelfShip;
+  const snap = lastSnapshot;
+  seaChartCancelBtn.textContent = t(currentLang, 'seaChartCancelAuto');
+  seaChartCancelBtn.classList.toggle('hidden', autoSailTarget === null);
+
+  if (!selectedChartTarget) {
+    seaChartEmptyHint.textContent = t(currentLang, 'seaChartClickPort');
+    seaChartEmptyHint.classList.remove('hidden');
+    seaChartDetail.classList.add('hidden');
+    return;
+  }
+
+  if (selectedChartTarget.kind === 'boss') {
+    const boss = snap?.ships.find((s) => s.isBoss && s.alive) ?? null;
+    if (!boss) {
+      selectedChartTarget = null;
+      seaChartEmptyHint.textContent = t(currentLang, 'seaChartClickPort');
+      seaChartEmptyHint.classList.remove('hidden');
+      seaChartDetail.classList.add('hidden');
+      return;
+    }
+    seaChartEmptyHint.classList.add('hidden');
+    seaChartDetail.classList.remove('hidden');
+
+    chartPortName.textContent = t(currentLang, 'bossBannerTitle');
+    chartPortKingdom.textContent = lt('北溟妖艦', '北溟妖舰', 'Demon Fleet');
+    chartPortKingdom.className = 'badge badge-outlaw';
+    chartPortBlurb.textContent = t(currentLang, 'bossRewardHint');
+
+    const distZhang = me ? Math.round(Math.hypot(boss.x - me.x, boss.z - me.z) / 12) : 0;
+    chartPortDist.textContent = `${t(currentLang, 'seaChartDistance')}：${distZhang} ${t(
+      currentLang,
+      'seaChartUnitZhang',
+    )} · HP ${Math.ceil(boss.hp)} / ${boss.maxHp}`;
+    chartProfitBox.innerHTML = '';
+    chartGoodsSections.innerHTML = `<div class="chart-goods-group"><h4>${escapeHtml(
+      lt('討伐戰利品', '讨伐战利品', 'Bounty Rewards'),
+    )}</h4><div class="chart-goods-pills"><span class="chart-good-pill boss">💰 350 ${escapeHtml(
+      t(currentLang, 'unit_tael'),
+    )}</span><span class="chart-good-pill boss">🔮 ${escapeHtml(
+      t(currentLang, 'hud_demon_cores'),
+    )} ×2</span></div></div>`;
+    seaChartSailBtn.textContent = t(currentLang, 'bossSetCourse');
+    return;
+  }
+
+  if (selectedChartTarget.kind === 'encounter') {
+    const enc = snap?.seaEncounter ?? null;
+    if (!enc) {
+      selectedChartTarget = null;
+      seaChartEmptyHint.textContent = t(currentLang, 'seaChartClickPort');
+      seaChartEmptyHint.classList.remove('hidden');
+      seaChartDetail.classList.add('hidden');
+      return;
+    }
+    seaChartEmptyHint.classList.add('hidden');
+    seaChartDetail.classList.remove('hidden');
+
+    chartPortName.textContent = `🚨 ${loc(enc.titleI18n, currentLang)}`;
+    chartPortKingdom.textContent = loc(KINGDOM_NAMES[enc.kingdom], currentLang);
+    chartPortKingdom.className = 'badge badge-outlaw';
+    chartPortBlurb.textContent = t(currentLang, 'marketBoomTimeLeft').replace(
+      '{sec}',
+      String(enc.remainingSec),
+    );
+
+    const distZhang = me ? Math.round(Math.hypot(enc.x - me.x, enc.z - me.z) / 12) : 0;
+    chartPortDist.textContent = `${t(currentLang, 'seaChartDistance')}：${distZhang} ${t(
+      currentLang,
+      'seaChartUnitZhang',
+    )}`;
+    chartProfitBox.innerHTML = '';
+    chartGoodsSections.innerHTML = `<div class="chart-goods-group"><h4>${escapeHtml(
+      t(currentLang, 'encounterTickerPrefix'),
+    )}</h4><div class="chart-goods-pills"><span class="chart-good-pill boss">💰 +${
+      enc.rewardGold
+    } ${escapeHtml(t(currentLang, 'unit_tael'))}</span><span class="chart-good-pill specialty">🏅 +${
+      enc.rewardRep
+    } ${escapeHtml(t(currentLang, 'repLabel'))}</span></div></div>`;
+    seaChartSailBtn.textContent = t(currentLang, 'encounterSetCourse');
+    return;
+  }
+
+  const port = PORT_BY_ID[selectedChartTarget.portId];
+  if (!port) {
+    selectedChartTarget = null;
+    seaChartEmptyHint.classList.remove('hidden');
+    seaChartDetail.classList.add('hidden');
+    return;
+  }
+
+  seaChartEmptyHint.classList.add('hidden');
+  seaChartDetail.classList.remove('hidden');
+
+  chartPortName.textContent = loc(port.name, currentLang);
+  chartPortKingdom.textContent = loc(port.kingdomName, currentLang);
+  chartPortKingdom.className =
+    port.kingdom === 'outlaw' ? 'badge badge-outlaw' : 'badge badge-harbor';
+  chartPortBlurb.textContent = loc(port.tagline, currentLang);
+
+  const distZhang = me ? Math.round(Math.hypot(port.x - me.x, port.z - me.z) / 12) : 0;
+  chartPortDist.textContent = `${t(currentLang, 'seaChartDistance')}：${distZhang} ${t(
+    currentLang,
+    'seaChartUnitZhang',
+  )}`;
+
+  // Estimated Cargo Profit Here
+  const activeBoom = snap?.marketEvent ?? null;
+  const hasWealthAura = Boolean(me?.learnedSkills.includes('wealth_aura'));
+  const portRep = me?.kingdomRep?.[port.kingdom] ?? 0;
+  const portRank = getKingdomRank(portRep);
+  const cargoEntries = me
+    ? Object.entries(me.cargoItems).filter(([, qty]) => Number.isFinite(qty) && qty > 0)
+    : [];
+
+  if (cargoEntries.length > 0 && !port.isDiscoveryOnly) {
+    let totalRevenue = 0;
+    let totalBase = 0;
+    for (const [goodId, qty] of cargoEntries) {
+      const def = TRADE_GOODS[goodId];
+      if (!def) continue;
+      totalRevenue += getPortSellPrice(port, goodId, hasWealthAura, activeBoom, portRep) * qty;
+      totalBase += def.basePrice * qty;
+    }
+    const netProfit = totalRevenue - totalBase;
+    const sign = netProfit >= 0 ? '+' : '';
+    chartProfitBox.innerHTML = `<strong>${escapeHtml(
+      t(currentLang, 'seaChartHoldProfit'),
+    )}：</strong>${escapeHtml(formatTael(totalRevenue))} <span style="color:${
+      netProfit >= 0 ? '#6ee7b7' : '#fca5a5'
+    };">(${sign}${escapeHtml(formatTael(netProfit))})</span>`;
+  } else if (port.isDiscoveryOnly) {
+    chartProfitBox.innerHTML = '';
+  } else {
+    chartProfitBox.textContent = t(currentLang, 'seaChartNoCargo');
+  }
+
+  // Specialties (Buy) & High Demand (Sell)
+  chartGoodsSections.innerHTML = '';
+  {
+    let standingLine = `🏅 ${t(currentLang, 'repLabel')}：${loc(
+      portRank.titleI18n,
+      currentLang,
+    )} (${portRep})`;
+    if (portRank.discountPct > 0) {
+      standingLine += ` · ${t(currentLang, 'repPerkFmt')
+        .replace('{disc}', String(portRank.discountPct))
+        .replace('{bonus}', String(portRank.bonusPct))}`;
+    }
+    if (portRank.freeRepair) {
+      standingLine += ` · ${t(currentLang, 'repFreeRepair')}`;
+    }
+    const standingEl = document.createElement('div');
+    standingEl.className = 'small';
+    standingEl.style.cssText = 'color:#fde68a;margin-bottom:8px;font-weight:700;';
+    standingEl.textContent = standingLine;
+    chartGoodsSections.appendChild(standingEl);
+  }
+  if (!port.isDiscoveryOnly) {
+    if (port.specialtyGoods.length > 0) {
+      const grp = document.createElement('div');
+      grp.className = 'chart-goods-group';
+      const h4 = document.createElement('h4');
+      h4.textContent = t(currentLang, 'seaChartSpecialties');
+      const pills = document.createElement('div');
+      pills.className = 'chart-goods-pills';
+      for (const gid of port.specialtyGoods) {
+        const g = TRADE_GOODS[gid];
+        if (!g) continue;
+        const p = document.createElement('span');
+        p.className = 'chart-good-pill specialty';
+        p.textContent = `${g.icon} ${loc(g.name, currentLang)} · ${formatTael(
+          getPortBuyPrice(port, gid, portRep),
+        )}`;
+        pills.appendChild(p);
+      }
+      grp.append(h4, pills);
+      chartGoodsSections.appendChild(grp);
+    }
+
+    const boomGoodIds =
+      activeBoom && activeBoom.portId === port.id ? activeBoom.goodIds : [];
+    const sellHighlightIds = Array.from(new Set([...port.demandGoods, ...boomGoodIds]));
+    if (sellHighlightIds.length > 0) {
+      const grp = document.createElement('div');
+      grp.className = 'chart-goods-group';
+      const h4 = document.createElement('h4');
+      h4.textContent = t(currentLang, 'seaChartDemands');
+      const pills = document.createElement('div');
+      pills.className = 'chart-goods-pills';
+      for (const gid of sellHighlightIds) {
+        const g = TRADE_GOODS[gid];
+        if (!g) continue;
+        const isBoom = boomGoodIds.includes(gid);
+        const p = document.createElement('span');
+        p.className = 'chart-good-pill demand';
+        p.innerHTML = `${escapeHtml(g.icon)} ${escapeHtml(loc(g.name, currentLang))} · ${escapeHtml(
+          formatTael(getPortSellPrice(port, gid, hasWealthAura, activeBoom, portRep)),
+        )}${isBoom ? ` <span class="market-boom-badge">${escapeHtml(t(currentLang, 'marketBoomTag'))}</span>` : ''}`;
+        pills.appendChild(p);
+      }
+      grp.append(h4, pills);
+      chartGoodsSections.appendChild(grp);
+    }
+  } else if (port.discoveryText) {
+    const p = document.createElement('p');
+    p.className = 'muted small';
+    p.textContent = loc(port.discoveryText, currentLang);
+    chartGoodsSections.appendChild(p);
+  }
+
+  seaChartSailBtn.textContent = t(currentLang, 'seaChartAutoSail');
+}
+
+function handleSeaChartClick(e: MouseEvent): void {
+  const rect = seaChartCanvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const cx = ((e.clientX - rect.left) / rect.width) * seaChartCanvas.width;
+  const cy = ((e.clientY - rect.top) / rect.height) * seaChartCanvas.height;
+
+  // Check active Sea Encounter first (within 22px)
+  const enc = lastSnapshot?.seaEncounter ?? null;
+  if (enc) {
+    const ex = seaChartToPx(enc.x);
+    const ey = seaChartToPy(enc.z);
+    if (Math.hypot(cx - ex, cy - ey) <= 22) {
+      selectedChartTarget = { kind: 'encounter' };
+      renderSeaChartInspector();
+      drawSeaChart(lastSnapshot ?? createFallbackSnapshot(), lastSelfShip);
+      return;
+    }
+  }
+
+  // Check Demon Boss
+  const boss = lastSnapshot?.ships.find((s) => s.isBoss && s.alive) ?? null;
+  if (boss) {
+    const bx = seaChartToPx(boss.x);
+    const by = seaChartToPy(boss.z);
+    if (Math.hypot(cx - bx, cy - by) <= 24) {
+      selectedChartTarget = { kind: 'boss' };
+      renderSeaChartInspector();
+      drawSeaChart(lastSnapshot ?? createFallbackSnapshot(), lastSelfShip);
+      return;
+    }
+  }
+
+  // Hit-test nearest port within 24px
+  let bestPort: PortDef | null = null;
+  let bestDist = 24;
+  for (const port of PORTS) {
+    const px = seaChartToPx(port.x);
+    const py = seaChartToPy(port.z);
+    const d = Math.hypot(cx - px, cy - py);
+    if (d <= bestDist) {
+      bestDist = d;
+      bestPort = port;
+    }
+  }
+
+  if (bestPort) {
+    selectedChartTarget = { kind: 'port', portId: bestPort.id };
+    renderSeaChartInspector();
+    drawSeaChart(lastSnapshot ?? createFallbackSnapshot(), lastSelfShip);
+  }
+}
+
+function drawSeaChart(snap: WorldSnapshot, me: SerializedShip | null): void {
+  lastSeaChartDrawAt = performance.now();
+  const ctx = seaChartCtx;
+  const w = seaChartCanvas.width;
+  const h = seaChartCanvas.height;
+  const scaleR = CHART_W / (MAP_HALF_X * 2);
+
+  ctx.clearRect(0, 0, w, h);
+
+  // 1. Aged Parchment Outer Border Backdrop
+  const bg = ctx.createRadialGradient(w * 0.5, h * 0.48, 30, w * 0.5, h * 0.5, w * 0.72);
+  bg.addColorStop(0, '#e8d7b2');
+  bg.addColorStop(0.7, '#d3bc8c');
+  bg.addColorStop(1, '#b5935c');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Outer double calligraphic border frame
+  ctx.strokeStyle = 'rgba(88, 56, 24, 0.58)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(8, 8, w - 16, h - 16);
+  ctx.strokeStyle = 'rgba(88, 56, 24, 0.3)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(13, 13, w - 26, h - 26);
+
+  // 2. Blit Pre-rendered Real 60×50 Fantatopia Parchment Base Map into exact 600×500 rect
+  ctx.drawImage(fantatopiaBaseCanvas, CHART_PAD_X, CHART_PAD_Y, CHART_W, CHART_H);
+  ctx.strokeStyle = 'rgba(83, 67, 45, 0.72)';
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(CHART_PAD_X, CHART_PAD_Y, CHART_W, CHART_H);
+
+  // 3. Four Kingdoms & Sea Calligraphy Labels (aligned to real Fantatopia continents)
+  const cellCenterX = (col: number) => (col + 0.5) * MAP_CELL_SIZE - MAP_HALF_X;
+  const cellCenterZ = (row: number) => (row + 0.5) * MAP_CELL_SIZE - MAP_HALF_Z;
+  const regions: { x: number; z: number; label: LocalizedText; size?: number }[] = [
+    {
+      x: cellCenterX(51),
+      z: cellCenterZ(22),
+      label: { 'zh-TW': '順天王朝', 'zh-CN': '顺天王朝', en: 'SHUNTIAN' },
+      size: 16,
+    },
+    {
+      x: cellCenterX(8),
+      z: cellCenterZ(13),
+      label: { 'zh-TW': '月出帝國', 'zh-CN': '月出帝国', en: 'MOONRISE' },
+      size: 15,
+    },
+    {
+      x: cellCenterX(25.5),
+      z: cellCenterZ(29.2),
+      label: { 'zh-TW': '商業共和', 'zh-CN': '商业共和', en: 'REPUBLIC' },
+      size: 14,
+    },
+    {
+      x: cellCenterX(8),
+      z: cellCenterZ(38.5),
+      label: { 'zh-TW': '長峰民國', 'zh-CN': '长峰民国', en: 'CHANGFENG' },
+      size: 15,
+    },
+    {
+      x: cellCenterX(27),
+      z: cellCenterZ(4),
+      label: { 'zh-TW': '靖北', 'zh-CN': '靖北', en: 'JINGBEI' },
+      size: 14,
+    },
+    {
+      x: cellCenterX(13.5),
+      z: cellCenterZ(24.5),
+      label: { 'zh-TW': '萬洋', 'zh-CN': '万洋', en: 'THE FREE SEA' },
+      size: 17,
+    },
+  ];
+  ctx.save();
+  ctx.fillStyle = 'rgba(72, 48, 22, 0.42)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const reg of regions) {
+    ctx.font = `bold ${reg.size ?? 15}px "Noto Serif TC", "Songti TC", Georgia, serif`;
+    ctx.fillText(loc(reg.label, currentLang), seaChartToPx(reg.x), seaChartToPy(reg.z));
+  }
+  ctx.restore();
+
+  // 4. Subtle Wind Flow Arrows across the chart
+  ctx.save();
+  ctx.strokeStyle = 'rgba(26, 98, 108, 0.34)';
+  ctx.lineWidth = 1.4;
+  const windCanvasAngle = Math.atan2(Math.cos(snap.windAngle), Math.sin(snap.windAngle));
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 4; col++) {
+      const ax = CHART_PAD_X + ((col + 0.5) / 4) * CHART_W;
+      const ay = CHART_PAD_Y + ((row + 0.5) / 3) * CHART_H;
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate(windCanvasAngle);
+      ctx.beginPath();
+      ctx.moveTo(-10, 0);
+      ctx.lineTo(10, 0);
+      ctx.lineTo(5, -4);
+      ctx.moveTo(10, 0);
+      ctx.lineTo(5, 4);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+
+  // 5. Ornate Compass Rose (Bottom-Right Corner)
+  ctx.save();
+  const crx = CHART_PAD_X + CHART_W - 44;
+  const cry = CHART_PAD_Y + CHART_H - 44;
+  ctx.translate(crx, cry);
+  ctx.fillStyle = 'rgba(232, 217, 182, 0.72)';
+  ctx.beginPath();
+  ctx.arc(0, 0, 32, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(86, 52, 22, 0.62)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 24, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, 18, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4;
+    const len = k % 2 === 0 ? 23 : 15;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.sin(a) * len, -Math.cos(a) * len);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#992a20';
+  ctx.beginPath();
+  ctx.moveTo(0, -22);
+  ctx.lineTo(4.2, -5);
+  ctx.lineTo(-4.2, -5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#533316';
+  ctx.font = 'bold 9.5px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('N', 0, -30);
+  ctx.fillText('S', 0, 30);
+  ctx.fillText('E', 30, 0);
+  ctx.fillText('W', -30, 0);
+  ctx.restore();
+
+  // 6. Whirlpools (Swirling Indigo Rings)
+  for (const wp of WHIRLPOOLS) {
+    const wx = seaChartToPx(wp.x);
+    const wy = seaChartToPy(wp.z);
+    const wr = Math.max(11, wp.radius * scaleR);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(30, 64, 145, 0.58)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(wx, wy, wr, 0, Math.PI * 2);
+    ctx.stroke();
+    const rot = snap.time * 1.3;
+    ctx.beginPath();
+    ctx.arc(wx, wy, wr * 0.62, rot, rot + Math.PI * 1.35);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(wx, wy, wr * 0.32, -rot * 1.2, -rot * 1.2 + Math.PI * 1.2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 7. All 9 Ports (Kingdom wax-seal markers + Safe Harbor Halos)
+  const discoveries = me?.discoveries ?? [];
+  for (const port of PORTS) {
+    const px = seaChartToPx(port.x);
+    const py = seaChartToPy(port.z);
+    const isSelected =
+      selectedChartTarget?.kind === 'port' && selectedChartTarget.portId === port.id;
+    const isAutoTarget =
+      autoSailTarget?.kind === 'port' && autoSailTarget.portId === port.id;
+
+    // Safe harbor / outlaw / discovery halo
+    const hr = Math.max(14, port.harborRadius * scaleR);
+    ctx.save();
+    ctx.fillStyle = port.isDiscoveryOnly
+      ? 'rgba(14, 116, 144, 0.16)'
+      : port.kingdom === 'outlaw'
+      ? 'rgba(185, 28, 28, 0.16)'
+      : 'rgba(16, 128, 92, 0.18)';
+    ctx.strokeStyle = port.isDiscoveryOnly
+      ? 'rgba(14, 116, 144, 0.55)'
+      : port.kingdom === 'outlaw'
+      ? 'rgba(185, 28, 28, 0.52)'
+      : 'rgba(16, 128, 92, 0.52)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(px, py, hr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Phase 4: Pulsing golden market boom ring + 🔥 badge on booming port
+    const isBoomPort = Boolean(snap.marketEvent && snap.marketEvent.portId === port.id);
+    if (isBoomPort) {
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.006);
+      ctx.strokeStyle = `rgba(255, 196, 56, ${(0.58 + pulse * 0.38).toFixed(2)})`;
+      ctx.lineWidth = 3.0;
+      ctx.beginPath();
+      ctx.arc(px, py, hr + 5 + pulse * 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(234, 88, 12, ${(0.35 + (1 - pulse) * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(px, py, hr + 9.5 + pulse * 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Selection / Auto-Sail highlight ring
+    if (isSelected || isAutoTarget) {
+      ctx.strokeStyle = isSelected ? '#b91c1c' : '#d97706';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(px, py, hr + 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Port core circle
+    const coreR = port.isDiscoveryOnly ? 6.5 : 8.5;
+    ctx.fillStyle = port.isDiscoveryOnly
+      ? discoveries.includes(port.id)
+        ? '#0ea5e9'
+        : '#64748b'
+      : KINGDOM_MINIMAP_COLOR[port.kingdom];
+    ctx.strokeStyle = '#3b2410';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(px, py, coreR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (isBoomPort) {
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🔥', px + coreR + 6, py - coreR - 4);
+    }
+
+    // Crisp dark-ink port name label
+    const label = loc(port.name, currentLang);
+    ctx.font = isSelected
+      ? 'bold 12px "Noto Serif TC", system-ui, sans-serif'
+      : 'bold 11px "Noto Serif TC", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const labelY = py > h - 52 ? py - 24 : py + coreR + 5;
+    ctx.fillStyle = 'rgba(246, 236, 212, 0.86)';
+    const tw = ctx.measureText(label).width;
+    ctx.fillRect(px - tw / 2 - 4, labelY - 1, tw + 8, 15);
+    ctx.fillStyle = isSelected ? '#991b1b' : '#2d1a0b';
+    ctx.fillText(label, px, labelY);
+    ctx.restore();
+  }
+
+  // 8. Floating Relic Chests (Golden-Jade Stars) & Demon Cores
+  for (const c of snap.chests) {
+    const cx = seaChartToPx(c.x);
+    const cy = seaChartToPy(c.z);
+    if (c.isRelic) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.fillStyle = '#f59e0b';
+      ctx.strokeStyle = '#065f46';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const r = i % 2 === 0 ? 7.5 : 3.2;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (c.isDemonCore) {
+      ctx.fillStyle = '#7c3aed';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 9. Live Ships & World Boss
+  let bossShip: SerializedShip | null = null;
+  for (const s of snap.ships) {
+    if (!s.alive || s.id === me?.id) continue;
+    if (s.isBoss) {
+      bossShip = s;
+      continue;
+    }
+    const sx = seaChartToPx(s.x);
+    const sy = seaChartToPy(s.z);
+    ctx.fillStyle =
+      s.kind === 'demon'
+        ? '#7c3aed'
+        : s.kind === 'pirate'
+        ? '#dc2626'
+        : s.kind === 'merchant'
+        ? '#b45309'
+        : '#1e3a5f';
+    ctx.beginPath();
+    ctx.arc(sx, sy, s.kind === 'player' ? 4 : 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (bossShip) {
+    const bx = seaChartToPx(bossShip.x);
+    const by = seaChartToPy(bossShip.z);
+    const isBossSel = selectedChartTarget?.kind === 'boss';
+    ctx.save();
+    ctx.translate(bx, by);
+    if (isBossSel) {
+      ctx.strokeStyle = '#b91c1c';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 17, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(34, 211, 238, 0.34)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#0891b2';
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.lineTo(10, 0);
+    ctx.lineTo(0, 10);
+    ctx.lineTo(-10, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#0c4a6e';
+    ctx.font = 'bold 10px "Noto Serif TC", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('☠', 0, 3.5);
+    ctx.restore();
+  }
+
+  // 9b. Phase 6: Pulsing crimson-gold star/flare ring for active Sea Encounter
+  if (snap.seaEncounter) {
+    const ex = seaChartToPx(snap.seaEncounter.x);
+    const ey = seaChartToPy(snap.seaEncounter.z);
+    const isEncSel = selectedChartTarget?.kind === 'encounter';
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+    ctx.save();
+    ctx.translate(ex, ey);
+    if (isEncSel) {
+      ctx.strokeStyle = '#b91c1c';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 20, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = `rgba(248, 113, 113, ${(0.55 + pulse * 0.45).toFixed(2)})`;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 12 + pulse * 6, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(251, 191, 36, ${(0.45 + (1 - pulse) * 0.45).toFixed(2)})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 16 + pulse * 4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.25)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const r = i % 2 === 0 ? 10 : 4.2;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = 'bold 11px "Noto Serif TC", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const encLabel = `🚨 ${t(currentLang, 'encounterTickerPrefix')}`;
+    const tw = ctx.measureText(encLabel).width;
+    ctx.fillStyle = 'rgba(246, 236, 212, 0.88)';
+    ctx.fillRect(-tw / 2 - 4, 13, tw + 8, 15);
+    ctx.fillStyle = '#991b1b';
+    ctx.fillText(encLabel, 0, 14);
+    ctx.restore();
+  }
+
+  // 10. Auto-Sail Dashed Golden Course Line
+  if (autoSailTarget && me && me.alive) {
+    const resolved = resolveAutoSailTarget(autoSailTarget);
+    if (resolved) {
+      const mx = seaChartToPx(me.x);
+      const my = seaChartToPy(me.z);
+      const tx = seaChartToPx(resolved.x);
+      const ty = seaChartToPy(resolved.z);
+      ctx.save();
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(mx, my);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 11. Local Player Ship Arrow
+  if (me && me.alive) {
+    const mx = seaChartToPx(me.x);
+    const my = seaChartToPy(me.z);
+    const angle = Math.atan2(Math.cos(me.heading), Math.sin(me.heading));
+    ctx.save();
+    ctx.translate(mx, my);
+    ctx.rotate(angle);
+    ctx.fillStyle = '#c83e32';
+    ctx.strokeStyle = '#fef3c7';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(11, 0);
+    ctx.lineTo(-7, -6.5);
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(-7, 6.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Initial Bootstrap
+// ---------------------------------------------------------------------------
+
+applyLanguage();

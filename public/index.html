@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>萬洋自由潮 — 幻想國度大航海</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23071929'/%3E%3Ctext x='32' y='46' font-size='38' text-anchor='middle'%3E%E2%9A%93%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="萬洋自由潮海域場景"></canvas>
+  <div id="flash-overlay" aria-hidden="true"></div>
+  <div id="floating-fx-layer" class="floating-fx-layer" aria-hidden="true"></div>
+
+  <!-- Launch Overlay -->
+  <section id="launch-overlay" class="overlay" aria-label="揚帆啟航">
+    <div class="launch-card">
+      <div class="launch-top-row">
+        <div id="launch-crest" class="crest-badge">⚓ 幻想國度・萬洋四國</div>
+        <div id="launch-lang-bar" class="lang-bar" role="group" aria-label="語言切換">
+          <button class="lang-btn active" data-lang="zh-TW" type="button">繁中</button>
+          <button class="lang-btn" data-lang="zh-CN" type="button">簡中</button>
+          <button class="lang-btn" data-lang="en" type="button">EN</button>
+        </div>
+      </div>
+
+      <h1 id="launch-title" class="game-title">萬洋自由潮</h1>
+      <p id="launch-subtitle" class="game-subtitle">幻想國度・四國萬洋大航海傳奇</p>
+      <p id="launch-lore" class="launch-lore">金鼎方孔映萬商，順天雲帆連滄海；月京落櫻伴拔刀，春雨火器震南洋。北溟風雪中《靖北盟約》共抗七尾妖艦，黑潮暗礁間海盜雙王縱橫劫掠——揚帆吧，書寫屬於你的萬洋傳奇！</p>
+
+      <div class="feature-strip">
+        <span id="feat-trade" class="feature-pill">⚖️ 四國特產套利貿易</span>
+        <span id="feat-sects" class="feature-pill">⚡ 七大門派海上絕學</span>
+        <span id="feat-ships" class="feature-pill">⛵ 五大艦種至九桅寶船</span>
+      </div>
+
+      <div class="launch-form-grid">
+        <div class="launch-field">
+          <label id="label-captain-name" for="captain-name-input">船長名號</label>
+          <input id="captain-name-input" type="text" maxlength="32" placeholder="輸入船長名號" autocomplete="nickname" />
+        </div>
+
+        <div class="launch-field">
+          <span id="label-ship-color" class="field-label">船身旗幟配色</span>
+          <div id="color-swatches" class="color-swatches" role="radiogroup" aria-label="船身旗幟配色"></div>
+        </div>
+      </div>
+
+      <div class="launch-actions">
+        <button id="set-sail-btn" class="btn btn-primary btn-lg" type="button">揚帆啟航</button>
+        <button id="launch-signin-btn" class="btn btn-secondary" type="button">以 Google 帳號登入（雲端存檔）</button>
+      </div>
+
+      <div id="launch-auth-status" class="auth-note" aria-live="polite"></div>
+      <div id="auth-fallback-banner" class="auth-fallback hidden" role="alert">
+        <span>此內嵌視窗無法開啟登入視窗，請於獨立瀏覽器分頁登入。</span>
+        <a id="open-browser-link" target="_blank" rel="noopener noreferrer">於瀏覽器開啟並登入</a>
+      </div>
+
+      <div class="launch-footer-row">
+        <div id="launch-controls-strip" class="controls-strip">
+          <span><kbd>W</kbd>/<kbd>S</kbd> 升降風帆</span>
+          <span><kbd>A</kbd>/<kbd>D</kbd> 操舵轉向</span>
+          <span><kbd>Q</kbd>/<kbd>E</kbd> 左右舷齊射</span>
+          <span><kbd>Shift</kbd> 護舷搶修</span>
+          <span><kbd>F</kbd> 門派絕學</span>
+        </div>
+        <a id="launch-codex-link" class="codex-link" href="https://mud.kangatnewyork.com/codex/" target="_blank" rel="noopener noreferrer">幻想國度圖鑑 Codex</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Active Ocean HUD -->
+  <div id="hud" class="hud hidden" aria-live="polite">
+    <!-- Top Left: Ship Vital Stats -->
+    <div class="hud-panel hud-tl">
+      <div class="captain-row">
+        <div class="captain-title-group">
+          <span id="hud-captain-name" class="hud-name">船長</span>
+          <span id="hud-ship-class" class="ship-chip">小漁舟</span>
+          <span id="hud-escort-chip" class="ship-chip escort-chip">⚓ 副艦 0/2</span>
+        </div>
+        <span id="hud-harbor-badge" class="badge badge-harbor">安全港域</span>
+      </div>
+
+      <div class="hp-wrap">
+        <div id="hud-hp-fill" class="hp-fill"></div>
+        <span id="hud-hp-text" class="hp-text">120 / 120</span>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-chip"><span id="lbl-treasury" class="stat-label">庫銀</span><strong id="hud-treasury">0 兩</strong></div>
+        <div class="stat-chip"><span id="lbl-cargo" class="stat-label">海撈浮銀</span><strong id="hud-cargo">0 兩</strong></div>
+        <div class="stat-chip"><span id="lbl-hold" class="stat-label">貨艙</span><strong id="hud-cargo-hold">0 / 20</strong></div>
+        <div class="stat-chip"><span id="lbl-cores" class="stat-label">妖核</span><strong id="hud-demon-cores">0</strong></div>
+        <div class="stat-chip"><span id="lbl-notoriety" class="stat-label">聲望</span><strong id="hud-notoriety">0</strong></div>
+        <div class="stat-chip"><span id="lbl-sunk" class="stat-label">擊沉</span><strong id="hud-sunk">0</strong></div>
+      </div>
+
+      <button id="hud-quest-chip" class="quest-chip hidden" type="button"></button>
+
+      <div class="hud-subrow">
+        <span id="hud-online-pill" class="mini-pill">● 在線船長：1</span>
+        <span id="hud-conn-pill" class="mini-pill">連線中…</span>
+        <span id="hud-weather-pill" class="mini-pill">☀️ 晴晝 · 晴空萬里</span>
+        <button id="hud-market-ticker" class="mini-pill market-ticker hidden" type="button">🔥 商市快訊</button>
+        <button id="hud-encounter-ticker" class="mini-pill encounter-ticker hidden" type="button">🚨 海上急訊</button>
+      </div>
+    </div>
+
+    <!-- Top Center: World Boss Banner, Harbor Dock CTA & Auto-Sail Banner -->
+    <div id="boss-banner" class="boss-banner hidden" role="status">
+      <div class="boss-banner-head">
+        <span id="boss-banner-title" class="boss-title">寒北妖艦王 · 玄冰七尾妖母艦</span>
+        <button id="boss-course-btn" class="btn btn-xs btn-boss" type="button">鎖定討伐航線</button>
+      </div>
+      <div class="boss-hp-bar">
+        <div id="boss-hp-fill" class="boss-hp-fill"></div>
+        <span id="boss-hp-text" class="boss-hp-text">950 / 950</span>
+      </div>
+      <div id="boss-reward-hint" class="boss-reward-hint">參戰同享 350 兩與 2 枚妖核</div>
+    </div>
+
+    <button id="enter-port-btn" class="enter-port-btn hidden" type="button">⚓ 入港訪問：金鼎島</button>
+    <div id="autosail-banner" class="autosail-banner hidden">
+      <span id="autosail-text">🧭 自動航行</span>
+      <button id="autosail-cancel-btn" class="btn btn-xs btn-hud" type="button">取消</button>
+    </div>
+
+    <!-- Top Right: Language, Wind Compass, Minimap & Controls -->
+    <div class="hud-tr">
+      <div id="hud-lang-bar" class="lang-bar" role="group" aria-label="語言切換">
+        <button class="lang-btn active" data-lang="zh-TW" type="button">繁中</button>
+        <button class="lang-btn" data-lang="zh-CN" type="button">簡中</button>
+        <button class="lang-btn" data-lang="en" type="button">EN</button>
+      </div>
+
+      <div class="compass-card">
+        <svg id="wind-compass" viewBox="0 0 88 88" width="72" height="72" aria-label="風向羅盤">
+          <circle cx="44" cy="44" r="39" fill="rgba(7,20,34,0.86)" stroke="#c89f54" stroke-width="2.5" />
+          <circle cx="44" cy="44" r="32" fill="none" stroke="rgba(200,159,84,0.28)" stroke-width="1" stroke-dasharray="2 3" />
+          <text x="44" y="15" text-anchor="middle" fill="#e6c87a" font-size="9" font-weight="700">N</text>
+          <text x="44" y="79" text-anchor="middle" fill="#a7b8c6" font-size="8.5">S</text>
+          <text x="12" y="47" text-anchor="middle" fill="#a7b8c6" font-size="8.5">W</text>
+          <text x="76" y="47" text-anchor="middle" fill="#a7b8c6" font-size="8.5">E</text>
+          <g id="wind-arrow" transform="translate(44,44) rotate(0)">
+            <polygon points="0,-24 6,6 0,2 -6,6" fill="#34d399" />
+            <circle cx="0" cy="0" r="3" fill="#f3ead8" />
+          </g>
+          <g id="heading-needle" transform="translate(44,44) rotate(0)">
+            <line x1="0" y1="0" x2="0" y2="-16" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round" />
+          </g>
+        </svg>
+        <div class="wind-readout">
+          <div><span id="lbl-wind">風勢</span> <strong id="hud-wind-mult">1.00×</strong></div>
+          <div class="wind-sub"><span id="hud-speed">0</span> 節 · <span id="hud-sail-state">戰帆半張</span></div>
+        </div>
+      </div>
+
+      <canvas id="minimap-canvas" width="172" height="152" aria-label="萬洋輿圖"></canvas>
+
+      <div class="hud-icon-bar">
+        <button id="sea-chart-btn" class="btn btn-sm btn-hud btn-chart" type="button">🗺️ 萬洋海圖</button>
+        <button id="drawer-toggle-btn" class="btn btn-sm btn-hud" type="button">航海日誌</button>
+        <button id="mute-btn" class="btn btn-sm btn-hud" type="button" aria-label="切換音效">音效開</button>
+        <button id="account-btn" class="btn btn-sm btn-hud" type="button">登入</button>
+        <a id="hud-codex-link" class="btn btn-sm btn-hud" href="https://mud.kangatnewyork.com/codex/" target="_blank" rel="noopener noreferrer">圖鑑</a>
+      </div>
+    </div>
+
+    <!-- Center Callout Feed -->
+    <div id="callout-feed" class="callout-feed" aria-live="polite"></div>
+
+    <!-- Sunk Respawn Banner -->
+    <div id="respawn-banner" class="respawn-banner hidden">
+      <div id="respawn-title" class="respawn-title">座艦沉沒！</div>
+      <div id="respawn-timer" class="respawn-sub">正由金鼎救難船拖回整修（4 秒）…</div>
+    </div>
+
+    <!-- Bottom Center: Broadside Weapons, Sails, Sect Skill & Touch Helm -->
+    <div class="hud-bottom">
+      <div class="action-bar">
+        <button id="btn-port" class="action-btn" type="button" title="左舷齊射 (Q)">
+          <span class="action-key">Q</span>
+          <span id="lbl-btn-port" class="action-title">左舷齊射</span>
+          <span class="cd-bar"><span id="cd-port-fill"></span></span>
+        </button>
+        <button id="btn-sail-down" class="action-btn action-sm" type="button" title="收帆減速 (S)">S−</button>
+        <button id="btn-sail-up" class="action-btn action-sm" type="button" title="揚帆加速 (W)">W+</button>
+        <button id="btn-brace" class="action-btn" type="button" title="護舷搶修 (Shift)">
+          <span class="action-key">Shift</span>
+          <span id="lbl-btn-brace" class="action-title">護舷搶修</span>
+          <span class="cd-bar"><span id="cd-brace-fill"></span></span>
+        </button>
+        <button id="btn-skill" class="action-btn action-skill" type="button" title="門派絕學 (F)">
+          <span class="action-key">F</span>
+          <span id="lbl-btn-skill" class="action-title">門派絕學</span>
+          <span class="cd-bar"><span id="cd-skill-fill"></span></span>
+        </button>
+        <button id="btn-starboard" class="action-btn" type="button" title="右舷齊射 (E)">
+          <span class="action-key">E</span>
+          <span id="lbl-btn-starboard" class="action-title">右舷齊射</span>
+          <span class="cd-bar"><span id="cd-starboard-fill"></span></span>
+        </button>
+      </div>
+
+      <!-- Mobile Touch Helm -->
+      <div class="touch-helm">
+        <button id="touch-left" class="touch-btn" type="button" aria-label="左轉舵">◀</button>
+        <button id="touch-fire" class="touch-btn touch-fire" type="button" aria-label="齊射開砲">齊射</button>
+        <button id="touch-skill" class="touch-btn touch-skill" type="button" aria-label="施展絕學">絕學</button>
+        <button id="touch-right" class="touch-btn" type="button" aria-label="右轉舵">▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Port Town & Captain's Log Modal -->
+  <div id="port-modal" class="port-modal hidden" role="dialog" aria-modal="true" aria-labelledby="port-modal-name">
+    <div class="port-modal-backdrop">
+      <div class="port-modal-card">
+        <header class="port-modal-header">
+          <div class="port-header-main">
+            <span id="port-modal-kingdom" class="seal-pill">金鼎共和國</span>
+            <span id="port-rep-badge" class="badge rep-badge">四海旅商 · 0</span>
+            <div class="port-title-stack">
+              <h2 id="port-modal-name">金鼎島・自由港</h2>
+              <p id="port-modal-tagline" class="port-tagline">方孔鑄萬商，諸洋匯金鼎</p>
+            </div>
+          </div>
+
+          <div class="port-header-meta">
+            <div class="port-resource-pills">
+              <span id="port-modal-treasury" class="res-pill">庫銀 0 兩</span>
+              <span id="port-modal-cargo" class="res-pill">貨艙 0 / 20</span>
+              <span id="port-modal-cores" class="res-pill">妖核 0</span>
+            </div>
+            <button id="leave-port-btn" class="btn btn-primary btn-sm" type="button">⚓ 出港揚帆</button>
+          </div>
+        </header>
+
+        <nav id="port-tabs" class="port-tabs" role="tablist" aria-label="港口與日誌分頁">
+          <button id="tab-btn-town" class="port-tab-btn active" data-port-tab="town" role="tab" type="button">城內拜訪</button>
+          <button id="tab-btn-market" class="port-tab-btn" data-port-tab="market" role="tab" type="button">市舶交易所</button>
+          <button id="tab-btn-shipyard" class="port-tab-btn" data-port-tab="shipyard" role="tab" type="button">造船與改裝</button>
+          <button id="tab-btn-crew" class="port-tab-btn" data-port-tab="crew" role="tab" type="button">水手招募</button>
+          <button id="tab-btn-quests" class="port-tab-btn" data-port-tab="quests" role="tab" type="button">航海委託</button>
+          <button id="tab-btn-tavern" class="port-tab-btn" data-port-tab="tavern" role="tab" type="button">酒館與名人堂</button>
+        </nav>
+
+        <div class="port-modal-body">
+          <!-- 1. Town Landmarks & Sects -->
+          <section id="port-panel-town" class="port-tab-panel">
+            <div class="town-grid">
+              <div id="port-building-list" class="building-list"></div>
+              <div id="port-npc-stage" class="npc-stage">
+                <div id="npc-header" class="npc-header"></div>
+                <p id="npc-greeting" class="npc-greeting"></p>
+                <p id="npc-lore" class="npc-lore"></p>
+                <div id="npc-result-box" class="npc-result-box hidden" aria-live="polite"></div>
+                <div id="npc-choices" class="npc-choices"></div>
+                <div id="learned-skills-bar" class="learned-skills-bar"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. Trade Exchange (Market) -->
+          <section id="port-panel-market" class="port-tab-panel hidden">
+            <div id="market-port-summary" class="market-summary"></div>
+            <div id="market-goods-list" class="market-goods-list"></div>
+          </section>
+
+          <!-- 3. Shipyard & Refit -->
+          <section id="port-panel-shipyard" class="port-tab-panel hidden">
+            <div id="shipyard-class-list" class="shipyard-class-list"></div>
+            <div id="upgrade-list" class="upgrade-list"></div>
+            <div class="modal-card profile-card">
+              <h3 id="lbl-profile-title">船長名籍與旗幟</h3>
+              <label id="lbl-profile-name" for="profile-name-input">船長名號</label>
+              <input id="profile-name-input" type="text" maxlength="32" />
+              <div id="profile-swatches" class="color-swatches compact"></div>
+              <button id="save-profile-btn" class="btn btn-primary btn-block" type="button">保存船籍設定</button>
+              <div id="profile-msg" class="muted small"></div>
+            </div>
+          </section>
+
+          <!-- 4. Crew Roster -->
+          <section id="port-panel-crew" class="port-tab-panel hidden">
+            <div id="crew-slots-summary" class="crew-slots-summary"></div>
+            <div id="crew-list" class="crew-list"></div>
+          </section>
+
+          <!-- 5. Commissions (Quests) -->
+          <section id="port-panel-quests" class="port-tab-panel hidden">
+            <div id="active-quest-box" class="active-quest-box"></div>
+            <div id="quest-list" class="quest-list"></div>
+          </section>
+
+          <!-- 6. Tavern, Hall of Fame & Settings -->
+          <section id="port-panel-tavern" class="port-tab-panel hidden">
+            <div id="codex-summary-card" class="codex-summary">
+              <div id="codex-summary-title" class="codex-title">萬洋航行圖鑑</div>
+              <div class="codex-stats-row">
+                <div class="codex-stat"><span id="lbl-codex-ports">已探訪港島</span><strong id="codex-ports-val">1 / 9</strong></div>
+                <div class="codex-stat"><span id="lbl-codex-sects">已習得絕學</span><strong id="codex-sects-val">0 / 7</strong></div>
+                <div class="codex-stat"><span id="lbl-codex-fleet">護航副艦編隊</span><strong id="codex-fleet-val">0 / 2</strong></div>
+              </div>
+            </div>
+            <div class="tavern-grid">
+              <div class="modal-card">
+                <h3 id="lbl-lb-title">萬洋風雲名人堂</h3>
+                <p id="leaderboard-note" class="muted">登入 Google 帳號即可查看跨海名人堂並保存航海聲望。</p>
+                <button id="lb-signin-btn" class="btn btn-secondary btn-block" type="button">以 Google 帳號登入</button>
+                <ul id="leaderboard-list" class="rank-list"></ul>
+              </div>
+
+              <div class="modal-card">
+                <h3 id="lbl-tavern-title">酒館情報榜</h3>
+                <form id="tavern-form" class="tavern-form">
+                  <textarea id="tavern-input" maxlength="240" rows="2" placeholder="在酒館情報榜留下航路見聞或商訊…"></textarea>
+                  <button id="tavern-post-btn" class="btn btn-primary btn-block" type="submit">張貼海事情報</button>
+                </form>
+                <div id="tavern-msg" class="muted small"></div>
+                <ul id="tavern-list" class="tavern-list"></ul>
+              </div>
+            </div>
+
+            <div class="modal-card settings-card">
+              <h3 id="lbl-settings-title">航海儀表與音效設定</h3>
+              <label for="shake-slider"><span id="lbl-shake">砲擊鏡頭震動</span> (<span id="shake-val">80</span>%)</label>
+              <input id="shake-slider" type="range" min="0" max="100" value="80" />
+              <label class="checkbox-row">
+                <input id="reduce-flash-cb" type="checkbox" />
+                <span id="lbl-reduce-flash">降低雷火閃光特效</span>
+              </label>
+              <label for="vol-slider"><span id="lbl-volume">主音量</span> (<span id="vol-val">70</span>%)</label>
+              <input id="vol-slider" type="range" min="0" max="100" value="70" />
+              <div class="auth-block">
+                <button id="drawer-signout-btn" class="btn btn-secondary btn-block hidden" type="button">登出帳號</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Sea Chart Modal -->
+  <div id="sea-chart-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sea-chart-title">
+    <div class="sea-chart-card">
+      <div class="sea-chart-header">
+        <div>
+          <h2 id="sea-chart-title">萬洋四國總海圖</h2>
+          <p id="sea-chart-subtitle" class="sea-chart-sub">點擊任一港口檢視行情與設定自動航線（快捷鍵 M）</p>
+        </div>
+        <button id="sea-chart-close-btn" class="btn btn-sm btn-secondary" type="button">✕</button>
+      </div>
+      <div class="sea-chart-body">
+        <div class="sea-chart-map-wrap">
+          <canvas id="sea-chart-canvas" width="640" height="560" aria-label="萬洋總海圖"></canvas>
+          <div id="sea-chart-legend" class="sea-chart-legend"></div>
+        </div>
+        <aside id="sea-chart-inspector" class="sea-chart-inspector">
+          <p id="sea-chart-empty-hint" class="muted">點選左側海圖上的港口或妖艦王標記</p>
+          <div id="sea-chart-detail" class="hidden">
+            <div class="chart-detail-head">
+              <h3 id="chart-port-name"></h3>
+              <span id="chart-port-kingdom" class="badge"></span>
+            </div>
+            <p id="chart-port-blurb" class="chart-blurb"></p>
+            <div id="chart-port-dist" class="chart-meta"></div>
+            <div id="chart-profit-box" class="chart-profit-box"></div>
+            <div id="chart-goods-sections" class="chart-goods-sections"></div>
+            <div class="chart-actions">
+              <button id="sea-chart-sail-btn" class="btn btn-primary" type="button">自動航行至此港</button>
+              <button id="sea-chart-cancel-btn" class="btn btn-secondary hidden" type="button">取消自動航行</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
