@@ -111,7 +111,8 @@ function isLandCell(col, row) {
 function isLandWorld(x, z) {
   return isLandCell(worldToGridCol(x), worldToGridRow(z));
 }
-function resolveLandCollision(x, z, radius) {
+var COAST_COLLISION_RADIUS = 64;
+function resolveLandCollision(x, z, radius = COAST_COLLISION_RADIUS) {
   let nx = x;
   let nz = z;
   let collided = false;
@@ -3431,7 +3432,7 @@ function findSpawnPointAtPort(portId = STARTER_PORT_ID, angleSeed) {
     const angle = normalizeAngle(baseAngle + attempt * Math.PI / 6);
     const sx = port2.x + Math.sin(angle) * r;
     const sz = port2.z + Math.cos(angle) * r;
-    if (!isLandWorld(sx, sz)) {
+    if (!isLandWorld(sx, sz) && !resolveLandCollision(sx, sz, COAST_COLLISION_RADIUS).collided) {
       return { x: sx, z: sz, heading: angle };
     }
   }
@@ -4913,7 +4914,7 @@ function stepSimulation(world2, dt, callbacks = {}) {
     const windRel = normalizeAngle(world2.windAngle - ship.heading);
     const targetHeel = ship.turnVel * -0.14 + Math.sin(windRel) * 0.08 * throttle;
     ship.heel += (targetHeel - ship.heel) * (1 - Math.exp(-4.5 * clampedDt));
-    const landHit = resolveLandCollision(ship.x, ship.z, 22);
+    const landHit = resolveLandCollision(ship.x, ship.z, COAST_COLLISION_RADIUS);
     if (landHit.collided) {
       ship.x = landHit.x;
       ship.z = landHit.z;
@@ -5180,12 +5181,12 @@ function stepSimulation(world2, dt, callbacks = {}) {
         a.z -= nz * push;
         b.x += nx * push;
         b.z += nz * push;
-        const hitA = resolveLandCollision(a.x, a.z, 22);
+        const hitA = resolveLandCollision(a.x, a.z, COAST_COLLISION_RADIUS);
         if (hitA.collided) {
           a.x = hitA.x;
           a.z = hitA.z;
         }
-        const hitB = resolveLandCollision(b.x, b.z, 22);
+        const hitB = resolveLandCollision(b.x, b.z, COAST_COLLISION_RADIUS);
         if (hitB.collided) {
           b.x = hitB.x;
           b.z = hitB.z;

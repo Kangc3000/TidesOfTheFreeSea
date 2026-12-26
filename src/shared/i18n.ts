@@ -992,6 +992,35 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '海上急讯',
     en: 'Sea Signal',
   },
+
+  // -------------------------------------------------------------------------
+  // Graphics Quality Settings
+  // -------------------------------------------------------------------------
+  setting_quality: {
+    'zh-TW': '畫面品質',
+    'zh-CN': '画面品质',
+    en: 'Graphics Quality',
+  },
+  quality_low: {
+    'zh-TW': '省電 (1×)',
+    'zh-CN': '省电 (1×)',
+    en: 'Low (1×)',
+  },
+  quality_medium: {
+    'zh-TW': '標準 (1.5×)',
+    'zh-CN': '标准 (1.5×)',
+    en: 'Medium (1.5×)',
+  },
+  quality_high: {
+    'zh-TW': '高畫質 (2× 高清)',
+    'zh-CN': '高画质 (2× 高清)',
+    en: 'High (2× HD)',
+  },
+  quality_ultra: {
+    'zh-TW': '極致 (原生 2.5×)',
+    'zh-CN': '极致 (原生 2.5×)',
+    en: 'Ultra (2.5×)',
+  },
 };
 
 export function t(

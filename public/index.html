@@ -326,6 +326,13 @@
 
             <div class="modal-card settings-card">
               <h3 id="lbl-settings-title">航海儀表與音效設定</h3>
+              <label for="quality-select"><span id="lbl-quality">畫面品質</span></label>
+              <select id="quality-select" class="settings-select" aria-label="畫面品質">
+                <option value="low" id="opt-quality-low">省電 (1×)</option>
+                <option value="medium" id="opt-quality-medium">標準 (1.5×)</option>
+                <option value="high" id="opt-quality-high" selected>高畫質 (2× 高清)</option>
+                <option value="ultra" id="opt-quality-ultra">極致 (原生 2.5×)</option>
+              </select>
               <label for="shake-slider"><span id="lbl-shake">砲擊鏡頭震動</span> (<span id="shake-val">80</span>%)</label>
               <input id="shake-slider" type="range" min="0" max="100" value="80" />
               <label class="checkbox-row">

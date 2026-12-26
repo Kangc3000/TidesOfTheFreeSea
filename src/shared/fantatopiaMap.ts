@@ -156,13 +156,20 @@ export function isCoastalLandCell(col: number, row: number): boolean {
 }
 
 /**
+ * Coastline collision radius (world units) from hard land cell edges.
+ * Accounts for the 2-pass Gaussian smoothed 3D beach slope (~45–60u beyond cell edge)
+ * plus ship hull clearance while leaving >115u of clear water around every port center.
+ */
+export const COAST_COLLISION_RADIUS = 64;
+
+/**
  * Smooth circle-vs-grid-cell push-out so ships glide along Fantatopia coastlines
- * without clipping into continents or islands.
+ * without clipping into continents, islands, or smoothed sandy beach slopes.
  */
 export function resolveLandCollision(
   x: number,
   z: number,
-  radius: number
+  radius: number = COAST_COLLISION_RADIUS
 ): { x: number; z: number; collided: boolean } {
   let nx = x;
   let nz = z;

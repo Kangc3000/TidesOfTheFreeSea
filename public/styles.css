@@ -2330,3 +2330,40 @@ kbd {
   display: none;
 }
 
+/* Graphics Quality Select */
+.settings-select {
+  width: 100%;
+  padding: 9px 34px 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(200, 159, 84, 0.55);
+  background-color: rgba(4, 14, 25, 0.88);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23e6c87a' d='M1.41.59 6 5.17 10.59.59 12 2 6 8 0 2z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 11px 7px;
+  color: var(--parchment);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.settings-select:hover {
+  border-color: var(--brass-bright);
+  background-color: rgba(7, 22, 38, 0.94);
+}
+
+.settings-select:focus-visible {
+  outline: 2px solid var(--brass-bright);
+  outline-offset: 2px;
+  border-color: var(--brass-bright);
+  box-shadow: 0 0 12px rgba(200, 159, 84, 0.24);
+}
+
+.settings-select option {
+  background-color: #071422;
+  color: var(--parchment);
+}

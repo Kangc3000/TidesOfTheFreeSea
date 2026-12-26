@@ -86,7 +86,7 @@ import {
   watchAuth,
   type TavernPostRecord,
 } from './firebase';
-import { OceanScene } from './oceanScene';
+import { OceanScene, type GraphicsQuality } from './oceanScene';
 
 if (normalizeLocalhostRedirect()) {
   throw new Error('Redirecting to localhost for sign-in compatibility');
@@ -113,6 +113,7 @@ const STORAGE_COLOR = 'tides_ship_color';
 const STORAGE_SHAKE = 'tides_shake';
 const STORAGE_FLASH = 'tides_reduce_flash';
 const STORAGE_VOLUME = 'tides_volume';
+const STORAGE_QUALITY = 'tides_quality';
 
 const KINGDOM_MINIMAP_COLOR: Record<KingdomId, string> = {
   republic: '#f0b942',
@@ -306,6 +307,12 @@ const tavernPostBtn = reqEl<HTMLButtonElement>('tavern-post-btn');
 const tavernMsg = reqEl('tavern-msg');
 const tavernList = reqEl('tavern-list');
 const lblSettingsTitle = reqEl('lbl-settings-title');
+const lblQuality = reqEl('lbl-quality');
+const qualitySelect = reqEl<HTMLSelectElement>('quality-select');
+const optQualityLow = reqEl<HTMLOptionElement>('opt-quality-low');
+const optQualityMedium = reqEl<HTMLOptionElement>('opt-quality-medium');
+const optQualityHigh = reqEl<HTMLOptionElement>('opt-quality-high');
+const optQualityUltra = reqEl<HTMLOptionElement>('opt-quality-ultra');
 const lblShake = reqEl('lbl-shake');
 const shakeSlider = reqEl<HTMLInputElement>('shake-slider');
 const shakeVal = reqEl('shake-val');
@@ -512,6 +519,15 @@ try {
       volVal.textContent = String(v);
     }
   }
+  const savedQuality = localStorage.getItem(STORAGE_QUALITY);
+  if (
+    savedQuality === 'low' ||
+    savedQuality === 'medium' ||
+    savedQuality === 'high' ||
+    savedQuality === 'ultra'
+  ) {
+    qualitySelect.value = savedQuality;
+  }
 } catch {
   captainNameInput.value = `Free Captain ${Math.floor(100 + Math.random() * 899)}`;
   profileNameInput.value = captainNameInput.value;
@@ -540,6 +556,7 @@ const oceanScene = new OceanScene(canvas, PORTS, WHIRLPOOLS, {
   onLightning: () => audio.playThunder(),
 });
 oceanScene.setAudio(audio);
+oceanScene.setGraphicsQuality(qualitySelect.value as GraphicsQuality);
 oceanScene.setAccessibility({
   shakeStrength: Number(shakeSlider.value) / 100,
   reduceFlash: reduceFlashCb.checked,
@@ -752,6 +769,12 @@ function applyLanguage(): void {
   );
   tavernPostBtn.textContent = lt('張貼海事情報', '张贴海事情报', 'Post Dispatch');
   lblSettingsTitle.textContent = t(currentLang, 'settings_title');
+  lblQuality.textContent = t(currentLang, 'setting_quality');
+  qualitySelect.setAttribute('aria-label', t(currentLang, 'setting_quality'));
+  optQualityLow.textContent = t(currentLang, 'quality_low');
+  optQualityMedium.textContent = t(currentLang, 'quality_medium');
+  optQualityHigh.textContent = t(currentLang, 'quality_high');
+  optQualityUltra.textContent = t(currentLang, 'quality_ultra');
   lblShake.textContent = t(currentLang, 'setting_camera_shake');
   lblReduceFlash.textContent = t(currentLang, 'setting_reduce_flash');
   lblVolume.textContent = t(currentLang, 'setting_audio_volume');
@@ -1828,6 +1851,15 @@ muteBtn.addEventListener('click', () => {
   audio.unlock();
   audio.setMuted(!audio.isMuted());
   updateMuteLabel();
+});
+qualitySelect.addEventListener('change', () => {
+  const q = qualitySelect.value as GraphicsQuality;
+  oceanScene.setGraphicsQuality(q);
+  try {
+    localStorage.setItem(STORAGE_QUALITY, q);
+  } catch {
+    // Ignore
+  }
 });
 shakeSlider.addEventListener('input', () => {
   shakeVal.textContent = shakeSlider.value;

@@ -47,6 +47,7 @@ import {
   portHasShipyard,
 } from './worldData';
 import {
+  COAST_COLLISION_RADIUS,
   MAP_CELL_SIZE,
   gridToWorldX,
   gridToWorldZ,
@@ -465,7 +466,7 @@ export function findSpawnPointAtPort(
     const angle = normalizeAngle(baseAngle + (attempt * Math.PI) / 6);
     const sx = port.x + Math.sin(angle) * r;
     const sz = port.z + Math.cos(angle) * r;
-    if (!isLandWorld(sx, sz)) {
+    if (!isLandWorld(sx, sz) && !resolveLandCollision(sx, sz, COAST_COLLISION_RADIUS).collided) {
       return { x: sx, z: sz, heading: angle };
     }
   }
@@ -2198,8 +2199,8 @@ export function stepSimulation(
     const targetHeel = ship.turnVel * -0.14 + Math.sin(windRel) * 0.08 * throttle;
     ship.heel += (targetHeel - ship.heel) * (1 - Math.exp(-4.5 * clampedDt));
 
-    // Fantatopia continent & island coastline collision (smooth glide along shore)
-    const landHit = resolveLandCollision(ship.x, ship.z, 22);
+    // Fantatopia continent & island coastline collision (smooth glide along shore & beach slope)
+    const landHit = resolveLandCollision(ship.x, ship.z, COAST_COLLISION_RADIUS);
     if (landHit.collided) {
       ship.x = landHit.x;
       ship.z = landHit.z;
@@ -2518,12 +2519,12 @@ export function stepSimulation(
         a.z -= nz * push;
         b.x += nx * push;
         b.z += nz * push;
-        const hitA = resolveLandCollision(a.x, a.z, 22);
+        const hitA = resolveLandCollision(a.x, a.z, COAST_COLLISION_RADIUS);
         if (hitA.collided) {
           a.x = hitA.x;
           a.z = hitA.z;
         }
-        const hitB = resolveLandCollision(b.x, b.z, 22);
+        const hitB = resolveLandCollision(b.x, b.z, COAST_COLLISION_RADIUS);
         if (hitB.collided) {
           b.x = hitB.x;
           b.z = hitB.z;
