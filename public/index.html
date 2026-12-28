@@ -80,7 +80,10 @@
           <span id="hud-ship-class" class="ship-chip">小漁舟</span>
           <span id="hud-escort-chip" class="ship-chip escort-chip">⚓ 副艦 0/2</span>
         </div>
-        <span id="hud-harbor-badge" class="badge badge-harbor">安全港域</span>
+        <div class="captain-row-actions">
+          <span id="hud-harbor-badge" class="badge badge-harbor">安全港域</span>
+          <button id="hud-tl-toggle" class="hud-mini-toggle" type="button" aria-expanded="true" title="收合狀態">▴</button>
+        </div>
       </div>
 
       <div class="hp-wrap">
@@ -88,23 +91,27 @@
         <span id="hud-hp-text" class="hp-text">120 / 120</span>
       </div>
 
-      <div class="stat-grid">
-        <div class="stat-chip"><span id="lbl-treasury" class="stat-label">庫銀</span><strong id="hud-treasury">0 兩</strong></div>
-        <div class="stat-chip"><span id="lbl-cargo" class="stat-label">海撈浮銀</span><strong id="hud-cargo">0 兩</strong></div>
-        <div class="stat-chip"><span id="lbl-hold" class="stat-label">貨艙</span><strong id="hud-cargo-hold">0 / 20</strong></div>
-        <div class="stat-chip"><span id="lbl-cores" class="stat-label">妖核</span><strong id="hud-demon-cores">0</strong></div>
-        <div class="stat-chip"><span id="lbl-notoriety" class="stat-label">聲望</span><strong id="hud-notoriety">0</strong></div>
-        <div class="stat-chip"><span id="lbl-sunk" class="stat-label">擊沉</span><strong id="hud-sunk">0</strong></div>
-      </div>
+      <div id="hud-compact-stats" class="hud-compact-stats">💰 <span id="hud-compact-silver">0 兩</span> · 📦 <span id="hud-compact-hold">0/12</span></div>
 
-      <button id="hud-quest-chip" class="quest-chip hidden" type="button"></button>
+      <div id="hud-tl-details" class="hud-tl-details">
+        <div class="stat-grid">
+          <div class="stat-chip"><span id="lbl-treasury" class="stat-label">庫銀</span><strong id="hud-treasury">0 兩</strong></div>
+          <div class="stat-chip"><span id="lbl-cargo" class="stat-label">海撈浮銀</span><strong id="hud-cargo">0 兩</strong></div>
+          <div class="stat-chip"><span id="lbl-hold" class="stat-label">貨艙</span><strong id="hud-cargo-hold">0 / 20</strong></div>
+          <div class="stat-chip"><span id="lbl-cores" class="stat-label">妖核</span><strong id="hud-demon-cores">0</strong></div>
+          <div class="stat-chip"><span id="lbl-notoriety" class="stat-label">聲望</span><strong id="hud-notoriety">0</strong></div>
+          <div class="stat-chip"><span id="lbl-sunk" class="stat-label">擊沉</span><strong id="hud-sunk">0</strong></div>
+        </div>
 
-      <div class="hud-subrow">
-        <span id="hud-online-pill" class="mini-pill">● 在線船長：1</span>
-        <span id="hud-conn-pill" class="mini-pill">連線中…</span>
-        <span id="hud-weather-pill" class="mini-pill">☀️ 晴晝 · 晴空萬里</span>
-        <button id="hud-market-ticker" class="mini-pill market-ticker hidden" type="button">🔥 商市快訊</button>
-        <button id="hud-encounter-ticker" class="mini-pill encounter-ticker hidden" type="button">🚨 海上急訊</button>
+        <button id="hud-quest-chip" class="quest-chip hidden" type="button"></button>
+
+        <div class="hud-subrow">
+          <span id="hud-online-pill" class="mini-pill">● 在線船長：1</span>
+          <span id="hud-conn-pill" class="mini-pill">連線中…</span>
+          <span id="hud-weather-pill" class="mini-pill">☀️ 晴晝 · 晴空萬里</span>
+          <button id="hud-market-ticker" class="mini-pill market-ticker hidden" type="button">🔥 商市快訊</button>
+          <button id="hud-encounter-ticker" class="mini-pill encounter-ticker hidden" type="button">🚨 海上急訊</button>
+        </div>
       </div>
     </div>
 
@@ -112,7 +119,10 @@
     <div id="boss-banner" class="boss-banner hidden" role="status">
       <div class="boss-banner-head">
         <span id="boss-banner-title" class="boss-title">寒北妖艦王 · 玄冰七尾妖母艦</span>
-        <button id="boss-course-btn" class="btn btn-xs btn-boss" type="button">鎖定討伐航線</button>
+        <div class="boss-head-actions">
+          <button id="boss-course-btn" class="btn btn-xs btn-boss" type="button">鎖定討伐航線</button>
+          <button id="boss-min-btn" class="hud-mini-toggle boss-min-btn" type="button" title="收合">−</button>
+        </div>
       </div>
       <div class="boss-hp-bar">
         <div id="boss-hp-fill" class="boss-hp-fill"></div>
@@ -129,10 +139,26 @@
 
     <!-- Top Right: Language, Wind Compass, Minimap & Controls -->
     <div class="hud-tr">
-      <div id="hud-lang-bar" class="lang-bar" role="group" aria-label="語言切換">
-        <button class="lang-btn active" data-lang="zh-TW" type="button">繁中</button>
-        <button class="lang-btn" data-lang="zh-CN" type="button">簡中</button>
-        <button class="lang-btn" data-lang="en" type="button">EN</button>
+      <div class="hud-tr-quick">
+        <button id="hud-opacity-btn" class="btn btn-xs btn-hud" type="button" title="透明視野">👁️</button>
+        <button id="hud-menu-toggle" class="btn btn-xs btn-hud hud-menu-toggle" type="button" aria-expanded="false">☰ 選單</button>
+      </div>
+
+      <div id="hud-tr-drawer" class="hud-tr-drawer">
+        <div id="hud-lang-bar" class="lang-bar" role="group" aria-label="語言切換">
+          <button class="lang-btn active" data-lang="zh-TW" type="button">繁中</button>
+          <button class="lang-btn" data-lang="zh-CN" type="button">簡中</button>
+          <button class="lang-btn" data-lang="en" type="button">EN</button>
+        </div>
+
+        <div class="hud-icon-bar">
+          <button id="sea-chart-btn" class="btn btn-sm btn-hud btn-chart" type="button">🗺️ 萬洋海圖</button>
+          <button id="formation-btn" class="btn btn-sm btn-hud btn-formation" type="button" title="切換陣型 (V)">⚔️ 破浪縱陣 (V)</button>
+          <button id="drawer-toggle-btn" class="btn btn-sm btn-hud" type="button">航海日誌</button>
+          <button id="mute-btn" class="btn btn-sm btn-hud" type="button" aria-label="切換音效">音效開</button>
+          <button id="account-btn" class="btn btn-sm btn-hud" type="button">登入</button>
+          <a id="hud-codex-link" class="btn btn-sm btn-hud" href="https://mud.kangatnewyork.com/codex/" target="_blank" rel="noopener noreferrer">圖鑑</a>
+        </div>
       </div>
 
       <div class="compass-card">
@@ -158,15 +184,6 @@
       </div>
 
       <canvas id="minimap-canvas" width="172" height="152" aria-label="萬洋輿圖"></canvas>
-
-      <div class="hud-icon-bar">
-        <button id="sea-chart-btn" class="btn btn-sm btn-hud btn-chart" type="button">🗺️ 萬洋海圖</button>
-        <button id="formation-btn" class="btn btn-sm btn-hud btn-formation" type="button" title="切換陣型 (V)">⚔️ 破浪縱陣 (V)</button>
-        <button id="drawer-toggle-btn" class="btn btn-sm btn-hud" type="button">航海日誌</button>
-        <button id="mute-btn" class="btn btn-sm btn-hud" type="button" aria-label="切換音效">音效開</button>
-        <button id="account-btn" class="btn btn-sm btn-hud" type="button">登入</button>
-        <a id="hud-codex-link" class="btn btn-sm btn-hud" href="https://mud.kangatnewyork.com/codex/" target="_blank" rel="noopener noreferrer">圖鑑</a>
-      </div>
     </div>
 
     <!-- Center Callout Feed -->
@@ -210,10 +227,24 @@
 
       <!-- Mobile Touch Helm -->
       <div class="touch-helm">
-        <button id="touch-left" class="touch-btn" type="button" aria-label="左轉舵">◀</button>
-        <button id="touch-fire" class="touch-btn touch-fire" type="button" aria-label="齊射開砲">齊射</button>
-        <button id="touch-skill" class="touch-btn touch-skill" type="button" aria-label="施展絕學">絕學</button>
-        <button id="touch-right" class="touch-btn" type="button" aria-label="右轉舵">▶</button>
+        <div class="touch-left-cluster">
+          <div class="touch-sail-row">
+            <button id="touch-sail-up" class="touch-btn touch-sm" type="button" aria-label="揚帆">▲ 揚帆</button>
+            <button id="touch-sail-down" class="touch-btn touch-sm" type="button" aria-label="收帆">▼ 收帆</button>
+          </div>
+          <div class="touch-steer-row">
+            <button id="touch-left" class="touch-btn touch-steer" type="button" aria-label="左轉舵">◀</button>
+            <button id="touch-right" class="touch-btn touch-steer" type="button" aria-label="右轉舵">▶</button>
+          </div>
+        </div>
+        <div class="touch-right-cluster">
+          <div class="touch-sub-row">
+            <button id="touch-brace" class="touch-btn touch-sm" type="button" aria-label="護舷">🛡️ 護舷</button>
+            <button id="touch-skill" class="touch-btn touch-sm touch-skill" type="button" aria-label="施展絕學">⚡ 絕學</button>
+            <button id="touch-chart" class="touch-btn touch-sm" type="button" aria-label="萬洋海圖">🗺️ 海圖</button>
+          </div>
+          <button id="touch-fire" class="touch-btn touch-fire-main" type="button" aria-label="齊射開砲">💥 齊射</button>
+        </div>
       </div>
     </div>
   </div>

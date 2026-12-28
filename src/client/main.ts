@@ -117,6 +117,7 @@ const STORAGE_SHAKE = 'tides_shake';
 const STORAGE_FLASH = 'tides_reduce_flash';
 const STORAGE_VOLUME = 'tides_volume';
 const STORAGE_QUALITY = 'tides_quality';
+const STORAGE_TRANSLUCENT = 'tides_hud_translucent';
 
 const KINGDOM_MINIMAP_COLOR: Record<KingdomId, string> = {
   republic: '#f0b942',
@@ -181,6 +182,10 @@ const launchControlsStrip = reqEl('launch-controls-strip');
 const launchCodexLink = reqEl<HTMLAnchorElement>('launch-codex-link');
 
 const hud = reqEl('hud');
+const hudTlPanel = hud.querySelector('.hud-tl') as HTMLElement;
+const hudTlToggle = reqEl<HTMLButtonElement>('hud-tl-toggle');
+const hudCompactSilver = reqEl('hud-compact-silver');
+const hudCompactHold = reqEl('hud-compact-hold');
 const hudName = reqEl('hud-captain-name');
 const hudShipClass = reqEl('hud-ship-class');
 const hudEscortChip = reqEl('hud-escort-chip');
@@ -209,6 +214,7 @@ const floatingFxLayer = reqEl('floating-fx-layer');
 const bossBanner = reqEl('boss-banner');
 const bossBannerTitle = reqEl('boss-banner-title');
 const bossCourseBtn = reqEl<HTMLButtonElement>('boss-course-btn');
+const bossMinBtn = reqEl<HTMLButtonElement>('boss-min-btn');
 const bossHpFill = reqEl('boss-hp-fill');
 const bossHpText = reqEl('boss-hp-text');
 const bossRewardHint = reqEl('boss-reward-hint');
@@ -224,6 +230,9 @@ const hudSpeed = reqEl('hud-speed');
 const hudSailState = reqEl('hud-sail-state');
 const minimapCanvas = reqEl<HTMLCanvasElement>('minimap-canvas');
 const minimapCtx = minimapCanvas.getContext('2d')!;
+const hudOpacityBtn = reqEl<HTMLButtonElement>('hud-opacity-btn');
+const hudMenuToggle = reqEl<HTMLButtonElement>('hud-menu-toggle');
+const hudTrDrawer = reqEl('hud-tr-drawer');
 const seaChartBtn = reqEl<HTMLButtonElement>('sea-chart-btn');
 const formationBtn = reqEl<HTMLButtonElement>('formation-btn');
 const drawerToggleBtn = reqEl<HTMLButtonElement>('drawer-toggle-btn');
@@ -250,10 +259,14 @@ const cdSkillFill = reqEl('cd-skill-fill');
 const btnStarboard = reqEl<HTMLButtonElement>('btn-starboard');
 const lblBtnStarboard = reqEl('lbl-btn-starboard');
 const cdStarboardFill = reqEl('cd-starboard-fill');
+const touchSailUp = reqEl<HTMLButtonElement>('touch-sail-up');
+const touchSailDown = reqEl<HTMLButtonElement>('touch-sail-down');
 const touchLeft = reqEl<HTMLButtonElement>('touch-left');
-const touchFire = reqEl<HTMLButtonElement>('touch-fire');
-const touchSkill = reqEl<HTMLButtonElement>('touch-skill');
 const touchRight = reqEl<HTMLButtonElement>('touch-right');
+const touchBrace = reqEl<HTMLButtonElement>('touch-brace');
+const touchSkill = reqEl<HTMLButtonElement>('touch-skill');
+const touchChart = reqEl<HTMLButtonElement>('touch-chart');
+const touchFire = reqEl<HTMLButtonElement>('touch-fire');
 
 // Port Town & Captain's Log Modal
 const portModal = reqEl('port-modal');
@@ -479,6 +492,8 @@ let activeBossBannerTarget: 'boss' | 'serpent' = 'boss';
 let lastSeaChartDrawAt = 0;
 let lastWeatherPillSig = '';
 let lastAchSig = '';
+let hudTlCollapsed = window.innerWidth <= 1024;
+let hudTranslucent = false;
 
 function createFallbackSnapshot(): WorldSnapshot {
   return {
@@ -552,10 +567,16 @@ try {
   ) {
     qualitySelect.value = savedQuality;
   }
+  const savedTranslucent = localStorage.getItem(STORAGE_TRANSLUCENT);
+  if (savedTranslucent === '1' || savedTranslucent === 'true') {
+    hudTranslucent = true;
+  }
 } catch {
   captainNameInput.value = `Free Captain ${Math.floor(100 + Math.random() * 899)}`;
   profileNameInput.value = captainNameInput.value;
 }
+hud.classList.toggle('hud-translucent', hudTranslucent);
+hudOpacityBtn.classList.toggle('active', hudTranslucent);
 
 // ---------------------------------------------------------------------------
 // Callouts, Audio & 3D Ocean Scene Setup
@@ -678,6 +699,18 @@ function updateMuteLabel(): void {
     : lt('音效開', '音效开', 'Sound On');
 }
 
+function applyHudTlCollapsed(): void {
+  hudTlPanel.classList.toggle('is-collapsed', hudTlCollapsed);
+  hudTlToggle.textContent = hudTlCollapsed ? '▾' : '▴';
+  hudTlToggle.setAttribute('aria-expanded', String(!hudTlCollapsed));
+  hudTlToggle.title = t(currentLang, hudTlCollapsed ? 'hudExpand' : 'hudMinimize');
+}
+
+function closeHudTrDrawer(): void {
+  hudTrDrawer.classList.remove('is-open');
+  hudMenuToggle.setAttribute('aria-expanded', 'false');
+}
+
 function applyLanguage(): void {
   document.documentElement.lang =
     currentLang === 'zh-TW' ? 'zh-Hant' : currentLang === 'zh-CN' ? 'zh-Hans' : 'en';
@@ -734,6 +767,9 @@ function applyLanguage(): void {
   lblNotoriety.textContent = t(currentLang, 'hud_renown');
   lblSunk.textContent = t(currentLang, 'hud_ships_sunk');
   lblWind.textContent = t(currentLang, 'hud_wind');
+  hudMenuToggle.textContent = `☰ ${t(currentLang, 'hudMenu')}`;
+  hudOpacityBtn.title = t(currentLang, 'hudClearView');
+  applyHudTlCollapsed();
   seaChartBtn.textContent = `🗺️ ${t(currentLang, 'btnSeaChart')}`;
   drawerToggleBtn.textContent = lt('航海日誌', '航海日志', "Captain's Log");
   hudCodexLink.textContent = lt('圖鑑', '图鉴', 'Codex');
@@ -744,6 +780,10 @@ function applyLanguage(): void {
   // Phase 3: Boss Banner, Auto-Sail, Weather Pill & Sea Chart labels
   bossBannerTitle.textContent = t(currentLang, 'bossBannerTitle');
   bossCourseBtn.textContent = t(currentLang, 'bossSetCourse');
+  bossMinBtn.title = t(
+    currentLang,
+    bossBanner.classList.contains('is-minimized') ? 'hudExpand' : 'hudMinimize',
+  );
   bossRewardHint.textContent = t(currentLang, 'bossRewardHint');
   autoSailCancelBtn.textContent = lt('取消', '取消', 'Cancel');
   seaChartTitle.textContent = t(currentLang, 'seaChartTitle');
@@ -764,8 +804,12 @@ function applyLanguage(): void {
   btnBrace.title = t(currentLang, 'ctrl_brace');
   btnSailUp.title = lt('揚帆加速 (W)', '扬帆加速 (W)', 'Raise Sails (W)');
   btnSailDown.title = lt('收帆減速 (S)', '收帆减速 (S)', 'Lower Sails (S)');
-  touchFire.textContent = lt('齊射', '齐射', 'Fire');
-  touchSkill.textContent = lt('絕學', '绝学', 'Skill');
+  touchSailUp.textContent = `▲ ${t(currentLang, 'touchSailUp')}`;
+  touchSailDown.textContent = `▼ ${t(currentLang, 'touchSailDown')}`;
+  touchBrace.textContent = `🛡️ ${t(currentLang, 'touchBrace')}`;
+  touchChart.textContent = `🗺️ ${t(currentLang, 'touchChart')}`;
+  touchFire.textContent = `💥 ${lt('齊射', '齐射', 'Fire')}`;
+  touchSkill.textContent = `⚡ ${lt('絕學', '绝学', 'Skill')}`;
 
   // Port modal tabs & headers
   leavePortBtn.textContent = `⚓ ${t(currentLang, 'btn_leave_port')}`;
@@ -893,6 +937,7 @@ async function handleSignInClick(): Promise<void> {
 launchSignInBtn.addEventListener('click', () => void handleSignInClick());
 lbSignInBtn.addEventListener('click', () => void handleSignInClick());
 accountBtn.addEventListener('click', () => {
+  closeHudTrDrawer();
   if (currentUser) {
     openPortModal('tavern');
   } else {
@@ -1796,6 +1841,14 @@ touchFire.addEventListener('click', () => {
   sendInput({ fireAuto: true });
 });
 touchSkill.addEventListener('click', () => triggerSectSkillInput());
+touchSailUp.addEventListener('click', () => btnSailUp.click());
+touchSailDown.addEventListener('click', () => btnSailDown.click());
+touchBrace.addEventListener('click', () => btnBrace.click());
+touchChart.addEventListener('click', () => {
+  audio.unlock();
+  closeHudTrDrawer();
+  toggleSeaChartModal();
+});
 
 const bindHold = (el: HTMLElement, val: number) => {
   el.addEventListener('pointerdown', (e) => {
@@ -1813,6 +1866,31 @@ const bindHold = (el: HTMLElement, val: number) => {
 };
 bindHold(touchLeft, 1);
 bindHold(touchRight, -1);
+
+// HUD Responsive Drawer, Collapse & Translucent Controls
+hudTlToggle.addEventListener('click', () => {
+  hudTlCollapsed = !hudTlCollapsed;
+  applyHudTlCollapsed();
+});
+hudMenuToggle.addEventListener('click', () => {
+  const isOpen = hudTrDrawer.classList.toggle('is-open');
+  hudMenuToggle.setAttribute('aria-expanded', String(isOpen));
+});
+hudOpacityBtn.addEventListener('click', () => {
+  hudTranslucent = !hudTranslucent;
+  hud.classList.toggle('hud-translucent', hudTranslucent);
+  hudOpacityBtn.classList.toggle('active', hudTranslucent);
+  try {
+    localStorage.setItem(STORAGE_TRANSLUCENT, hudTranslucent ? '1' : '0');
+  } catch {
+    // Ignore
+  }
+});
+bossMinBtn.addEventListener('click', () => {
+  const minimized = bossBanner.classList.toggle('is-minimized');
+  bossMinBtn.textContent = minimized ? '+' : '−';
+  bossMinBtn.title = t(currentLang, minimized ? 'hudExpand' : 'hudMinimize');
+});
 
 // HUD Icon & Settings Controls
 enterPortBtn.addEventListener('click', () => {
@@ -1833,6 +1911,7 @@ autoSailCancelBtn.addEventListener('click', () => {
 });
 seaChartBtn.addEventListener('click', () => {
   audio.unlock();
+  closeHudTrDrawer();
   toggleSeaChartModal();
 });
 formationBtn.addEventListener('click', () => {
@@ -1876,6 +1955,7 @@ seaChartCanvas.addEventListener('click', (e) => handleSeaChartClick(e));
 
 drawerToggleBtn.addEventListener('click', () => {
   audio.unlock();
+  closeHudTrDrawer();
   if (isPortModalOpen() && activePortTab === 'tavern') {
     closePortModal();
   } else {
@@ -1952,6 +2032,7 @@ volSlider.addEventListener('input', () => {
 // ---------------------------------------------------------------------------
 
 function openPortModal(tab: PortTabId = 'town'): void {
+  closeHudTrDrawer();
   keys.clear();
   touchRudder = 0;
   sendInput({ rudder: 0 });
@@ -3375,6 +3456,9 @@ function updateHud(snap: WorldSnapshot): void {
     }
   }
 
+  hudCompactSilver.textContent = formatTael(me?.treasuryGold ?? 0);
+  hudCompactHold.textContent = `${me?.cargoUsed ?? 0}/${me?.cargoCap ?? 12}`;
+
   // Phase 10 (v1.0): Broadside Target Lock HUD Pill
   if (hasLaunched && me && me.alive && !me.inSafeHarbor) {
     const portX = Math.cos(me.heading);
@@ -4408,6 +4492,7 @@ function isSeaChartOpen(): boolean {
 }
 
 function openSeaChartModal(): void {
+  closeHudTrDrawer();
   if (isPortModalOpen()) {
     closePortModal();
   }
@@ -5263,3 +5348,4 @@ function drawSeaChart(snap: WorldSnapshot, me: SerializedShip | null): void {
 // ---------------------------------------------------------------------------
 
 applyLanguage();
+applyHudTlCollapsed();

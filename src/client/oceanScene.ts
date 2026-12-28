@@ -782,6 +782,8 @@ export class OceanScene {
   private isDragging = false;
   private lastPtrX = 0;
   private lastPtrY = 0;
+  private readonly activePointers = new Map<number, { x: number; y: number }>();
+  private lastPinchDist = 0;
   private camFocus = new THREE.Vector3(-180, 14, 120);
   private camPosCurrent = new THREE.Vector3(-180, 78, 330);
   private trauma = 0;
@@ -795,7 +797,7 @@ export class OceanScene {
   private handleResizeBound: () => void;
   private handlePtrDownBound: (e: PointerEvent) => void;
   private handlePtrMoveBound: (e: PointerEvent) => void;
-  private handlePtrUpBound: () => void;
+  private handlePtrUpBound: (e: PointerEvent) => void;
   private handleWheelBound: (e: WheelEvent) => void;
 
   constructor(
@@ -1308,21 +1310,57 @@ export class OceanScene {
     this.handleResizeBound = () => this.onResize();
     this.handlePtrDownBound = (e) => {
       if (e.target !== canvas) return;
-      this.isDragging = true;
-      this.lastPtrX = e.clientX;
-      this.lastPtrY = e.clientY;
+      this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.activePointers.size === 1) {
+        this.isDragging = true;
+        this.lastPtrX = e.clientX;
+        this.lastPtrY = e.clientY;
+        this.lastPinchDist = 0;
+      } else if (this.activePointers.size === 2) {
+        const iter = this.activePointers.values();
+        const p1 = iter.next().value!;
+        const p2 = iter.next().value!;
+        this.lastPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        this.isDragging = false;
+      } else {
+        this.isDragging = false;
+        this.lastPinchDist = 0;
+      }
     };
     this.handlePtrMoveBound = (e) => {
-      if (!this.isDragging) return;
-      const dx = e.clientX - this.lastPtrX;
-      const dy = e.clientY - this.lastPtrY;
-      this.lastPtrX = e.clientX;
-      this.lastPtrY = e.clientY;
-      this.camYawOffset -= dx * 0.006;
-      this.camPitch = Math.max(0.18, Math.min(1.08, this.camPitch + dy * 0.005));
+      if (!this.activePointers.has(e.pointerId)) return;
+      this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.activePointers.size === 2) {
+        const iter = this.activePointers.values();
+        const p1 = iter.next().value!;
+        const p2 = iter.next().value!;
+        const d = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        if (this.lastPinchDist > 0) {
+          this.camDist = Math.max(38, Math.min(165, this.camDist - (d - this.lastPinchDist) * 0.25));
+        }
+        this.lastPinchDist = d;
+      } else if (this.activePointers.size === 1 && this.isDragging) {
+        const dx = e.clientX - this.lastPtrX;
+        const dy = e.clientY - this.lastPtrY;
+        this.lastPtrX = e.clientX;
+        this.lastPtrY = e.clientY;
+        this.camYawOffset -= dx * 0.006;
+        this.camPitch = Math.max(0.18, Math.min(1.08, this.camPitch + dy * 0.005));
+      }
     };
-    this.handlePtrUpBound = () => {
-      this.isDragging = false;
+    this.handlePtrUpBound = (e) => {
+      this.activePointers.delete(e.pointerId);
+      this.lastPinchDist = 0;
+      if (this.activePointers.size === 1) {
+        const remaining = this.activePointers.values().next().value;
+        if (remaining) {
+          this.lastPtrX = remaining.x;
+          this.lastPtrY = remaining.y;
+          this.isDragging = true;
+        }
+      } else if (this.activePointers.size === 0) {
+        this.isDragging = false;
+      }
     };
     this.handleWheelBound = (e) => {
       this.camDist = Math.max(38, Math.min(155, this.camDist + e.deltaY * 0.055));
@@ -1332,6 +1370,7 @@ export class OceanScene {
     canvas.addEventListener('pointerdown', this.handlePtrDownBound);
     window.addEventListener('pointermove', this.handlePtrMoveBound);
     window.addEventListener('pointerup', this.handlePtrUpBound);
+    window.addEventListener('pointercancel', this.handlePtrUpBound);
     canvas.addEventListener('wheel', this.handleWheelBound, { passive: true });
 
     this.timer.connect(document);
@@ -5976,6 +6015,8 @@ export class OceanScene {
     window.removeEventListener('resize', this.handleResizeBound);
     window.removeEventListener('pointermove', this.handlePtrMoveBound);
     window.removeEventListener('pointerup', this.handlePtrUpBound);
+    window.removeEventListener('pointercancel', this.handlePtrUpBound);
+    this.activePointers.clear();
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePtrDownBound);
     this.renderer.domElement.removeEventListener('wheel', this.handleWheelBound);
     this.clearWorldGeography();

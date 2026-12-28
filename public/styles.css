@@ -1005,10 +1005,11 @@ kbd {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--sea-ink);
+  background: rgba(9, 21, 34, 0.88);
   border: 2px solid var(--brass);
   border-radius: 18px;
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   box-shadow: 0 28px 72px rgba(0, 0, 0, 0.74), inset 0 1px 0 rgba(230, 200, 122, 0.25);
 }
 
@@ -1801,9 +1802,11 @@ kbd {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: linear-gradient(165deg, rgba(12, 27, 42, 0.97), rgba(6, 16, 28, 0.98));
+  background: rgba(9, 21, 34, 0.88);
   border: 2px solid var(--brass);
   border-radius: 18px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   box-shadow: 0 28px 76px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(230, 200, 122, 0.28);
 }
 
@@ -2664,29 +2667,515 @@ kbd {
   color: var(--brass-bright);
 }
 
-@media (max-width: 768px) {
+/* ==========================================================================
+   Phase 11 (v1.1): Mobile & Tablet Responsive UX/UI Overhaul
+   ========================================================================== */
+
+/* Collapsible Top-Left Captain Panel */
+.hud-tl {
+  transition: width 180ms ease, padding 180ms ease, background 180ms ease, opacity 0.2s ease;
+}
+
+.captain-row-actions,
+.boss-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.hud-mini-toggle {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid rgba(200, 159, 84, 0.58);
+  background: rgba(7, 20, 34, 0.76);
+  color: var(--brass-bright);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.hud-mini-toggle:hover {
+  background: rgba(24, 52, 78, 0.92);
+  border-color: var(--brass-bright);
+}
+
+.hud-mini-toggle:active {
+  transform: scale(0.94);
+}
+
+.hud-compact-stats {
+  display: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--brass-bright);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-tl.is-collapsed {
+  width: min(215px, 52vw);
+  padding: 7px 10px;
+  background: rgba(10, 22, 34, 0.58);
+}
+
+.hud-tl.is-collapsed .hud-tl-details {
+  display: none;
+}
+
+.hud-tl.is-collapsed .hud-compact-stats {
+  display: block;
+}
+
+.hud-tl.is-collapsed .captain-row {
+  margin-bottom: 5px;
+}
+
+.hud-tl.is-collapsed .hp-wrap {
+  height: 14px;
+  margin-bottom: 5px;
+}
+
+.hud-tl.is-collapsed #hud-escort-chip {
+  display: none;
+}
+
+/* Collapsible Top-Right Utility Drawer & Translucent HUD Mode */
+.hud-tr-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  order: 0;
+  z-index: 29;
+}
+
+.hud-menu-toggle {
+  display: none;
+}
+
+.hud-tr-drawer {
+  display: contents;
+}
+
+.hud-tr #hud-lang-bar {
+  order: 1;
+}
+
+.hud-tr .compass-card {
+  order: 2;
+}
+
+.hud-tr #minimap-canvas {
+  order: 3;
+}
+
+.hud-tr .hud-icon-bar {
+  order: 4;
+}
+
+.hud.hud-translucent #hud-opacity-btn {
+  border-color: var(--brass-bright);
+  background: rgba(200, 159, 84, 0.28);
+  box-shadow: 0 0 10px rgba(230, 200, 122, 0.35);
+}
+
+.hud.hud-translucent .hud-panel,
+.hud.hud-translucent .boss-banner,
+.hud.hud-translucent #minimap-canvas,
+.hud.hud-translucent .hud-icon-bar,
+.hud.hud-translucent .compass-card,
+.hud.hud-translucent #hud-lang-bar {
+  opacity: 0.42;
+  transition: opacity 0.2s ease;
+}
+
+.hud.hud-translucent .hud-panel:hover,
+.hud.hud-translucent .hud-panel:focus-within,
+.hud.hud-translucent .boss-banner:hover,
+.hud.hud-translucent .boss-banner:focus-within,
+.hud.hud-translucent #minimap-canvas:hover,
+.hud.hud-translucent .hud-icon-bar:hover,
+.hud.hud-translucent .hud-icon-bar:focus-within,
+.hud.hud-translucent .compass-card:hover,
+.hud.hud-translucent #hud-lang-bar:hover,
+.hud.hud-translucent #hud-lang-bar:focus-within {
+  opacity: 0.96;
+}
+
+/* Minimizable World Boss Banner */
+#boss-banner.is-minimized {
+  width: min(260px, 56vw);
+  min-width: 0;
+  padding: 6px 10px;
+  background: rgba(7, 13, 24, 0.68);
+}
+
+#boss-banner.is-minimized .boss-banner-head {
+  margin-bottom: 4px;
+}
+
+#boss-banner.is-minimized .boss-reward-hint,
+#boss-banner.is-minimized #boss-course-btn {
+  display: none;
+}
+
+#boss-banner.is-minimized .boss-hp-bar {
+  height: 11px;
+}
+
+#boss-banner.is-minimized .boss-hp-text {
+  font-size: 9.5px;
+}
+
+/* Dual-Thumb Touch Helm Base Styles */
+.touch-left-cluster,
+.touch-right-cluster {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  pointer-events: none;
+}
+
+.touch-left-cluster {
+  align-items: flex-start;
+}
+
+.touch-right-cluster {
+  align-items: flex-end;
+}
+
+.touch-sail-row,
+.touch-steer-row,
+.touch-sub-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  pointer-events: none;
+}
+
+.touch-helm .touch-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 8px 11px;
+  border-radius: 13px;
+  background: rgba(10, 24, 38, 0.56);
+  border: 1.5px solid rgba(200, 159, 84, 0.65);
+  color: var(--parchment);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(230, 200, 122, 0.2);
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 80ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.touch-helm .touch-btn:active {
+  transform: scale(0.95);
+  background: rgba(200, 159, 84, 0.28);
+  border-color: var(--brass-bright);
+}
+
+.touch-helm .touch-sm {
+  min-height: 48px;
+  padding: 8px 11px;
+  font-size: 12px;
+}
+
+.touch-helm .touch-steer {
+  min-width: 64px;
+  min-height: 58px;
+  font-size: 20px;
+  border-radius: 16px;
+}
+
+.touch-helm .touch-skill {
+  background: rgba(22, 62, 92, 0.72);
+  border-color: rgba(52, 211, 153, 0.78);
+  color: #d1fae5;
+}
+
+.touch-helm .touch-fire-main {
+  min-width: 128px;
+  min-height: 58px;
+  padding: 10px 18px;
+  font-size: 16px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(196, 52, 40, 0.82), rgba(132, 28, 22, 0.86));
+  border-color: var(--brass-bright);
+  color: #fff8eb;
+  box-shadow: 0 8px 22px rgba(200, 62, 50, 0.42), inset 0 1px 0 rgba(255, 232, 180, 0.35);
+}
+
+/* Tablet & Mobile Utility Drawer + Compact Boss Banner (<= 1024px) */
+@media (max-width: 1024px) {
+  #hud-menu-toggle {
+    display: inline-flex;
+  }
+
+  .hud-tr-drawer {
+    display: none;
+  }
+
+  .hud-tr-drawer.is-open {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    position: absolute;
+    top: 34px;
+    right: 0;
+    width: min(244px, calc(100vw - 24px));
+    padding: 10px;
+    border-radius: 14px;
+    background: rgba(7, 20, 34, 0.88);
+    border: 1.5px solid var(--brass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(230, 200, 122, 0.22);
+    z-index: 28;
+    pointer-events: auto;
+  }
+
+  .hud-tr-drawer.is-open #hud-lang-bar {
+    order: 0;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .hud-tr-drawer.is-open .hud-icon-bar {
+    order: 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    max-width: none;
+    width: 100%;
+  }
+
+  .hud-tr-drawer.is-open .hud-icon-bar .btn {
+    width: 100%;
+    justify-content: center;
+    padding: 7px 6px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  #boss-banner {
+    max-width: min(290px, 56vw);
+    width: min(290px, 56vw);
+    min-width: 0;
+    padding: 7px 10px;
+  }
+
+  #boss-banner .boss-reward-hint {
+    display: none;
+  }
+
+  #minimap-canvas {
+    width: 132px;
+    height: 116px;
+  }
+}
+
+/* Ergonomic Dual-Thumb Touch Mode (Phones, Tablets & Coarse Pointers) */
+@media (hover: none), (pointer: coarse), (max-width: 960px) {
+  .hud-bottom {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: 100%;
+    pointer-events: none;
+  }
+
+  .action-bar {
+    display: none;
+  }
+
+  .touch-helm {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    width: 100%;
+    padding: 0 max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    pointer-events: none;
+    gap: 10px;
+  }
+
   .combat-lock-pill {
-    bottom: max(152px, calc(env(safe-area-inset-bottom) + 144px));
-    max-width: calc(100vw - 20px);
+    bottom: max(144px, calc(env(safe-area-inset-bottom) + 134px));
+    max-width: calc(100vw - 24px);
     padding: 5px 12px;
     font-size: 12px;
   }
+}
 
-  .hud-tr {
-    max-width: calc(100vw - 24px);
+/* Frosted Glass Modals & Responsive Sea Chart (<= 900px) */
+@media (max-width: 900px) {
+  .port-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
   }
 
-  .hud-icon-bar {
-    max-width: min(200px, calc(100vw - 24px));
-    flex-wrap: wrap;
-    justify-content: flex-end;
+  .port-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .port-modal-backdrop,
+  .modal-backdrop {
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+
+  .port-modal-card,
+  .sea-chart-card {
+    max-height: 92dvh;
+  }
+
+  #sea-chart-canvas {
+    width: 100%;
+    height: auto;
+  }
+
+  #boss-banner {
+    top: auto;
+    bottom: max(142px, calc(env(safe-area-inset-bottom) + 132px));
+    max-width: min(290px, 56vw);
+    width: min(290px, 56vw);
+  }
+}
+
+/* Phone Compact Polish (<= 768px) */
+@media (max-width: 768px) {
+  .hud-tr {
+    max-width: calc(100vw - 24px);
+    gap: 5px;
+  }
+
+  #minimap-canvas {
+    width: 108px;
+    height: 96px;
+  }
+
+  .compass-card {
+    padding: 4px 8px 4px 5px;
+    gap: 6px;
+  }
+
+  #wind-compass {
+    width: 48px;
+    height: 48px;
+  }
+
+  .wind-readout {
+    font-size: 10.5px;
+  }
+
+  .wind-readout strong {
+    font-size: 12px;
+  }
+
+  .wind-sub {
+    font-size: 10px;
+  }
+
+  .combat-lock-pill {
+    bottom: max(148px, calc(env(safe-area-inset-bottom) + 138px));
+  }
+}
+
+/* Narrow Portrait Phones (e.g. 390x844) */
+@media (max-width: 430px) {
+  .touch-helm {
+    padding: 0 max(8px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    gap: 6px;
+  }
+
+  .touch-sail-row,
+  .touch-steer-row,
+  .touch-sub-row {
+    gap: 5px;
+  }
+
+  .touch-helm .touch-sm {
+    min-width: 48px;
+    min-height: 48px;
+    padding: 6px 7px;
+    font-size: 11px;
+  }
+
+  .touch-helm .touch-steer {
+    min-width: 56px;
+    min-height: 54px;
+    font-size: 18px;
+  }
+
+  .touch-helm .touch-fire-main {
+    min-width: 112px;
+    min-height: 54px;
+    padding: 8px 14px;
+    font-size: 15px;
+  }
+}
+
+/* Short Landscape Phones (e.g. 844x390) */
+@media (max-height: 480px) and (orientation: landscape) {
+  .hud-tl {
+    padding: 6px 9px;
+  }
+
+  .hud-tr {
     gap: 4px;
   }
 
-  .hud-icon-bar .btn-hud,
-  .hud-icon-bar .btn-formation {
-    padding: 5px 8px;
-    font-size: 11px;
-    max-width: 100%;
+  #minimap-canvas {
+    width: 96px;
+    height: 84px;
+  }
+
+  #wind-compass {
+    width: 44px;
+    height: 44px;
+  }
+
+  .touch-left-cluster,
+  .touch-right-cluster {
+    gap: 5px;
+  }
+
+  .touch-helm .touch-steer {
+    min-height: 50px;
+  }
+
+  .touch-helm .touch-fire-main {
+    min-height: 50px;
+  }
+
+  #boss-banner {
+    top: max(8px, env(safe-area-inset-top));
+    bottom: auto;
   }
 }
+

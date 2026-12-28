@@ -1188,6 +1188,50 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '🎯 右舷锁定：{target}（按 E 齐射！）',
     en: '🎯 Starboard Lock: {target} (Press E!)',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 11 (v1.1): Mobile & Tablet Responsive UX/UI Overhaul
+  // -------------------------------------------------------------------------
+  hudExpand: {
+    'zh-TW': '展開狀態',
+    'zh-CN': '展开状态',
+    en: 'Expand HUD',
+  },
+  hudMinimize: {
+    'zh-TW': '收合狀態',
+    'zh-CN': '收合状态',
+    en: 'Minimize HUD',
+  },
+  hudMenu: {
+    'zh-TW': '選單',
+    'zh-CN': '菜单',
+    en: 'Menu',
+  },
+  hudClearView: {
+    'zh-TW': '透明視野',
+    'zh-CN': '透明视野',
+    en: 'Clear View',
+  },
+  touchSailUp: {
+    'zh-TW': '揚帆',
+    'zh-CN': '扬帆',
+    en: 'Sail +',
+  },
+  touchSailDown: {
+    'zh-TW': '收帆',
+    'zh-CN': '收帆',
+    en: 'Sail −',
+  },
+  touchBrace: {
+    'zh-TW': '護舷',
+    'zh-CN': '护舷',
+    en: 'Brace',
+  },
+  touchChart: {
+    'zh-TW': '海圖',
+    'zh-CN': '海图',
+    en: 'Chart',
+  },
 };
 
 export function t(
