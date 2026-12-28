@@ -2064,31 +2064,37 @@ kbd {
 
   .boss-banner {
     top: auto;
-    bottom: max(132px, calc(env(safe-area-inset-bottom) + 122px));
-    width: min(380px, calc(100vw - 24px));
+    bottom: max(142px, calc(env(safe-area-inset-bottom) + 132px));
+    width: min(320px, calc(100vw - 24px));
     min-width: 0;
   }
 
+  .enter-port-btn,
   #hud:has(#boss-banner:not(.hidden)) .enter-port-btn {
-    top: max(14px, env(safe-area-inset-top));
+    top: auto;
+    bottom: max(208px, calc(env(safe-area-inset-bottom) + 198px));
+    padding: 8px 18px;
+    font-size: 13px;
   }
 
-  #hud:has(#boss-banner:not(.hidden)) .autosail-banner {
-    top: max(14px, env(safe-area-inset-top));
+  #hud:has(#boss-banner.hidden) .enter-port-btn {
+    top: auto;
+    bottom: max(144px, calc(env(safe-area-inset-bottom) + 134px));
   }
 
+  .autosail-banner,
+  #hud:has(#boss-banner:not(.hidden)) .autosail-banner,
+  #hud:has(#enter-port-btn:not(.hidden)) .autosail-banner,
   #hud:has(#boss-banner:not(.hidden)):has(#enter-port-btn:not(.hidden)) .autosail-banner {
-    top: max(68px, calc(env(safe-area-inset-top) + 56px));
+    top: max(124px, calc(env(safe-area-inset-top) + 114px));
+    bottom: auto;
   }
 
   #hud:has(#boss-banner:not(.hidden)) .callout-feed,
   #hud:has(#boss-banner:not(.hidden)):has(#autosail-banner:not(.hidden)) .callout-feed,
-  #hud:has(#boss-banner:not(.hidden)):has(#enter-port-btn:not(.hidden)) .callout-feed {
-    top: max(72px, calc(env(safe-area-inset-top) + 60px));
-  }
-
+  #hud:has(#boss-banner:not(.hidden)):has(#enter-port-btn:not(.hidden)) .callout-feed,
   #hud:has(#boss-banner:not(.hidden)):has(#enter-port-btn:not(.hidden)):has(#autosail-banner:not(.hidden)) .callout-feed {
-    top: max(116px, calc(env(safe-area-inset-top) + 104px));
+    top: max(168px, calc(env(safe-area-inset-top) + 158px));
   }
 }
 
