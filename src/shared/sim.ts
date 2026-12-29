@@ -7,6 +7,8 @@ import type {
   KingdomId,
   LocalizedText,
   MarketEventState,
+  OfficerDef,
+  OfficerId,
   PortActionPayload,
   PortDef,
   SeaEncounterState,
@@ -30,6 +32,7 @@ import {
   ESCORT_DEFS,
   MARKET_EVENT_POOL,
   MAX_ESCORTS,
+  OFFICER_DEFS,
   PORT_BY_ID,
   PORT_RUMORS,
   PORTS,
@@ -179,6 +182,8 @@ export interface CreateShipOptions {
   sailUpgrade?: number;
   cargoItems?: Record<string, number>;
   crew?: CrewId[];
+  recruitedOfficers?: OfficerId[];
+  activeOfficerId?: OfficerId | null;
   escorts?: EscortKind[];
   formation?: FleetFormation;
   sectSkill?: SectSkillId | null;
@@ -283,14 +288,35 @@ export function cargoUsedCount(cargoItems: Record<string, number>): number {
   return total;
 }
 
-export function cargoCapForShip(shipClass: ShipClassId, escorts: EscortKind[] = []): number {
+export function getActiveOfficer(
+  ship: Pick<ShipState, 'activeOfficerId'>,
+): OfficerDef | null {
+  if (!ship.activeOfficerId) return null;
+  return OFFICER_DEFS[ship.activeOfficerId] ?? null;
+}
+
+export function cargoCapForShip(
+  shipClass: ShipClassId,
+  escorts: EscortKind[] = [],
+  activeOfficerId: OfficerId | null = null,
+): number {
   const base = SHIP_CLASSES[shipClass].cargoCap;
   let bonus = 0;
   for (const e of escorts) {
     const def = ESCORT_DEFS[e];
     if (def) bonus += def.cargoBonus;
   }
+  const officer = activeOfficerId ? OFFICER_DEFS[activeOfficerId] : undefined;
+  if (officer?.holdBonus) {
+    bonus += officer.holdBonus;
+  }
   return base + bonus;
+}
+
+export function getShipCargoCapacity(
+  ship: Pick<ShipState, 'shipClass' | 'escorts' | 'activeOfficerId'>,
+): number {
+  return cargoCapForShip(ship.shipClass, ship.escorts, ship.activeOfficerId);
 }
 
 export function maxHpForShip(shipClass: ShipClassId, hullUpgrade: number): number {
@@ -301,10 +327,14 @@ export function maxHpForLevel(hullUpgrade: number, shipClass: ShipClassId = 'ski
   return maxHpForShip(shipClass, hullUpgrade);
 }
 
-export function cannonDamageForShip(ship: Pick<ShipState, 'cannonUpgrade' | 'crew'>): number {
+export function cannonDamageForShip(
+  ship: Pick<ShipState, 'cannonUpgrade' | 'crew'> & { activeOfficerId?: OfficerId | null },
+): number {
   const base = BASE_CANNON_DMG + (Math.max(1, ship.cannonUpgrade) - 1) * DMG_PER_CANNON_LVL;
   const veteranCount = ship.crew.filter((c) => c === 'veteran').length;
-  return Math.round(base * (1 + veteranCount * 0.18));
+  const officer = ship.activeOfficerId ? OFFICER_DEFS[ship.activeOfficerId] : undefined;
+  const cannonBonus = officer?.cannonDmgBonus ?? 0;
+  return Math.round(base * (1 + veteranCount * 0.18 + cannonBonus));
 }
 
 export function reloadTimeForLevel(cannonUpgrade: number): number {
@@ -325,8 +355,12 @@ function veteranMultiplier(ship: Pick<ShipState, 'crew'>): number {
   return 1 + ship.crew.filter((c) => c === 'veteran').length * 0.18;
 }
 
-function plunderMultiplier(ship: Pick<ShipState, 'crew'>): number {
-  return 1 + ship.crew.filter((c) => c === 'pcrew').length * 0.25;
+function plunderMultiplier(
+  ship: Pick<ShipState, 'crew'> & { activeOfficerId?: OfficerId | null },
+): number {
+  const officerPlunder =
+    (ship.activeOfficerId ? OFFICER_DEFS[ship.activeOfficerId]?.plunderBonus : 0) ?? 0;
+  return 1 + ship.crew.filter((c) => c === 'pcrew').length * 0.25 + officerPlunder;
 }
 
 function sailorSpeedMultiplier(ship: Pick<ShipState, 'crew'>): number {
@@ -350,13 +384,17 @@ export function getFormationModifiers(formation: FleetFormation): {
 }
 
 function damageReductionForShip(
-  ship: Pick<ShipState, 'shipClass' | 'crew' | 'braceTimer' | 'formation'>,
+  ship: Pick<ShipState, 'shipClass' | 'crew' | 'braceTimer' | 'formation'> & {
+    activeOfficerId?: OfficerId | null;
+  },
 ): number {
   const classRed = SHIP_CLASSES[ship.shipClass].dmgReduction;
   const formRed = getFormationModifiers(ship.formation).incomingDmgReduction;
   const guardRed = ship.crew.filter((c) => c === 'guard').length * 0.12;
+  const officerRed =
+    (ship.activeOfficerId ? OFFICER_DEFS[ship.activeOfficerId]?.dmgReduction : 0) ?? 0;
   const braceRed = ship.braceTimer > 0 ? 0.35 : 0;
-  return Math.min(0.55, classRed + formRed + guardRed + braceRed);
+  return Math.min(0.6, classRed + formRed + guardRed + officerRed + braceRed);
 }
 
 function isClearOfPorts(x: number, z: number, pad: number, ports: PortDef[]): boolean {
@@ -539,6 +577,17 @@ export function createShip(opts: CreateShipOptions): ShipState {
 
   const crewCap = classDef.crewCap;
   const crew: CrewId[] = [...(opts.crew ?? [])].slice(0, crewCap);
+  const recruitedOfficers: OfficerId[] = [
+    ...new Set(
+      (opts.recruitedOfficers ?? []).filter((id): id is OfficerId => Boolean(id && OFFICER_DEFS[id])),
+    ),
+  ];
+  const activeOfficerId: OfficerId | null =
+    opts.activeOfficerId &&
+    OFFICER_DEFS[opts.activeOfficerId] &&
+    recruitedOfficers.includes(opts.activeOfficerId)
+      ? opts.activeOfficerId
+      : null;
   const escorts: EscortKind[] = [...(opts.escorts ?? [])]
     .filter((e): e is EscortKind => e === 'trade_escort' || e === 'war_escort')
     .slice(0, MAX_ESCORTS);
@@ -588,9 +637,11 @@ export function createShip(opts: CreateShipOptions): ShipState {
     cargoGold: 0,
     treasuryGold: Math.max(0, Math.floor(opts.treasuryGold ?? defaultTreasury)),
     cargoItems,
-    cargoCap: cargoCapForShip(shipClass, escorts),
+    cargoCap: cargoCapForShip(shipClass, escorts, activeOfficerId),
     crew,
     crewCap,
+    recruitedOfficers,
+    activeOfficerId,
     sectSkill: opts.sectSkill ?? null,
     learnedSkills,
     skillCooldown: 0,
@@ -1184,8 +1235,13 @@ function applyDirectDamage(
   rawDamage: number,
   callbacks: SimCallbacks,
 ): number {
+  const attackerOfficer = getActiveOfficer(attacker);
+  const bossMult =
+    (target.isBoss || target.kind === 'demon') && attackerOfficer?.bossDmgBonus
+      ? 1 + attackerOfficer.bossDmgBonus
+      : 1;
   const red = damageReductionForShip(target);
-  const dmg = Math.max(1, Math.round(rawDamage * (1 - red)));
+  const dmg = Math.max(1, Math.round(rawDamage * bossMult * (1 - red)));
   target.hp = Math.max(0, target.hp - dmg);
   target.lastAttackerId = attacker.id;
   if (target.isSeaSerpent) {
@@ -1234,7 +1290,10 @@ export function fireBroadside(world: WorldState, ship: ShipState, side: Broadsid
   if (side === 'starboard' && ship.starboardCooldown > 0) return false;
 
   const baseReload = reloadTimeForLevel(ship.cannonUpgrade);
-  const reload = ship.crewFeastTimer > 0 ? baseReload / 1.15 : baseReload;
+  const officer = getActiveOfficer(ship);
+  const officerReloadMult = 1 + (officer?.reloadBonus ?? 0);
+  const feastReloadMult = ship.crewFeastTimer > 0 ? 1.15 : 1;
+  const reload = baseReload / (officerReloadMult * feastReloadMult);
   if (side === 'port') ship.portCooldown = reload;
   else ship.starboardCooldown = reload;
 
@@ -1290,7 +1349,9 @@ export function activateSectSkill(
   if (!skill || skill.passive) return { ok: false, error: 'Selected sect skill is passive.' };
   if (ship.skillCooldown > 0) return { ok: false, error: 'Sect skill is on cooldown.' };
 
-  ship.skillCooldown = skill.cooldown;
+  const officer = getActiveOfficer(ship);
+  const skillCdMult = Math.max(0.25, 1 - (officer?.skillCdBonus ?? 0));
+  ship.skillCooldown = skill.cooldown * skillCdMult;
   const vetMult = veteranMultiplier(ship);
 
   let eventX = ship.x;
@@ -1437,6 +1498,7 @@ export function applyPortAction(
   world: WorldState,
   ship: ShipState,
   payload: PortActionPayload,
+  callbacks: SimCallbacks = {},
 ): PortActionResult {
   if (payload.action === 'set_formation') {
     const f = payload.formation;
@@ -1511,7 +1573,16 @@ export function applyPortAction(
       const sellQty = reqQty >= 999 ? owned : Math.min(owned, Math.max(1, Math.floor(reqQty)));
       const hasWealthAura = ship.learnedSkills.includes('wealth_aura');
       const portRep = ship.kingdomRep[port.kingdom] ?? 0;
-      const total = getPortSellPrice(port, goodId, hasWealthAura, world.marketEvent, portRep) * sellQty;
+      const officerSellBonus = getActiveOfficer(ship)?.tradeSellBonus ?? 0;
+      const total =
+        getPortSellPrice(
+          port,
+          goodId,
+          hasWealthAura,
+          world.marketEvent,
+          portRep,
+          officerSellBonus,
+        ) * sellQty;
       const renownGain = Math.floor(total / 25);
       const repGain = Math.max(1, Math.min(8, sellQty));
 
@@ -1556,7 +1627,7 @@ export function applyPortAction(
       if (ship.shipClass === nextClass) {
         return { ok: false, error: 'You already command this vessel class.' };
       }
-      const nextCargoCap = cargoCapForShip(newDef.id, ship.escorts);
+      const nextCargoCap = cargoCapForShip(newDef.id, ship.escorts, ship.activeOfficerId);
       if (cargoUsedCount(ship.cargoItems) > nextCargoCap) {
         return { ok: false, error: 'Current cargo exceeds the new vessel capacity.' };
       }
@@ -1704,6 +1775,74 @@ export function applyPortAction(
       };
     }
 
+    case 'recruit_officer': {
+      if (!port) return { ok: false, error: 'Must be docked at a port to recruit an officer.' };
+      const officerId = payload.officerId;
+      const officer = officerId ? OFFICER_DEFS[officerId] : undefined;
+      if (!officerId || !officer) return { ok: false, error: 'Unknown naval officer.' };
+      if (port.id !== officer.homePortId) {
+        const homePort = PORT_BY_ID[officer.homePortId];
+        const homeLabel = homePort ? homePort.name.en : officer.homePortId;
+        return {
+          ok: false,
+          error: `${officer.name.en} can only be recruited at ${homeLabel}.`,
+        };
+      }
+      if (ship.recruitedOfficers.includes(officer.id)) {
+        return { ok: false, error: 'This naval officer has already been recruited.' };
+      }
+      if (ship.treasuryGold < officer.cost) {
+        return { ok: false, error: `Need ${officer.cost} taels silver.` };
+      }
+      ship.treasuryGold -= officer.cost;
+      ship.recruitedOfficers.push(officer.id);
+      ship.activeOfficerId = officer.id;
+      ship.cargoCap = cargoCapForShip(ship.shipClass, ship.escorts, ship.activeOfficerId);
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `已招募名將副官【${officer.name['zh-TW']}・${officer.title['zh-TW']}】並任命上陣（${officer.perkLabel['zh-TW']}）`,
+          `已招募名将副官【${officer.name['zh-CN']}・${officer.title['zh-CN']}】并任命上阵（${officer.perkLabel['zh-CN']}）`,
+          `Recruited & assigned Naval Officer ${officer.name.en} (${officer.title.en}: ${officer.perkLabel.en})`,
+        ),
+      };
+    }
+
+    case 'assign_officer': {
+      if (!port) return { ok: false, error: 'Must be docked at a port to assign an officer.' };
+      if (payload.officerId === null) {
+        ship.activeOfficerId = null;
+        ship.cargoCap = cargoCapForShip(ship.shipClass, ship.escorts, ship.activeOfficerId);
+        callbacks.onCaptainStateChanged?.(ship);
+        return {
+          ok: true,
+          messageI18n: trilingual(
+            '已解除當前隨艦副官任命',
+            '已解除当前随舰副官任命',
+            'Unassigned active naval officer',
+          ),
+        };
+      }
+      const officerId = payload.officerId;
+      const officer = officerId ? OFFICER_DEFS[officerId] : undefined;
+      if (!officerId || !officer) return { ok: false, error: 'Unknown naval officer.' };
+      if (!ship.recruitedOfficers.includes(officer.id)) {
+        return { ok: false, error: 'You have not recruited this naval officer yet.' };
+      }
+      ship.activeOfficerId = officer.id;
+      ship.cargoCap = cargoCapForShip(ship.shipClass, ship.escorts, ship.activeOfficerId);
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `已任命【${officer.name['zh-TW']}・${officer.title['zh-TW']}】為隨艦副官（${officer.perkLabel['zh-TW']}）`,
+          `已任命【${officer.name['zh-CN']}・${officer.title['zh-CN']}】为随舰副官（${officer.perkLabel['zh-CN']}）`,
+          `Assigned ${officer.name.en} (${officer.title.en}) as active officer (${officer.perkLabel.en})`,
+        ),
+      };
+    }
+
     case 'buy_escort': {
       if (!port) return { ok: false, error: 'Must be docked at a port with a shipyard.' };
       if (!portHasShipyard(port.id)) {
@@ -1724,7 +1863,7 @@ export function applyPortAction(
       ship.treasuryGold -= def.cost;
       ship.escorts.push(escortKind);
       ship.escortCooldowns.push(0);
-      ship.cargoCap = cargoCapForShip(ship.shipClass, ship.escorts);
+      ship.cargoCap = cargoCapForShip(ship.shipClass, ship.escorts, ship.activeOfficerId);
 
       const msg = trilingual(
         `已編入護航艦【${def.name['zh-TW']}】（艙容 +${def.cargoBonus}，花費 ${def.cost} 兩）`,
@@ -1761,7 +1900,7 @@ export function applyPortAction(
       const def = ESCORT_DEFS[removedKind];
       ship.escorts.splice(idx, 1);
       ship.escortCooldowns.splice(idx, 1);
-      ship.cargoCap = cargoCapForShip(ship.shipClass, ship.escorts);
+      ship.cargoCap = cargoCapForShip(ship.shipClass, ship.escorts, ship.activeOfficerId);
       const refund = Math.floor(def.cost * 0.4);
       ship.treasuryGold += refund;
 
@@ -2450,8 +2589,10 @@ export function stepSimulation(
     if (input.brace && ship.braceCooldown <= 0) {
       ship.braceCooldown = BRACE_COOLDOWN;
       ship.braceTimer = BRACE_DURATION;
+      const officer = getActiveOfficer(ship);
       const moraleHealMult = ship.crewFeastTimer > 0 ? 1.2 : 1;
-      const heal = Math.round(ship.maxHp * BRACE_HEAL_RATIO * moraleHealMult);
+      const officerBraceMult = 1 + (officer?.braceHealBonus ?? 0);
+      const heal = Math.round(ship.maxHp * BRACE_HEAL_RATIO * moraleHealMult * officerBraceMult);
       ship.hp = Math.min(ship.maxHp, ship.hp + heal);
       world.pendingEvents.push({
         type: 'brace',
@@ -2491,13 +2632,15 @@ export function stepSimulation(
     const throttle = SAIL_THROTTLE[ship.sailLevel];
     const formationMod = getFormationModifiers(ship.formation);
     const moraleSpeedMult = ship.crewFeastTimer > 0 ? 1.12 : 1;
+    const officerSpeedMult = 1 + (getActiveOfficer(ship)?.speedBonus ?? 0);
     const targetSpeed =
       baseMax *
       throttle *
       windMult *
       sailorSpeedMultiplier(ship) *
       formationMod.speedMult *
-      moraleSpeedMult;
+      moraleSpeedMult *
+      officerSpeedMult;
 
     const accelRate = targetSpeed > ship.speed ? 1.15 : 1.45;
     ship.speed += (targetSpeed - ship.speed) * (1 - Math.exp(-accelRate * clampedDt));
@@ -2777,7 +2920,9 @@ export function stepSimulation(
             vy: 5,
             vz: (dz / dist) * escortBallSpeed,
             damage: Math.round(
-              escortDef.cannonDmg * getFormationModifiers(ship.formation).dmgMult,
+              escortDef.cannonDmg *
+                (1 + (getActiveOfficer(ship)?.cannonDmgBonus ?? 0)) *
+                getFormationModifiers(ship.formation).dmgMult,
             ),
             life: 2.2,
           });
@@ -2800,9 +2945,13 @@ export function stepSimulation(
         const dx = ship.x - c.x;
         const dz = ship.z - c.z;
         if (dx * dx + dz * dz <= CHEST_PICKUP_RADIUS * CHEST_PICKUP_RADIUS) {
-          // Plunder & relic chests award their listed silver directly
-          const gainedGold =
-            c.isPlunder || c.isRelic ? c.gold : Math.round(c.gold * plunderMultiplier(ship));
+          // Plunder chests already include sink-time plunderBonus; relics & regular flotsam apply officer plunderBonus
+          const officerPlunder = getActiveOfficer(ship)?.plunderBonus ?? 0;
+          const gainedGold = c.isPlunder
+            ? c.gold
+            : c.isRelic
+              ? Math.round(c.gold * (1 + officerPlunder))
+              : Math.round(c.gold * plunderMultiplier(ship));
           ship.cargoGold += gainedGold;
           if (c.isRelic) {
             ship.notoriety += 15;
@@ -2971,8 +3120,13 @@ export function stepSimulation(
             break;
           }
           const attacker = world.ships.get(p.ownerId) ?? null;
+          const attackerOfficer = attacker ? getActiveOfficer(attacker) : null;
+          const bossMult =
+            (ship.isBoss || ship.kind === 'demon') && attackerOfficer?.bossDmgBonus
+              ? 1 + attackerOfficer.bossDmgBonus
+              : 1;
           const totalRed = damageReductionForShip(ship);
-          const finalDmg = Math.max(1, Math.round(p.damage * (1 - totalRed)));
+          const finalDmg = Math.max(1, Math.round(p.damage * bossMult * (1 - totalRed)));
           ship.hp = Math.max(0, ship.hp - finalDmg);
           ship.lastAttackerId = p.ownerId;
           if (ship.isSeaSerpent && attacker) {
@@ -3044,6 +3198,8 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       cargoCap: s.cargoCap,
       crew: [...s.crew],
       crewCap: s.crewCap,
+      recruitedOfficers: [...s.recruitedOfficers],
+      activeOfficerId: s.activeOfficerId,
       sectSkill: s.sectSkill,
       learnedSkills: [...s.learnedSkills],
       skillCooldown: Math.round(s.skillCooldown * 100) / 100,

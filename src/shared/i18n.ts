@@ -1344,6 +1344,50 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '✦ 海上奇观',
     en: '✦ Sea Wonder',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 15 (v1.5): Legendary Naval Officers
+  // -------------------------------------------------------------------------
+  officersSectionTitle: {
+    'zh-TW': '🎖️ 萬洋名將副官',
+    'zh-CN': '🎖️ 万洋名将副官',
+    en: '🎖️ Legendary Naval Officers',
+  },
+  officersSectionSubtitle: {
+    'zh-TW': '於四國名港尋訪名將招募為副官，隨時於港口任命 1 位出戰提供艦隊專屬加成！',
+    'zh-CN': '于四国名港寻访名将招募为副官，随时于港口任命 1 位出战提供舰队专属加成！',
+    en: 'Recruit iconic officers at their home ports and appoint 1 active First Mate for fleet-wide perks!',
+  },
+  officerRecruitBtn: {
+    'zh-TW': '招募副官',
+    'zh-CN': '招募副官',
+    en: 'Recruit',
+  },
+  officerAssignBtn: {
+    'zh-TW': '🎖️ 任命出戰',
+    'zh-CN': '🎖️ 任命出战',
+    en: '🎖️ Appoint',
+  },
+  officerActiveBadge: {
+    'zh-TW': '★ 出戰中',
+    'zh-CN': '★ 出战中',
+    en: '★ Active',
+  },
+  officerSailToPort: {
+    'zh-TW': '🧭 前往尋訪',
+    'zh-CN': '🧭 前往寻访',
+    en: '🧭 Sail to Port',
+  },
+  officerHudPrefix: {
+    'zh-TW': '🎖️ 副官：',
+    'zh-CN': '🎖️ 副官：',
+    en: '🎖️ First Mate: ',
+  },
+  officerNone: {
+    'zh-TW': '未任命副官',
+    'zh-CN': '未任命副官',
+    en: 'No First Mate',
+  },
 };
 
 export function t(

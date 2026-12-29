@@ -10,6 +10,7 @@ import {
   activateSectSkill,
   applyPortAction,
   applyUpgrade,
+  cannonDamageForShip,
   cargoUsedCount,
   computeWindMultiplier,
   createShip,
@@ -35,6 +36,8 @@ import {
   ESCORT_DEFS,
   MARKET_EVENT_POOL,
   MAX_ESCORTS,
+  OFFICER_DEFS,
+  OFFICER_LIST,
   PORT_BY_ID,
   PORTS,
   QUEST_BY_ID,
@@ -1839,6 +1842,243 @@ function testSeaWondersDiscoveryAndRewards(): void {
   );
 }
 
+function testOfficerRecruitAndTradePerks(): void {
+  assert.strictEqual(OFFICER_LIST.length, 6, 'Expected exactly 6 canonical Fantatopia naval officers');
+  for (const officer of OFFICER_LIST) {
+    assert.ok(
+      PORT_BY_ID[officer.homePortId],
+      `Officer ${officer.id} homePortId (${officer.homePortId}) must exist in PORT_BY_ID`,
+    );
+    assert.ok(officer.name['zh-TW'] && officer.name['zh-CN'] && officer.name.en);
+    assert.ok(officer.title['zh-TW'] && officer.title['zh-CN'] && officer.title.en);
+    assert.ok(officer.role['zh-TW'] && officer.role['zh-CN'] && officer.role.en);
+    assert.ok(officer.quote['zh-TW'] && officer.quote['zh-CN'] && officer.quote.en);
+    assert.ok(officer.perkLabel['zh-TW'] && officer.perkLabel['zh-CN'] && officer.perkLabel.en);
+  }
+
+  const jinding = PORT_BY_ID.jinding;
+  const qingzhou = PORT_BY_ID.qingzhou;
+  assert.ok(jinding && qingzhou);
+
+  const world = createWorld(0);
+  world.ships.clear();
+  world.marketEvent = null;
+
+  // 1) Fails at wrong port (Qingzhou instead of Jinding)
+  const qzDock = findNearestWater(qingzhou.x + 100, qingzhou.z);
+  const ship = createShip({
+    id: 'p-officer-trade',
+    name: 'AbacusCaptain',
+    color: '#c9962a',
+    x: qzDock.x,
+    z: qzDock.z,
+    treasuryGold: 500,
+  });
+  world.ships.set(ship.id, ship);
+  const wrongPortRes = applyPortAction(world, ship, {
+    action: 'recruit_officer',
+    officerId: 'lin_qingshan',
+  });
+  assert.strictEqual(wrongPortRes.ok, false, 'Recruiting lin_qingshan at wrong port must fail');
+  assert.strictEqual(ship.recruitedOfficers.length, 0);
+  assert.strictEqual(ship.activeOfficerId, null);
+
+  // 2) Fails at Jinding with insufficient silver (< 180)
+  const jdDock = findNearestWater(jinding.x + 100, jinding.z);
+  ship.x = jdDock.x;
+  ship.z = jdDock.z;
+  ship.treasuryGold = OFFICER_DEFS.lin_qingshan.cost - 1;
+  const poorRes = applyPortAction(world, ship, {
+    action: 'recruit_officer',
+    officerId: 'lin_qingshan',
+  });
+  assert.strictEqual(poorRes.ok, false, 'Recruiting lin_qingshan with insufficient silver must fail');
+  assert.strictEqual(ship.treasuryGold, OFFICER_DEFS.lin_qingshan.cost - 1);
+
+  // 3) Succeeds at Jinding with >= 180 silver, deducts 180, auto-assigns, +6 cargoCap
+  const baseCap = ship.cargoCap;
+  ship.treasuryGold = 400;
+  let stateChangedCount = 0;
+  const recruitRes = applyPortAction(
+    world,
+    ship,
+    { action: 'recruit_officer', officerId: 'lin_qingshan' },
+    {
+      onCaptainStateChanged: () => {
+        stateChangedCount += 1;
+      },
+    },
+  );
+  assert.strictEqual(recruitRes.ok, true, `Recruiting lin_qingshan failed: ${recruitRes.error}`);
+  assert.strictEqual(ship.treasuryGold, 400 - 180);
+  assert.deepStrictEqual(ship.recruitedOfficers, ['lin_qingshan']);
+  assert.strictEqual(ship.activeOfficerId, 'lin_qingshan');
+  assert.strictEqual(ship.cargoCap, baseCap + 6, 'Lin Qingshan must boost cargoCap by +6');
+  assert.strictEqual(stateChangedCount, 1, 'onCaptainStateChanged should fire on officer recruit');
+
+  // Duplicate recruitment must fail
+  const dupRes = applyPortAction(world, ship, {
+    action: 'recruit_officer',
+    officerId: 'lin_qingshan',
+  });
+  assert.strictEqual(dupRes.ok, false, 'Duplicate officer recruitment must fail');
+
+  // 4) Market sell proceeds boosted by +15% vs reference ship without officer
+  ship.x = qzDock.x;
+  ship.z = qzDock.z;
+  ship.cargoItems = { sea_salt: 10 };
+
+  const baseline = createShip({
+    id: 'p-officer-baseline',
+    name: 'BaselineTrader',
+    color: '#236ea8',
+    x: qzDock.x,
+    z: qzDock.z,
+    treasuryGold: 100,
+  });
+  baseline.cargoItems = { sea_salt: 10 };
+  world.ships.set(baseline.id, baseline);
+
+  const baseBefore = baseline.treasuryGold;
+  const baseSell = applyPortAction(world, baseline, {
+    action: 'sell_good',
+    goodId: 'sea_salt',
+    qty: 10,
+  });
+  assert.strictEqual(baseSell.ok, true);
+  const baseProceeds = baseline.treasuryGold - baseBefore;
+
+  const linBefore = ship.treasuryGold;
+  const linSell = applyPortAction(world, ship, {
+    action: 'sell_good',
+    goodId: 'sea_salt',
+    qty: 10,
+  });
+  assert.strictEqual(linSell.ok, true);
+  const linProceeds = ship.treasuryGold - linBefore;
+
+  assert.strictEqual(
+    linProceeds,
+    getPortSellPrice(qingzhou, 'sea_salt', false, null, 0, 0.15) * 10,
+  );
+  const ratio = linProceeds / baseProceeds;
+  assert.ok(
+    ratio >= 1.13 && ratio <= 1.18,
+    `Expected Lin Qingshan sell proceeds ~15% higher, got ${linProceeds} vs ${baseProceeds} (ratio ${ratio})`,
+  );
+}
+
+function testOfficerAssignSwapAndCombatPerks(): void {
+  const jinding = PORT_BY_ID.jinding;
+  const qingzhou = PORT_BY_ID.qingzhou;
+  assert.ok(jinding && qingzhou);
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const jdDock = findNearestWater(jinding.x + 100, jinding.z);
+  const qzDock = findNearestWater(qingzhou.x + 100, qingzhou.z);
+
+  const ship = createShip({
+    id: 'p-officer-combat',
+    name: 'AdmiralTester',
+    color: '#c83e32',
+    x: jdDock.x,
+    z: jdDock.z,
+    treasuryGold: 1000,
+  });
+  world.ships.set(ship.id, ship);
+  const baseCap = ship.cargoCap;
+
+  // Recruit Lin Qingshan at Jinding
+  const r1 = applyPortAction(world, ship, {
+    action: 'recruit_officer',
+    officerId: 'lin_qingshan',
+  });
+  assert.strictEqual(r1.ok, true, `Recruit lin_qingshan failed: ${r1.error}`);
+  assert.strictEqual(ship.cargoCap, baseCap + 6);
+
+  // Sail to Qingzhou and recruit Shen Canglan
+  ship.x = qzDock.x;
+  ship.z = qzDock.z;
+  const r2 = applyPortAction(world, ship, {
+    action: 'recruit_officer',
+    officerId: 'shen_canglan',
+  });
+  assert.strictEqual(r2.ok, true, `Recruit shen_canglan failed: ${r2.error}`);
+  assert.strictEqual(ship.activeOfficerId, 'shen_canglan');
+  assert.deepStrictEqual(ship.recruitedOfficers, ['lin_qingshan', 'shen_canglan']);
+  assert.strictEqual(ship.cargoCap, baseCap, 'Swapping away from Lin Qingshan removes +6 holdBonus');
+
+  // Swap back to Lin Qingshan at Qingzhou (any port)
+  const swapLin = applyPortAction(world, ship, {
+    action: 'assign_officer',
+    officerId: 'lin_qingshan',
+  });
+  assert.strictEqual(swapLin.ok, true, `assign_officer lin_qingshan failed: ${swapLin.error}`);
+  assert.strictEqual(ship.activeOfficerId, 'lin_qingshan');
+  assert.strictEqual(ship.cargoCap, baseCap + 6);
+
+  // Unassign with null
+  const unassign = applyPortAction(world, ship, {
+    action: 'assign_officer',
+    officerId: null,
+  });
+  assert.strictEqual(unassign.ok, true, `assign_officer null failed: ${unassign.error}`);
+  assert.strictEqual(ship.activeOfficerId, null);
+  assert.strictEqual(ship.cargoCap, baseCap);
+
+  // Swap to Shen Canglan at Qingzhou
+  const swapShen = applyPortAction(world, ship, {
+    action: 'assign_officer',
+    officerId: 'shen_canglan',
+  });
+  assert.strictEqual(swapShen.ok, true, `assign_officer shen_canglan failed: ${swapShen.error}`);
+  assert.strictEqual(ship.activeOfficerId, 'shen_canglan');
+
+  // Compare cannon damage & reload speed against an identical baseline ship
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  ship.x = openSea.x;
+  ship.z = openSea.z;
+  ship.inSafeHarbor = false;
+
+  const baseline = createShip({
+    id: 'p-officer-combat-base',
+    name: 'BaselineGunner',
+    color: '#248a6b',
+    x: openSea.x,
+    z: openSea.z + 80,
+  });
+  world.ships.set(baseline.id, baseline);
+
+  const baseDmg = cannonDamageForShip(baseline);
+  const shenDmg = cannonDamageForShip(ship);
+  assert.ok(
+    shenDmg > baseDmg,
+    `Shen Canglan cannon damage (${shenDmg}) must exceed baseline (${baseDmg})`,
+  );
+
+  world.projectiles = [];
+  assert.strictEqual(fireBroadside(world, baseline, 'port'), true);
+  assert.strictEqual(fireBroadside(world, ship, 'port'), true);
+  assert.ok(
+    ship.portCooldown < baseline.portCooldown,
+    `Shen Canglan reload (${ship.portCooldown}) must be faster than baseline (${baseline.portCooldown})`,
+  );
+  const reloadRatio = baseline.portCooldown / ship.portCooldown;
+  assert.ok(
+    Math.abs(reloadRatio - 1.12) < 0.01,
+    `Expected reload speed ratio ~1.12, got ${reloadRatio}`,
+  );
+
+  // Verify serializeWorld preserves recruitedOfficers and activeOfficerId
+  const snap = serializeWorld(world, []);
+  const serialized = snap.ships.find((s) => s.id === ship.id);
+  assert.ok(serialized, 'Serialized ship must exist');
+  assert.deepStrictEqual(serialized.recruitedOfficers, ['lin_qingshan', 'shen_canglan']);
+  assert.strictEqual(serialized.activeOfficerId, 'shen_canglan');
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -1867,4 +2107,6 @@ testGamepadRadialDeadzone();
 testGamepadPollerMappingAndEdgeTriggers();
 testTavernCrewFeastMoraleBuff();
 testSeaWondersDiscoveryAndRewards();
-console.log('ALL_SIM_TESTS_PASSED (28/28)');
+testOfficerRecruitAndTradePerks();
+testOfficerAssignSwapAndCombatPerks();
+console.log('ALL_SIM_TESTS_PASSED (30/30)');

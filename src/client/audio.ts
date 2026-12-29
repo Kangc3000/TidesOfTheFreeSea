@@ -2,7 +2,8 @@
  * Procedural Web Audio synthesizer for ocean surf & wind ambience, cannon broadsides,
  * timber impacts, water splashes, chest pickups, harbor chimes, storm thunder,
  * Northern Demon boss war-horns, drift relic chimes, auto-sail compass bells,
- * celebratory tavern tankard toasts, and magical Sea Wonder discovery fanfares.
+ * celebratory tavern tankard toasts, magical Sea Wonder discovery fanfares,
+ * and ceremonial Naval Officer recruitment gong & brass calls.
  */
 export class NavalAudio {
   private ctx: AudioContext | null = null;
@@ -709,6 +710,122 @@ export class NavalAudio {
       overtoneOsc.start(start);
       bodyOsc.stop(start + dur + 0.03);
       overtoneOsc.stop(start + dur * 0.58);
+    });
+  }
+
+  public playOfficerRecruit(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const noiseBuf = this.ensureNoiseBuffer();
+
+    // 1. Resonant ceremonial bronze gong shimmer
+    if (noiseBuf) {
+      const mallet = this.ctx.createBufferSource();
+      mallet.buffer = noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(540, t);
+      bp.Q.value = 2.0;
+      const mGain = this.ctx.createGain();
+      mGain.gain.setValueAtTime(0.001, t);
+      mGain.gain.linearRampToValueAtTime(0.16, t + 0.008);
+      mGain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      mallet.connect(bp);
+      bp.connect(mGain);
+      mGain.connect(this.masterGain);
+      mallet.start(t);
+      mallet.stop(t + 0.1);
+    }
+
+    const gongPartials: { freq: number; type: OscillatorType; peak: number; dur: number }[] = [
+      { freq: 130.81, type: 'sine', peak: 0.2, dur: 1.75 },     // C3 deep bronze body
+      { freq: 196.0, type: 'triangle', peak: 0.11, dur: 1.55 }, // G3 fifth resonance
+      { freq: 298.5, type: 'sine', peak: 0.075, dur: 1.35 },    // inharmonic bronze partial
+      { freq: 468.0, type: 'sine', peak: 0.045, dur: 1.1 },     // warm shimmer partial
+      { freq: 692.0, type: 'sine', peak: 0.025, dur: 0.85 },    // high bell sheen
+    ];
+
+    const gongShimmerLfo = this.ctx.createOscillator();
+    gongShimmerLfo.frequency.value = 4.2;
+    const gongShimmerDepth = this.ctx.createGain();
+    gongShimmerDepth.gain.value = 2.4;
+    gongShimmerLfo.connect(gongShimmerDepth);
+    gongShimmerLfo.start(t);
+    gongShimmerLfo.stop(t + 1.8);
+
+    gongPartials.forEach(({ freq, type, peak, dur }) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq * 1.015, t);
+      osc.frequency.exponentialRampToValueAtTime(freq, t + 0.08);
+      gongShimmerDepth.connect(osc.frequency);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(peak, t + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + dur + 0.03);
+    });
+
+    // 2. Bold ascending 3-note brass horn call (G4 -> C5 -> E5)
+    const hornDelay = this.ctx.createDelay(0.5);
+    hornDelay.delayTime.value = 0.14;
+    const hornDelayLp = this.ctx.createBiquadFilter();
+    hornDelayLp.type = 'lowpass';
+    hornDelayLp.frequency.value = 1850;
+    const hornWet = this.ctx.createGain();
+    hornWet.gain.value = 0.22;
+    hornDelay.connect(hornDelayLp);
+    hornDelayLp.connect(hornWet);
+    hornWet.connect(this.masterGain);
+
+    const hornNotes = [
+      { freq: 392.0, offset: 0.14, dur: 0.26, peak: 0.14 },  // G4
+      { freq: 523.25, offset: 0.34, dur: 0.28, peak: 0.155 }, // C5
+      { freq: 659.25, offset: 0.56, dur: 0.86, peak: 0.175 }, // E5
+    ];
+
+    hornNotes.forEach(({ freq, offset, dur, peak }) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + offset;
+
+      const saw = this.ctx.createOscillator();
+      saw.type = 'sawtooth';
+      saw.frequency.setValueAtTime(freq * 0.985, start);
+      saw.frequency.linearRampToValueAtTime(freq, start + 0.035);
+
+      const tri = this.ctx.createOscillator();
+      tri.type = 'triangle';
+      tri.frequency.setValueAtTime(freq * 1.004, start);
+
+      const brassFilter = this.ctx.createBiquadFilter();
+      brassFilter.type = 'lowpass';
+      brassFilter.Q.value = 1.9;
+      brassFilter.frequency.setValueAtTime(420, start);
+      brassFilter.frequency.linearRampToValueAtTime(Math.min(2600, freq * 3.6), start + 0.075);
+      brassFilter.frequency.exponentialRampToValueAtTime(Math.max(700, freq * 1.65), start + dur);
+
+      const noteGain = this.ctx.createGain();
+      noteGain.gain.setValueAtTime(0.001, start);
+      noteGain.gain.linearRampToValueAtTime(peak, start + 0.045);
+      noteGain.gain.setValueAtTime(peak * 0.86, start + dur * 0.55);
+      noteGain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+      saw.connect(brassFilter);
+      tri.connect(brassFilter);
+      brassFilter.connect(noteGain);
+      noteGain.connect(this.masterGain);
+      noteGain.connect(hornDelay);
+
+      saw.start(start);
+      tri.start(start);
+      saw.stop(start + dur + 0.03);
+      tri.stop(start + dur + 0.03);
     });
   }
 

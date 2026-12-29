@@ -24,6 +24,7 @@ import type {
   CrewId,
   EscortKind,
   KingdomId,
+  OfficerId,
   PortActionPayload,
   SectSkillId,
   ShipClassId,
@@ -35,6 +36,7 @@ import {
   CREW_DEFS,
   ESCORT_DEFS,
   MAX_ESCORTS,
+  OFFICER_DEFS,
   PORTS,
   SECT_SKILLS,
   SHIP_CLASSES,
@@ -100,6 +102,26 @@ function sanitizeColor(raw: unknown): string {
   return typeof raw === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw) ? raw : '#d9483b';
 }
 
+function isOfficerId(raw: unknown): raw is OfficerId {
+  return (
+    typeof raw === 'string' &&
+    Object.prototype.hasOwnProperty.call(OFFICER_DEFS, raw)
+  );
+}
+
+function sanitizeRecruitedOfficers(raw: unknown): OfficerId[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(new Set(raw.filter(isOfficerId)));
+}
+
+function sanitizeActiveOfficerId(
+  raw: unknown,
+  recruitedOfficers: OfficerId[],
+): OfficerId | null {
+  if (!isOfficerId(raw)) return null;
+  return recruitedOfficers.includes(raw) ? raw : null;
+}
+
 async function verifyBearerToken(authHeader: unknown): Promise<DecodedIdToken | null> {
   if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
@@ -143,9 +165,13 @@ async function loadOrCreateCaptainDoc(
       hullLevel: 1,
       cannonLevel: 1,
       sailLevel: 1,
+      recruitedOfficers: [],
+      activeOfficerId: null,
     };
   }
   const d = snap.data() ?? {};
+  const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
+  const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
   return {
     uid,
     captainName: String(d.captainName ?? fallbackName).slice(0, 32),
@@ -156,6 +182,8 @@ async function loadOrCreateCaptainDoc(
     hullLevel: clampNumber(Math.floor(Number(d.hullLevel ?? 1)), 1, 5),
     cannonLevel: clampNumber(Math.floor(Number(d.cannonLevel ?? 1)), 1, 5),
     sailLevel: clampNumber(Math.floor(Number(d.sailLevel ?? 1)), 1, 5),
+    recruitedOfficers,
+    activeOfficerId,
   };
 }
 
@@ -164,6 +192,8 @@ function defaultExtendedSave(): CaptainExtendedSave {
     shipClass: 'skiff',
     cargoItems: {},
     crew: [],
+    recruitedOfficers: [],
+    activeOfficerId: null,
     escorts: [],
     kingdomRep: createDefaultKingdomRep(),
     storyProgress: {},
@@ -209,6 +239,9 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
         ) as CrewId[]
       ).slice(0, SHIP_CLASSES[shipClass].crewCap)
     : [];
+
+  const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
+  const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
 
   const learnedSkills: SectSkillId[] = Array.isArray(d.learnedSkills)
     ? Array.from(
@@ -288,6 +321,8 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
     shipClass,
     cargoItems,
     crew,
+    recruitedOfficers,
+    activeOfficerId,
     escorts,
     kingdomRep,
     storyProgress,
@@ -302,10 +337,14 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
 async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
   if (!ship.uid) return;
   try {
+    const recruitedOfficers = sanitizeRecruitedOfficers(ship.recruitedOfficers);
+    const activeOfficerId = sanitizeActiveOfficerId(ship.activeOfficerId, recruitedOfficers);
     const payload: CaptainExtendedSave = {
       shipClass: ship.shipClass,
       cargoItems: { ...ship.cargoItems },
       crew: [...ship.crew],
+      recruitedOfficers,
+      activeOfficerId,
       escorts: [...ship.escorts],
       kingdomRep: { ...ship.kingdomRep },
       storyProgress: { ...ship.storyProgress },
@@ -332,6 +371,8 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
     ? ext.shipClass
     : 'skiff';
   const def = SHIP_CLASSES[cls];
+  const recruitedOfficers = sanitizeRecruitedOfficers(ext.recruitedOfficers);
+  const activeOfficerId = sanitizeActiveOfficerId(ext.activeOfficerId, recruitedOfficers);
   const escorts: EscortKind[] = Array.isArray(ext.escorts)
     ? ext.escorts
         .filter((e): e is EscortKind => e === 'trade_escort' || e === 'war_escort')
@@ -362,7 +403,9 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
   ship.escortCooldowns = escorts.map(() => 0);
   ship.kingdomRep = kingdomRep;
   ship.storyProgress = storyProgress;
-  ship.cargoCap = cargoCapForShip(cls, escorts);
+  ship.recruitedOfficers = recruitedOfficers;
+  ship.activeOfficerId = activeOfficerId;
+  ship.cargoCap = cargoCapForShip(cls, escorts, activeOfficerId);
   ship.crewCap = def.crewCap;
   ship.cargoItems = { ...ext.cargoItems };
   ship.crew = [...ext.crew];
@@ -451,7 +494,14 @@ app.post('/api/captain/sync', async (req, res) => {
         applyExtendedSaveToShip(ship, ext);
       }
     }
-    res.json({ profile, extended: ext });
+    res.json({
+      profile: {
+        ...profile,
+        recruitedOfficers: ext.recruitedOfficers ?? [],
+        activeOfficerId: ext.activeOfficerId ?? null,
+      },
+      extended: ext,
+    });
   } catch (err) {
     console.error('Error syncing captain:', err);
     res.status(500).json({ error: 'Failed to sync captain profile.' });
@@ -568,6 +618,8 @@ wss.on('connection', (ws) => {
 
     const type = msg.type;
     if (type === 'join') {
+      const joinOfficers = sanitizeRecruitedOfficers(msg.recruitedOfficers);
+      const joinActiveOfficer = sanitizeActiveOfficerId(msg.activeOfficerId, joinOfficers);
       const existingId = shipIdBySocket.get(ws);
       if (existingId && world.ships.has(existingId)) {
         const ship = world.ships.get(existingId)!;
@@ -597,6 +649,26 @@ wss.on('connection', (ws) => {
               console.warn('Join auth hydrate warning:', (err as Error).message);
             }
           }
+        } else if (
+          !ship.uid &&
+          (msg.recruitedOfficers !== undefined || msg.activeOfficerId !== undefined)
+        ) {
+          const mergedOfficers = sanitizeRecruitedOfficers([
+            ...ship.recruitedOfficers,
+            ...joinOfficers,
+          ]);
+          ship.recruitedOfficers = mergedOfficers;
+          if (msg.activeOfficerId !== undefined) {
+            ship.activeOfficerId = sanitizeActiveOfficerId(
+              msg.activeOfficerId,
+              mergedOfficers
+            );
+          }
+          ship.cargoCap = cargoCapForShip(
+            ship.shipClass,
+            ship.escorts,
+            ship.activeOfficerId
+          );
         }
         sendJson(ws, { type: 'welcome', playerId: existingId });
         return;
@@ -654,6 +726,8 @@ wss.on('connection', (ws) => {
         hullUpgrade: stats.hull,
         cannonUpgrade: stats.cannon,
         sailUpgrade: stats.sail,
+        recruitedOfficers: joinOfficers,
+        activeOfficerId: joinActiveOfficer,
       });
       if (ext) {
         applyExtendedSaveToShip(ship, ext);
@@ -718,6 +792,20 @@ wss.on('connection', (ws) => {
         sendJson(ws, { type: 'port_action_result', ok: false, error: 'Invalid port action.' });
         return;
       }
+      if (
+        (payload.action === 'recruit_officer' || payload.action === 'assign_officer') &&
+        payload.officerId !== undefined &&
+        payload.officerId !== null &&
+        !isOfficerId(payload.officerId)
+      ) {
+        sendJson(ws, {
+          type: 'port_action_result',
+          action: payload.action,
+          ok: false,
+          error: 'Unknown naval officer.',
+        });
+        return;
+      }
       const result = applyPortAction(world, ship, payload);
       if (result.event) {
         world.pendingEvents.push(result.event);
@@ -760,7 +848,11 @@ async function createOrRefreshPlayer(opts: {
   name: unknown;
   color: unknown;
   idToken: unknown;
+  recruitedOfficers?: unknown;
+  activeOfficerId?: unknown;
 }): Promise<ShipState> {
+  const joinOfficers = sanitizeRecruitedOfficers(opts.recruitedOfficers);
+  const joinActiveOfficer = sanitizeActiveOfficerId(opts.activeOfficerId, joinOfficers);
   if (opts.existingId && world.ships.has(opts.existingId)) {
     const ship = world.ships.get(opts.existingId)!;
     ship.name = sanitizeName(opts.name);
@@ -789,6 +881,26 @@ async function createOrRefreshPlayer(opts: {
           console.warn('Auth hydrate warning:', (err as Error).message);
         }
       }
+    } else if (
+      !ship.uid &&
+      (opts.recruitedOfficers !== undefined || opts.activeOfficerId !== undefined)
+    ) {
+      const mergedOfficers = sanitizeRecruitedOfficers([
+        ...ship.recruitedOfficers,
+        ...joinOfficers,
+      ]);
+      ship.recruitedOfficers = mergedOfficers;
+      if (opts.activeOfficerId !== undefined) {
+        ship.activeOfficerId = sanitizeActiveOfficerId(
+          opts.activeOfficerId,
+          mergedOfficers
+        );
+      }
+      ship.cargoCap = cargoCapForShip(
+        ship.shipClass,
+        ship.escorts,
+        ship.activeOfficerId
+      );
     }
     return ship;
   }
@@ -845,6 +957,8 @@ async function createOrRefreshPlayer(opts: {
     hullUpgrade: stats.hull,
     cannonUpgrade: stats.cannon,
     sailUpgrade: stats.sail,
+    recruitedOfficers: joinOfficers,
+    activeOfficerId: joinActiveOfficer,
   });
   if (ext) {
     applyExtendedSaveToShip(ship, ext);
@@ -891,6 +1005,8 @@ app.post('/api/mp/join', async (req, res) => {
       name: req.body?.name,
       color: req.body?.color,
       idToken: req.body?.idToken,
+      recruitedOfficers: req.body?.recruitedOfficers,
+      activeOfficerId: req.body?.activeOfficerId,
     });
     httpLastSeen.set(ship.id, Date.now());
     const snap = serializeWorld(world, []);
@@ -963,6 +1079,15 @@ app.post('/api/mp/action', (req, res) => {
   const payload = req.body?.payload as PortActionPayload | undefined;
   if (!payload || typeof payload !== 'object' || typeof payload.action !== 'string') {
     res.status(400).json({ ok: false, error: 'Invalid port action.' });
+    return;
+  }
+  if (
+    (payload.action === 'recruit_officer' || payload.action === 'assign_officer') &&
+    payload.officerId !== undefined &&
+    payload.officerId !== null &&
+    !isOfficerId(payload.officerId)
+  ) {
+    res.status(400).json({ ok: false, error: 'Unknown naval officer.' });
     return;
   }
   httpLastSeen.set(playerId, Date.now());

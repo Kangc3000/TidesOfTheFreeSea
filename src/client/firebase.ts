@@ -24,7 +24,26 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import type { CaptainProfileData } from '../shared/types';
+import type {
+  CaptainExtendedSave,
+  CaptainProfileData,
+  CrewId,
+  EscortKind,
+  KingdomId,
+  OfficerId,
+  SectSkillId,
+  ShipClassId,
+} from '../shared/types';
+import {
+  CREW_DEFS,
+  ESCORT_DEFS,
+  MAX_ESCORTS,
+  OFFICER_DEFS,
+  SECT_SKILLS,
+  SHIP_CLASSES,
+  STORY_CHAIN_BY_ID,
+  createDefaultKingdomRep,
+} from '../shared/worldData';
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
@@ -142,6 +161,244 @@ export function watchAuth(cb: (user: User | null) => void): Unsubscribe {
   return onAuthStateChanged(auth, cb);
 }
 
+const GUEST_SAVE_STORAGE_KEY = 'tides_captain_extended_save';
+
+function clampInt(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+export function isOfficerId(raw: unknown): raw is OfficerId {
+  return (
+    typeof raw === 'string' &&
+    Object.prototype.hasOwnProperty.call(OFFICER_DEFS, raw)
+  );
+}
+
+export function sanitizeRecruitedOfficers(raw: unknown): OfficerId[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(new Set(raw.filter(isOfficerId)));
+}
+
+export function sanitizeActiveOfficerId(
+  raw: unknown,
+  recruitedOfficers: OfficerId[]
+): OfficerId | null {
+  if (!isOfficerId(raw)) return null;
+  return recruitedOfficers.includes(raw) ? raw : null;
+}
+
+export function defaultCaptainExtendedSave(): CaptainExtendedSave {
+  return {
+    shipClass: 'skiff',
+    cargoItems: {},
+    crew: [],
+    recruitedOfficers: [],
+    activeOfficerId: null,
+    escorts: [],
+    kingdomRep: createDefaultKingdomRep(),
+    storyProgress: {},
+    sectSkill: null,
+    learnedSkills: [],
+    discoveries: [],
+    visitedEvents: [],
+    demonCores: 0,
+  };
+}
+
+export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return defaultCaptainExtendedSave();
+  }
+  const d = raw as Record<string, unknown>;
+
+  const rawClass = d.shipClass;
+  const shipClass: ShipClassId =
+    typeof rawClass === 'string' && Object.prototype.hasOwnProperty.call(SHIP_CLASSES, rawClass)
+      ? (rawClass as ShipClassId)
+      : 'skiff';
+
+  const cargoItems: Record<string, number> = {};
+  if (d.cargoItems && typeof d.cargoItems === 'object' && !Array.isArray(d.cargoItems)) {
+    for (const [k, v] of Object.entries(d.cargoItems as Record<string, unknown>)) {
+      if (typeof k === 'string' && k.length > 0 && k.length <= 64) {
+        const qty = Math.floor(Number(v));
+        if (Number.isFinite(qty) && qty > 0) {
+          cargoItems[k] = qty;
+        }
+      }
+    }
+  }
+
+  const crew: CrewId[] = Array.isArray(d.crew)
+    ? (
+        d.crew.filter(
+          (c): c is CrewId =>
+            typeof c === 'string' && Object.prototype.hasOwnProperty.call(CREW_DEFS, c)
+        ) as CrewId[]
+      ).slice(0, SHIP_CLASSES[shipClass].crewCap)
+    : [];
+
+  const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
+  const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
+
+  const learnedSkills: SectSkillId[] = Array.isArray(d.learnedSkills)
+    ? Array.from(
+        new Set(
+          d.learnedSkills.filter(
+            (s): s is SectSkillId =>
+              typeof s === 'string' && Object.prototype.hasOwnProperty.call(SECT_SKILLS, s)
+          )
+        )
+      )
+    : [];
+
+  const sectSkill: SectSkillId | null =
+    typeof d.sectSkill === 'string' && Object.prototype.hasOwnProperty.call(SECT_SKILLS, d.sectSkill)
+      ? (d.sectSkill as SectSkillId)
+      : null;
+  if (sectSkill && !learnedSkills.includes(sectSkill)) {
+    learnedSkills.push(sectSkill);
+  }
+
+  const discoveries: string[] = Array.isArray(d.discoveries)
+    ? Array.from(
+        new Set(
+          d.discoveries.filter(
+            (id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 64
+          )
+        )
+      )
+    : [];
+
+  const visitedEvents: string[] = Array.isArray(d.visitedEvents)
+    ? Array.from(
+        new Set(
+          d.visitedEvents.filter(
+            (id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 64
+          )
+        )
+      )
+    : [];
+
+  const escorts: EscortKind[] = Array.isArray(d.escorts)
+    ? (
+        d.escorts.filter(
+          (e): e is EscortKind =>
+            typeof e === 'string' && Object.prototype.hasOwnProperty.call(ESCORT_DEFS, e)
+        ) as EscortKind[]
+      ).slice(0, MAX_ESCORTS)
+    : [];
+
+  const kingdomRep = createDefaultKingdomRep();
+  if (d.kingdomRep && typeof d.kingdomRep === 'object' && !Array.isArray(d.kingdomRep)) {
+    const rawRep = d.kingdomRep as Record<string, unknown>;
+    for (const k of Object.keys(kingdomRep) as KingdomId[]) {
+      const val = Math.floor(Number(rawRep[k]));
+      if (Number.isFinite(val) && val > 0) {
+        kingdomRep[k] = val;
+      }
+    }
+  }
+
+  const storyProgress: Record<string, number> = {};
+  if (d.storyProgress && typeof d.storyProgress === 'object' && !Array.isArray(d.storyProgress)) {
+    for (const [chainId, rawStage] of Object.entries(d.storyProgress as Record<string, unknown>)) {
+      const chain = STORY_CHAIN_BY_ID[chainId];
+      if (!chain) continue;
+      const stage = Math.floor(Number(rawStage));
+      if (Number.isFinite(stage) && stage > 0) {
+        storyProgress[chainId] = clampInt(stage, 0, chain.chapters.length);
+      }
+    }
+  }
+
+  const rawCores = Math.floor(Number(d.demonCores ?? 0));
+  const demonCores = Number.isFinite(rawCores) && rawCores > 0 ? rawCores : 0;
+
+  return {
+    shipClass,
+    cargoItems,
+    crew,
+    recruitedOfficers,
+    activeOfficerId,
+    escorts,
+    kingdomRep,
+    storyProgress,
+    sectSkill,
+    learnedSkills,
+    discoveries,
+    visitedEvents,
+    demonCores,
+  };
+}
+
+export function loadGuestExtendedSave(): CaptainExtendedSave {
+  try {
+    const raw = window.localStorage.getItem(GUEST_SAVE_STORAGE_KEY);
+    if (!raw) return defaultCaptainExtendedSave();
+    return sanitizeCaptainExtendedSave(JSON.parse(raw));
+  } catch {
+    return defaultCaptainExtendedSave();
+  }
+}
+
+export function saveGuestExtendedSave(
+  partial: Partial<CaptainExtendedSave>
+): CaptainExtendedSave {
+  const current = loadGuestExtendedSave();
+  const sanitized = sanitizeCaptainExtendedSave({
+    ...current,
+    ...partial,
+  });
+  try {
+    window.localStorage.setItem(GUEST_SAVE_STORAGE_KEY, JSON.stringify(sanitized));
+  } catch {
+    // Ignore storage quota or private-browsing failures
+  }
+  return sanitized;
+}
+
+export async function loadCaptainExtendedSave(
+  uid?: string
+): Promise<CaptainExtendedSave | null> {
+  const targetUid = uid ?? auth.currentUser?.uid;
+  if (!targetUid) return null;
+  try {
+    const ref = doc(db, 'captain_saves', targetUid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    const sanitized = sanitizeCaptainExtendedSave(snap.data());
+    saveGuestExtendedSave(sanitized);
+    return sanitized;
+  } catch (err) {
+    console.warn('Could not load captain_saves doc:', err);
+    return null;
+  }
+}
+
+export async function saveCaptainExtendedSave(
+  save: Partial<CaptainExtendedSave>,
+  uid?: string
+): Promise<CaptainExtendedSave> {
+  const sanitized = saveGuestExtendedSave(save);
+  const targetUid = uid ?? auth.currentUser?.uid;
+  if (!targetUid) return sanitized;
+  try {
+    const ref = doc(db, 'captain_saves', targetUid);
+    await setDoc(
+      ref,
+      {
+        ...sanitized,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.warn('Could not save captain_saves doc:', err);
+  }
+  return sanitized;
+}
+
 export async function ensureCaptainProfile(
   user: User,
   captainName: string,
@@ -176,9 +433,13 @@ export async function ensureCaptainProfile(
         hullLevel: 1,
         cannonLevel: 1,
         sailLevel: 1,
+        recruitedOfficers: [],
+        activeOfficerId: null,
       };
     }
     const d = snap.data();
+    const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
+    const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
     return {
       uid: String(d.uid ?? user.uid),
       captainName: String(d.captainName ?? 'Captain'),
@@ -189,6 +450,8 @@ export async function ensureCaptainProfile(
       hullLevel: Number(d.hullLevel ?? 1),
       cannonLevel: Number(d.cannonLevel ?? 1),
       sailLevel: Number(d.sailLevel ?? 1),
+      recruitedOfficers,
+      activeOfficerId,
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `captains/${user.uid}`);
@@ -236,6 +499,8 @@ export function subscribeLeaderboard(
     (snap) => {
       const rows: CaptainProfileData[] = snap.docs.map((docSnap) => {
         const d = docSnap.data();
+        const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
+        const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
         return {
           uid: String(d.uid ?? docSnap.id),
           captainName: String(d.captainName ?? 'Captain'),
@@ -246,6 +511,8 @@ export function subscribeLeaderboard(
           hullLevel: Number(d.hullLevel ?? 1),
           cannonLevel: Number(d.cannonLevel ?? 1),
           sailLevel: Number(d.sailLevel ?? 1),
+          ...(recruitedOfficers.length > 0 ? { recruitedOfficers } : {}),
+          ...(activeOfficerId ? { activeOfficerId } : {}),
         };
       });
       onUpdate(rows);

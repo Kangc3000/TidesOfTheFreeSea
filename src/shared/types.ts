@@ -18,6 +18,13 @@ export type SectSkillId =
   | 'blacktide_fury';
 
 export type CrewId = 'sailor' | 'guard' | 'veteran' | 'pcrew';
+export type OfficerId =
+  | 'lin_qingshan'
+  | 'shen_canglan'
+  | 'kuroda_ren'
+  | 'su_wanqing'
+  | 'tie_xuanming'
+  | 'hong_shaniang';
 export type EscortKind = 'trade_escort' | 'war_escort';
 export type FleetFormation = 'line' | 'wedge' | 'crane';
 export type UpgradeKind = 'hull' | 'cannon' | 'sail';
@@ -96,6 +103,29 @@ export interface CrewDef {
   bonusLabel: LocalizedText;
   cost: number;
   onlyPortId?: string;
+}
+
+export interface OfficerDef {
+  id: OfficerId;
+  icon: string;
+  homePortId: string;
+  kingdom: KingdomId;
+  cost: number;
+  name: LocalizedText;
+  title: LocalizedText;
+  role: LocalizedText;
+  quote: LocalizedText;
+  perkLabel: LocalizedText;
+  speedBonus?: number;
+  cannonDmgBonus?: number;
+  bossDmgBonus?: number;
+  reloadBonus?: number;
+  skillCdBonus?: number;
+  braceHealBonus?: number;
+  dmgReduction?: number;
+  tradeSellBonus?: number;
+  holdBonus?: number;
+  plunderBonus?: number;
 }
 
 export interface SectSkillDef {
@@ -248,6 +278,8 @@ export interface ShipState {
   cargoCap: number;
   crew: CrewId[];
   crewCap: number;
+  recruitedOfficers: OfficerId[];
+  activeOfficerId: OfficerId | null;
   sectSkill: SectSkillId | null;
   learnedSkills: SectSkillId[];
   skillCooldown: number;
@@ -399,6 +431,8 @@ export interface SerializedShip {
   cargoCap: number;
   crew: CrewId[];
   crewCap: number;
+  recruitedOfficers: OfficerId[];
+  activeOfficerId: OfficerId | null;
   sectSkill: SectSkillId | null;
   learnedSkills: SectSkillId[];
   skillCooldown: number;
@@ -457,12 +491,16 @@ export interface CaptainProfileData {
   hullLevel: number;
   cannonLevel: number;
   sailLevel: number;
+  recruitedOfficers?: OfficerId[];
+  activeOfficerId?: OfficerId | null;
 }
 
 export interface CaptainExtendedSave {
   shipClass: ShipClassId;
   cargoItems: Record<string, number>;
   crew: CrewId[];
+  recruitedOfficers?: OfficerId[];
+  activeOfficerId?: OfficerId | null;
   escorts?: EscortKind[];
   kingdomRep?: Partial<Record<KingdomId, number>>;
   storyProgress?: Record<string, number>;
@@ -482,6 +520,8 @@ export interface PortActionPayload {
     | 'repair_hull'
     | 'hire_crew'
     | 'dismiss_crew'
+    | 'recruit_officer'
+    | 'assign_officer'
     | 'buy_escort'
     | 'dismiss_escort'
     | 'set_formation'
@@ -497,6 +537,7 @@ export interface PortActionPayload {
   shipClass?: ShipClassId;
   upgradeKind?: UpgradeKind;
   crewId?: CrewId;
+  officerId?: OfficerId | null;
   escortKind?: EscortKind;
   escortIndex?: number;
   formation?: FleetFormation;

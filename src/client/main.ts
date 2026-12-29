@@ -27,6 +27,7 @@ import {
   type KingdomId,
   type LangCode,
   type LocalizedText,
+  type OfficerId,
   type PortActionPayload,
   type PortBuildingDef,
   type PortDef,
@@ -47,6 +48,8 @@ import {
   ESCORT_LIST,
   KINGDOM_NAMES,
   MAX_ESCORTS,
+  OFFICER_DEFS,
+  OFFICER_LIST,
   PORT_BY_ID,
   PORTS,
   QUEST_BY_ID,
@@ -214,6 +217,7 @@ const hudOnlinePill = reqEl('hud-online-pill');
 const hudConnPill = reqEl('hud-conn-pill');
 const hudWeatherPill = reqEl('hud-weather-pill');
 const hudMoralePill = reqEl('hud-morale-pill');
+const hudOfficerChip = reqEl('hud-officer-chip');
 const hudMarketTicker = reqEl<HTMLButtonElement>('hud-market-ticker');
 const hudEncounterTicker = reqEl<HTMLButtonElement>('hud-encounter-ticker');
 const floatingFxLayer = reqEl('floating-fx-layer');
@@ -318,6 +322,9 @@ const profileMsg = reqEl('profile-msg');
 
 const crewSlotsSummary = reqEl('crew-slots-summary');
 const crewListEl = reqEl('crew-list');
+const officersSection = document.createElement('section');
+officersSection.className = 'officers-section';
+crewSlotsSummary.insertAdjacentElement('beforebegin', officersSection);
 
 const activeQuestBox = reqEl('active-quest-box');
 const storySectionTitle = reqEl('story-section-title');
@@ -2361,6 +2368,9 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     me.sailUpgrade,
     me.crew.join(','),
     me.crewCap,
+    me.activeOfficerId ?? '',
+    me.recruitedOfficers?.length ?? 0,
+    (me.recruitedOfficers ?? []).join(','),
     (me.escorts ?? []).join(','),
     lastSnapshot?.marketEvent?.id ?? '',
     me.sectSkill ?? '',
@@ -2809,6 +2819,9 @@ function renderMarketTab(me: SerializedShip, port: PortDef | null): void {
 
   const activeBoom = lastSnapshot?.marketEvent ?? null;
   const portRep = port ? (me.kingdomRep?.[port.kingdom] ?? 0) : 0;
+  const officerSellBonus = me.activeOfficerId
+    ? (OFFICER_DEFS[me.activeOfficerId]?.tradeSellBonus ?? 0)
+    : 0;
   for (const good of goods) {
     const owned = me.cargoItems[good.id] ?? 0;
     const isSpec = port ? port.specialtyGoods.includes(good.id) : false;
@@ -2818,7 +2831,7 @@ function renderMarketTab(me: SerializedShip, port: PortDef | null): void {
     );
     const buyPrice = port ? getPortBuyPrice(port, good.id, portRep) : good.basePrice;
     const sellPrice = port
-      ? getPortSellPrice(port, good.id, hasWealthAura, activeBoom, portRep)
+      ? getPortSellPrice(port, good.id, hasWealthAura, activeBoom, portRep, officerSellBonus)
       : good.basePrice;
 
     const row = document.createElement('div');
@@ -3242,7 +3255,146 @@ function renderShipyardTab(me: SerializedShip, port: PortDef | null): void {
   }
 }
 
+function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
+  const recruitedSet = new Set<OfficerId>(me.recruitedOfficers ?? []);
+  const recruitedCount = recruitedSet.size;
+
+  officersSection.innerHTML = '';
+
+  const header = document.createElement('div');
+  header.className = 'row-between';
+  header.style.cssText = 'align-items:flex-start;gap:8px;flex-wrap:wrap;';
+
+  const titleWrap = document.createElement('div');
+  titleWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+  const h3 = document.createElement('h3');
+  h3.className = 'officers-section-title';
+  h3.textContent = t(currentLang, 'officersSectionTitle');
+  const subtitle = document.createElement('p');
+  subtitle.className = 'officers-section-subtitle';
+  subtitle.textContent = t(currentLang, 'officersSectionSubtitle');
+  titleWrap.append(h3, subtitle);
+
+  const counterBadge = document.createElement('span');
+  counterBadge.className =
+    recruitedCount === OFFICER_LIST.length ? 'badge badge-harbor' : 'ship-chip';
+  counterBadge.textContent = `${recruitedCount} / ${OFFICER_LIST.length}`;
+
+  header.append(titleWrap, counterBadge);
+  officersSection.appendChild(header);
+
+  const grid = document.createElement('div');
+  grid.className = 'officers-grid';
+
+  for (const off of OFFICER_LIST) {
+    const isActive = me.activeOfficerId === off.id;
+    const isRecruited = recruitedSet.has(off.id);
+    const homePort = PORT_BY_ID[off.homePortId];
+    const homePortName = homePort ? loc(homePort.name, currentLang) : off.homePortId;
+    const isAtHomePort = Boolean(port && port.id === off.homePortId);
+
+    const card = document.createElement('article');
+    card.className = `officer-card ${
+      isActive ? 'is-active' : isRecruited ? 'is-recruited' : 'is-locked'
+    }`;
+
+    // Head: emblem + name/title + role & home port
+    const head = document.createElement('div');
+    head.className = 'officer-head';
+
+    const headLeft = document.createElement('div');
+    headLeft.style.cssText = 'display:flex;align-items:center;gap:10px;min-width:0;';
+
+    const emblem = document.createElement('div');
+    emblem.className = 'officer-emblem';
+    emblem.textContent = off.icon;
+
+    const identity = document.createElement('div');
+    identity.style.cssText = 'min-width:0;display:flex;flex-direction:column;gap:2px;';
+
+    const nameTitle = document.createElement('strong');
+    nameTitle.style.cssText =
+      'font-family:var(--font-display);font-size:14px;color:#fff6e3;line-height:1.25;';
+    nameTitle.textContent = `${loc(off.name, currentLang)} · ${loc(off.title, currentLang)}`;
+
+    const meta = document.createElement('span');
+    meta.className = 'small muted';
+    meta.style.margin = '0';
+    meta.textContent = `${loc(off.role, currentLang)} · ⚓ ${homePortName}`;
+
+    identity.append(nameTitle, meta);
+    headLeft.append(emblem, identity);
+    head.appendChild(headLeft);
+
+    // Quote
+    const quote = document.createElement('p');
+    quote.className = 'officer-quote';
+    quote.textContent = `「${loc(off.quote, currentLang)}」`;
+
+    // Perk pill
+    const perkPill = document.createElement('span');
+    perkPill.className = 'officer-perk-pill';
+    perkPill.textContent = loc(off.perkLabel, currentLang);
+
+    // Foot: contextual button/badge
+    const foot = document.createElement('div');
+    foot.className = 'officer-foot';
+
+    if (isActive) {
+      const badge = document.createElement('span');
+      badge.className = 'badge badge-gold';
+      badge.textContent = t(currentLang, 'officerActiveBadge');
+      foot.appendChild(badge);
+    } else if (isRecruited) {
+      const assignBtn = document.createElement('button');
+      assignBtn.type = 'button';
+      assignBtn.className = 'btn btn-sm btn-secondary';
+      assignBtn.dataset.officerAssign = off.id;
+      assignBtn.textContent = t(currentLang, 'officerAssignBtn');
+      assignBtn.addEventListener('click', () => {
+        audio.unlock();
+        void sendPortAction({ action: 'assign_officer', officerId: off.id });
+        audio.playOfficerRecruit();
+        triggerHaptic(14);
+      });
+      foot.appendChild(assignBtn);
+    } else if (isAtHomePort) {
+      const recruitBtn = document.createElement('button');
+      recruitBtn.type = 'button';
+      recruitBtn.className = 'btn btn-sm btn-primary';
+      recruitBtn.dataset.officerRecruit = off.id;
+      recruitBtn.disabled = me.treasuryGold < off.cost;
+      recruitBtn.textContent = `${t(currentLang, 'officerRecruitBtn')} (${off.cost} 兩)`;
+      recruitBtn.addEventListener('click', () => {
+        audio.unlock();
+        void sendPortAction({ action: 'recruit_officer', officerId: off.id });
+        audio.playOfficerRecruit();
+        triggerHaptic(22);
+      });
+      foot.appendChild(recruitBtn);
+    } else {
+      const sailBtn = document.createElement('button');
+      sailBtn.type = 'button';
+      sailBtn.className = 'btn btn-sm btn-secondary';
+      sailBtn.dataset.officerSail = off.homePortId;
+      sailBtn.textContent = `${t(currentLang, 'officerSailToPort')}: ${homePortName}`;
+      sailBtn.addEventListener('click', () => {
+        closePortModal();
+        startAutoSail({ kind: 'port', portId: off.homePortId });
+      });
+      foot.appendChild(sailBtn);
+    }
+
+    card.append(head, quote, perkPill, foot);
+    grid.appendChild(card);
+  }
+
+  officersSection.appendChild(grid);
+}
+
 function renderCrewTab(me: SerializedShip, port: PortDef | null): void {
+  renderOfficersSection(me, port);
+
   crewSlotsSummary.textContent = t(currentLang, 'crew_slots_fmt', {
     used: me.crew.length,
     cap: me.crewCap,
@@ -3877,11 +4029,24 @@ function updateHud(snap: WorldSnapshot): void {
       hudMoralePill.classList.add('hidden');
     }
 
+    // Phase 15 (v1.5): Active Naval Officer HUD Pill
+    const activeOfficer = me.activeOfficerId ? OFFICER_DEFS[me.activeOfficerId] : undefined;
+    if (activeOfficer) {
+      hudOfficerChip.textContent = `${t(currentLang, 'officerHudPrefix')}${activeOfficer.icon} ${loc(
+        activeOfficer.name,
+        currentLang,
+      )}`;
+      hudOfficerChip.classList.remove('hidden');
+    } else {
+      hudOfficerChip.classList.add('hidden');
+    }
+
     if (isPortModalOpen()) {
       renderPortModalIfDirty(false);
     }
   } else {
     hudMoralePill.classList.add('hidden');
+    hudOfficerChip.classList.add('hidden');
   }
 
   hudCompactSilver.textContent = formatTael(me?.treasuryGold ?? 0);
@@ -5205,6 +5370,9 @@ function renderSeaChartInspector(): void {
   const activeBoom = snap?.marketEvent ?? null;
   const hasWealthAura = Boolean(me?.learnedSkills.includes('wealth_aura'));
   const portRep = me?.kingdomRep?.[port.kingdom] ?? 0;
+  const officerSellBonus = me?.activeOfficerId
+    ? (OFFICER_DEFS[me.activeOfficerId]?.tradeSellBonus ?? 0)
+    : 0;
   const portRank = getKingdomRank(portRep);
   const cargoEntries = me
     ? Object.entries(me.cargoItems).filter(([, qty]) => Number.isFinite(qty) && qty > 0)
@@ -5216,7 +5384,8 @@ function renderSeaChartInspector(): void {
     for (const [goodId, qty] of cargoEntries) {
       const def = TRADE_GOODS[goodId];
       if (!def) continue;
-      totalRevenue += getPortSellPrice(port, goodId, hasWealthAura, activeBoom, portRep) * qty;
+      totalRevenue +=
+        getPortSellPrice(port, goodId, hasWealthAura, activeBoom, portRep, officerSellBonus) * qty;
       totalBase += def.basePrice * qty;
     }
     const netProfit = totalRevenue - totalBase;
@@ -5292,7 +5461,7 @@ function renderSeaChartInspector(): void {
         const p = document.createElement('span');
         p.className = 'chart-good-pill demand';
         p.innerHTML = `${escapeHtml(g.icon)} ${escapeHtml(loc(g.name, currentLang))} · ${escapeHtml(
-          formatTael(getPortSellPrice(port, gid, hasWealthAura, activeBoom, portRep)),
+          formatTael(getPortSellPrice(port, gid, hasWealthAura, activeBoom, portRep, officerSellBonus)),
         )}${isBoom ? ` <span class="market-boom-badge">${escapeHtml(t(currentLang, 'marketBoomTag'))}</span>` : ''}`;
         pills.appendChild(p);
       }
