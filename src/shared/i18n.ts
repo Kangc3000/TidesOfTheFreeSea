@@ -1232,6 +1232,55 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '海图',
     en: 'Chart',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 12 (v1.2): Gamepad / Controller Support, Fullscreen & Lighting Toggle
+  // -------------------------------------------------------------------------
+  fullscreenEnter: {
+    'zh-TW': '全螢幕',
+    'zh-CN': '全屏',
+    en: 'Fullscreen',
+  },
+  fullscreenExit: {
+    'zh-TW': '退出全螢幕',
+    'zh-CN': '退出全屏',
+    en: 'Exit Fullscreen',
+  },
+  gamepadConnected: {
+    'zh-TW': '🎮 已偵測到手把控制器',
+    'zh-CN': '🎮 已检测到手柄控制器',
+    en: '🎮 Controller connected',
+  },
+  launchTouchControlsHtml: {
+    'zh-TW': '<span>◀▶ 操舵轉向</span><span>▲▼ 升降風帆</span><span>💥 一鍵齊射</span><span>🤏 雙指縮放視角</span>',
+    'zh-CN': '<span>◀▶ 操舵转向</span><span>▲▼ 升降风帆</span><span>💥 一键齐射</span><span>🤏 双指缩放视角</span>',
+    en: '<span>◀▶ Steer</span><span>▲▼ Sails</span><span>💥 Auto Broadside</span><span>🤏 Pinch Zoom</span>',
+  },
+  launchGamepadControlsHtml: {
+    'zh-TW': '<span>左搖桿 操舵</span><span>十字鍵 升降帆</span><span>LT/RT 左右齊射</span><span>LB 護舷 · Y 絕學</span><span>View 海圖</span>',
+    'zh-CN': '<span>左摇杆 操舵</span><span>十字键 升降帆</span><span>LT/RT 左右齐射</span><span>LB 护舷 · Y 绝学</span><span>View 海图</span>',
+    en: '<span>L-Stick Steer</span><span>D-Pad Sails</span><span>LT/RT Broadsides</span><span>LB Brace · Y Skill</span><span>View Chart</span>',
+  },
+  lightAuto: {
+    'zh-TW': '🌓 自動晝夜',
+    'zh-CN': '🌓 自动昼夜',
+    en: '🌓 Auto Sky',
+  },
+  lightNight: {
+    'zh-TW': '🌙 月夜燈火',
+    'zh-CN': '🌙 月夜灯火',
+    en: '🌙 Night Glow',
+  },
+  lightDusk: {
+    'zh-TW': '🌅 金暉黃昏',
+    'zh-CN': '🌅 金晖黄昏',
+    en: '🌅 Golden Dusk',
+  },
+  lightDay: {
+    'zh-TW': '☀️ 正午晴海',
+    'zh-CN': '☀️ 正午晴海',
+    en: '☀️ Bright Day',
+  },
 };
 
 export function t(

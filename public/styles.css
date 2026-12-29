@@ -53,6 +53,18 @@ html, body {
   z-index: 12;
 }
 
+.cinematic-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: radial-gradient(
+    ellipse at 50% 48%,
+    rgba(4, 10, 22, 0) 46%,
+    rgba(4, 10, 24, var(--vignette-alpha, 0.14)) 100%
+  );
+}
+
 .hidden {
   display: none !important;
 }
@@ -126,8 +138,10 @@ html, body {
 
 .launch-card {
   width: min(580px, 100%);
-  max-height: calc(100vh - 28px);
+  max-height: 92dvh;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   padding: 20px 24px 18px;
   background: var(--sea-ink);
   border: 2px solid var(--brass);
@@ -2789,7 +2803,9 @@ kbd {
   order: 4;
 }
 
-.hud.hud-translucent #hud-opacity-btn {
+.hud.hud-translucent #hud-opacity-btn,
+#hud-light-btn.active,
+#hud-fullscreen-btn.active {
   border-color: var(--brass-bright);
   background: rgba(200, 159, 84, 0.28);
   box-shadow: 0 0 10px rgba(230, 200, 122, 0.35);
@@ -2870,6 +2886,8 @@ kbd {
 }
 
 .touch-helm .touch-btn {
+  position: relative;
+  overflow: hidden;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -2895,6 +2913,35 @@ kbd {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   transition: transform 80ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.touch-btn-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  line-height: 1.15;
+}
+
+.touch-helm .cd-bar {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.touch-helm .cd-bar > span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--brass), var(--jade));
+  transition: width 60ms linear;
 }
 
 .touch-helm .touch-btn:active {
@@ -2932,6 +2979,10 @@ kbd {
   border-color: var(--brass-bright);
   color: #fff8eb;
   box-shadow: 0 8px 22px rgba(200, 62, 50, 0.42), inset 0 1px 0 rgba(255, 232, 180, 0.35);
+}
+
+.touch-helm .touch-fire-main .cd-bar > span {
+  background: linear-gradient(90deg, var(--brass-bright), var(--gold));
 }
 
 /* Tablet & Mobile Utility Drawer + Compact Boss Banner (<= 1024px) */
@@ -3146,42 +3197,407 @@ kbd {
   }
 }
 
-/* Short Landscape Phones (e.g. 844x390) */
-@media (max-height: 480px) and (orientation: landscape) {
-  .hud-tl {
-    padding: 6px 9px;
+/* Compact Launch Card on Short Screens (Landscape Phones) */
+@media (max-height: 520px) {
+  .overlay {
+    padding: 8px 12px;
   }
 
-  .hud-tr {
+  .launch-card {
+    max-height: 94dvh;
+    padding: 12px 16px;
+    border-radius: 14px;
+  }
+
+  .launch-top-row {
+    margin-bottom: 6px;
+    gap: 6px;
+  }
+
+  .game-title {
+    font-size: clamp(22px, 3.6vw, 28px);
+    margin-bottom: 2px;
+  }
+
+  .game-subtitle {
+    font-size: 12.5px;
+    margin-bottom: 6px;
+  }
+
+  .launch-lore {
+    font-size: 11.5px;
+    line-height: 1.4;
+    padding: 6px 10px;
+    margin-bottom: 8px;
+  }
+
+  .feature-strip {
+    margin-bottom: 8px;
     gap: 4px;
   }
 
+  .feature-pill {
+    font-size: 10.5px;
+    padding: 2px 8px;
+  }
+
+  .launch-form-grid {
+    gap: 8px 12px;
+  }
+
+  .launch-field label,
+  .field-label {
+    margin-bottom: 4px;
+  }
+
+  .launch-actions {
+    margin-top: 10px;
+    gap: 8px;
+  }
+
+  .launch-actions .btn-lg {
+    padding: 9px 14px;
+    font-size: 14px;
+  }
+
+  .launch-footer-row {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+}
+
+/* Tablet Landscape Polish (901px - 1200px) */
+@media (min-width: 901px) and (max-width: 1200px) and (orientation: landscape) {
+  .hud-tl {
+    width: min(272px, 28vw);
+    padding: 9px 11px;
+  }
+
+  .hud-tr {
+    max-width: min(232px, 25vw);
+  }
+
   #minimap-canvas {
-    width: 96px;
-    height: 84px;
+    width: 138px;
+    height: 122px;
+  }
+
+  #boss-banner {
+    top: max(12px, env(safe-area-inset-top));
+    bottom: auto;
+    width: min(340px, calc(100vw - 530px));
+    max-width: min(340px, 40vw);
+    min-width: 220px;
+    padding: 7px 11px;
+  }
+
+  #hud:has(#boss-banner:not(.hidden)) .enter-port-btn {
+    top: max(92px, calc(env(safe-area-inset-top) + 80px));
+  }
+
+  #hud:has(#boss-banner:not(.hidden)) .autosail-banner {
+    top: max(92px, calc(env(safe-area-inset-top) + 80px));
+  }
+
+  #hud:has(#boss-banner:not(.hidden)):has(#enter-port-btn:not(.hidden)) .autosail-banner {
+    top: max(142px, calc(env(safe-area-inset-top) + 130px));
+  }
+
+  .touch-helm {
+    padding: 0 max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+}
+
+/* Short Landscape Phones (e.g. 844x390 & 667x375) */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud-tl {
+    top: max(6px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    width: min(200px, 30vw);
+    padding: 5px 8px;
+  }
+
+  .hud-tl.is-collapsed {
+    width: min(190px, 28vw);
+    padding: 5px 8px;
+  }
+
+  .hud-tl .captain-row {
+    margin-bottom: 4px;
+    gap: 4px;
+  }
+
+  .hud-tl .hud-name {
+    font-size: 13px;
+  }
+
+  .hud-tl .ship-chip {
+    font-size: 9.5px;
+    padding: 1px 5px;
+  }
+
+  .hud-tl #hud-escort-chip {
+    display: none;
+  }
+
+  .hud-tl .hp-wrap {
+    height: 13px;
+    margin-bottom: 4px;
+  }
+
+  .hud-tl .hp-text {
+    font-size: 9.5px;
+  }
+
+  .hud-tl .stat-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+  }
+
+  .hud-tl .stat-chip {
+    padding: 2px 3px;
+    border-radius: 6px;
+  }
+
+  .hud-tl .stat-label {
+    font-size: 9px;
+  }
+
+  .hud-tl .stat-chip strong {
+    font-size: 10.5px;
+  }
+
+  .hud-tl .quest-chip {
+    margin-top: 4px;
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+
+  .hud-tl .hud-subrow {
+    margin-top: 4px;
+    gap: 3px 4px;
+    font-size: 9.5px;
+  }
+
+  .hud-tl #hud-weather-pill {
+    padding: 2px 6px;
+    font-size: 9.5px;
+  }
+
+  .hud-tr {
+    top: max(6px, env(safe-area-inset-top));
+    right: max(8px, env(safe-area-inset-right));
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px 6px;
+    max-width: min(230px, 34vw);
+  }
+
+  .hud-tr-quick {
+    flex: 0 0 100%;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  .hud-tr-drawer.is-open {
+    top: 28px;
+    max-height: calc(100dvh - 42px);
+    overflow-y: auto;
+    padding: 8px;
+  }
+
+  .compass-card {
+    padding: 3px 7px 3px 5px;
+    gap: 5px;
+    border-radius: 10px;
   }
 
   #wind-compass {
-    width: 44px;
-    height: 44px;
+    width: 38px;
+    height: 38px;
+  }
+
+  .wind-readout {
+    font-size: 10px;
+    line-height: 1.25;
+  }
+
+  .wind-readout strong {
+    font-size: 11px;
+  }
+
+  .wind-sub {
+    display: none;
+  }
+
+  #minimap-canvas {
+    width: 82px;
+    height: 72px;
+    border-radius: 9px;
+  }
+
+  #boss-banner {
+    top: max(6px, env(safe-area-inset-top));
+    bottom: auto;
+    width: min(260px, 38vw);
+    max-width: min(260px, 38vw);
+    min-width: 0;
+    padding: 4px 8px;
+    border-radius: 10px;
+  }
+
+  #boss-banner .boss-banner-head {
+    margin-bottom: 3px;
+    gap: 6px;
+  }
+
+  #boss-banner .boss-title {
+    font-size: 11.5px;
+  }
+
+  #boss-banner .boss-hp-bar {
+    height: 11px;
+  }
+
+  #boss-banner .boss-hp-text {
+    font-size: 9px;
+  }
+
+  #boss-banner .boss-reward-hint {
+    display: none;
+  }
+
+  .enter-port-btn,
+  #hud:has(#boss-banner:not(.hidden)) .enter-port-btn,
+  #hud:has(#boss-banner.hidden) .enter-port-btn {
+    top: auto;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    padding: 7px 16px;
+    font-size: 12.5px;
+    max-width: min(260px, calc(100vw - 320px));
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #hud-combat-lock,
+  .combat-lock-pill {
+    bottom: max(56px, calc(env(safe-area-inset-bottom) + 52px));
+    padding: 4px 12px;
+    font-size: 11.5px;
+    max-width: min(320px, calc(100vw - 280px));
+  }
+
+  .autosail-banner,
+  #hud:has(#boss-banner:not(.hidden)) .autosail-banner,
+  #hud:has(#enter-port-btn:not(.hidden)) .autosail-banner,
+  #hud:has(#boss-banner:not(.hidden)):has(#enter-port-btn:not(.hidden)) .autosail-banner {
+    top: max(60px, calc(env(safe-area-inset-top) + 54px));
+    bottom: auto;
+    padding: 4px 8px 4px 10px;
+    font-size: 11px;
+  }
+
+  .touch-helm {
+    padding: 0 max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    gap: 8px;
   }
 
   .touch-left-cluster,
   .touch-right-cluster {
+    gap: 4px;
+  }
+
+  .touch-sail-row,
+  .touch-steer-row,
+  .touch-sub-row {
     gap: 5px;
   }
 
+  .touch-helm .touch-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 6px 9px;
+    font-size: 11.5px;
+  }
+
+  .touch-helm .touch-sm {
+    min-height: 44px;
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
   .touch-helm .touch-steer {
-    min-height: 50px;
+    min-width: 52px;
+    min-height: 48px;
+    font-size: 18px;
   }
 
   .touch-helm .touch-fire-main {
-    min-height: 50px;
+    min-width: 108px;
+    min-height: 48px;
+    padding: 7px 14px;
+    font-size: 14.5px;
   }
 
-  #boss-banner {
-    top: max(8px, env(safe-area-inset-top));
-    bottom: auto;
+  .port-modal-backdrop,
+  .modal-backdrop {
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .port-modal-card,
+  .sea-chart-card {
+    max-height: 94dvh;
+    border-radius: 14px;
+  }
+
+  .port-modal-header,
+  .sea-chart-header {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .port-title-stack h2,
+  .sea-chart-header h2 {
+    font-size: 16px;
+  }
+
+  .port-tagline,
+  .sea-chart-sub {
+    display: none;
+  }
+
+  .port-tabs {
+    padding: 5px 12px;
+    gap: 5px;
+  }
+
+  .port-tab-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  .port-modal-body,
+  .sea-chart-body {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .sea-chart-body {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 0.95fr);
+  }
+
+  #sea-chart-canvas {
+    max-height: calc(94dvh - 108px);
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto;
+  }
+
+  .chart-goods-sections {
+    max-height: none;
   }
 }
+
 

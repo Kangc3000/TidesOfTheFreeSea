@@ -286,47 +286,47 @@ const ATMOSPHERE_KEYS: AtmosphereKeyframe[] = [
   },
   {
     t: 0.63,
-    bg: 0xc85c48,
-    fog: 0xdf825d,
-    skyTint: 0xf29672,
-    sunColor: 0xff7b40,
-    sunInt: 2.02,
-    hemiSky: 0xffae7c,
-    hemiGround: 0x272a46,
-    hemiInt: 0.94,
-    oceanEmissive: 0x1d1426,
-    oceanTint: 0xdaa89a,
-    cloudTint: 0xff9e7a,
-    nightFactor: 0.52,
+    bg: 0xa63c32,
+    fog: 0xc4583c,
+    skyTint: 0xe6724e,
+    sunColor: 0xff6e32,
+    sunInt: 2.38,
+    hemiSky: 0xff945c,
+    hemiGround: 0x1c1e36,
+    hemiInt: 0.68,
+    oceanEmissive: 0x180e1c,
+    oceanTint: 0xc88c7a,
+    cloudTint: 0xf58458,
+    nightFactor: 0.56,
   },
   {
     t: 0.75,
-    bg: 0x13203f,
-    fog: 0x18284b,
-    skyTint: 0x283e72,
-    sunColor: 0xa2c8ff,
-    sunInt: 1.18,
-    hemiSky: 0x4e70b0,
-    hemiGround: 0x0b162c,
-    hemiInt: 0.64,
-    oceanEmissive: 0x041026,
-    oceanTint: 0x6a8ab8,
-    cloudTint: 0x3b4e74,
+    bg: 0x071024,
+    fog: 0x0b1630,
+    skyTint: 0x16264d,
+    sunColor: 0x9ec8ff,
+    sunInt: 0.52,
+    hemiSky: 0x2a4578,
+    hemiGround: 0x050b18,
+    hemiInt: 0.28,
+    oceanEmissive: 0x020814,
+    oceanTint: 0x3b5882,
+    cloudTint: 0x1d2b47,
     nightFactor: 1.0,
   },
   {
     t: 0.92,
-    bg: 0x111d3a,
-    fog: 0x162444,
-    skyTint: 0x243868,
-    sunColor: 0xaccfff,
-    sunInt: 1.12,
-    hemiSky: 0x4969a6,
-    hemiGround: 0x0a1428,
-    hemiInt: 0.62,
-    oceanEmissive: 0x040f24,
-    oceanTint: 0x6484b4,
-    cloudTint: 0x384b6f,
+    bg: 0x071024,
+    fog: 0x0b1630,
+    skyTint: 0x16264d,
+    sunColor: 0x9ec8ff,
+    sunInt: 0.52,
+    hemiSky: 0x2a4578,
+    hemiGround: 0x050b18,
+    hemiInt: 0.28,
+    oceanEmissive: 0x020814,
+    oceanTint: 0x3b5882,
+    cloudTint: 0x1d2b47,
     nightFactor: 1.0,
   },
 ];
@@ -617,6 +617,8 @@ export class OceanScene {
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly sunLight: THREE.DirectionalLight;
   private readonly playerDeckLight: THREE.PointLight;
+  private readonly harborBeaconLight: THREE.PointLight;
+  private readonly combatFlashLight: THREE.PointLight;
   private readonly sunDisc: THREE.Mesh;
   private readonly sunDiscMat: THREE.MeshBasicMaterial;
   private readonly sunHaloSprite: THREE.Sprite;
@@ -636,6 +638,9 @@ export class OceanScene {
   private readonly shimmerTex: THREE.CanvasTexture;
   private readonly shimmerMat: THREE.MeshStandardMaterial;
   private readonly shimmerGrid: THREE.Mesh;
+  private readonly waterGlintGeo: THREE.PlaneGeometry;
+  private readonly waterGlintMat: THREE.MeshBasicMaterial;
+  private readonly waterGlintMesh: THREE.Mesh;
   private readonly seabed: THREE.Mesh;
   private readonly texPack: SceneTexturePack;
   private continentMesh: THREE.Mesh | null = null;
@@ -698,6 +703,8 @@ export class OceanScene {
   private readonly portBanners: PortBannerRecord[] = [];
   private readonly harborRingMats: { mat: THREE.MeshBasicMaterial; baseOpacity: number; phase: number }[] = [];
   private readonly lighthouseBeacons: THREE.Group[] = [];
+  private readonly portLighthouseBeams: { pivot: THREE.Object3D; mat: THREE.MeshBasicMaterial; speed: number }[] = [];
+  private readonly portWindowMats: THREE.MeshStandardMaterial[] = [];
   private readonly portLanterns: {
     halo: THREE.Object3D;
     mat: THREE.SpriteMaterial | THREE.MeshBasicMaterial;
@@ -750,6 +757,7 @@ export class OceanScene {
   private windAngle = Math.PI * 0.25;
 
   // Dynamic Day/Night & Weather state
+  private timeOverride: 'auto' | 'day' | 'dusk' | 'night' = 'auto';
   private currentTimeOfDay = 0.18;
   private targetTimeOfDay = 0.18;
   private currentWeather: WeatherKind = 'clear';
@@ -858,9 +866,15 @@ export class OceanScene {
     this.scene.add(sun.target);
     this.sunLight = sun;
 
-    // Warm player stern deck lantern PointLight (smoothly illuminates deck, railings & sails at dusk/night)
-    this.playerDeckLight = new THREE.PointLight(0xffb85c, 0, 58, 1.6);
+    // Physically tuned dynamic 3D PointLights (deck lantern, nearest harbor beacon, combat muzzle/explosion flash)
+    this.playerDeckLight = new THREE.PointLight(0xffb85c, 0, 110, 1.35);
     this.scene.add(this.playerDeckLight);
+
+    this.harborBeaconLight = new THREE.PointLight(0xffc466, 0, 290, 1.45);
+    this.scene.add(this.harborBeaconLight);
+
+    this.combatFlashLight = new THREE.PointLight(0xff8c32, 0, 220, 1.5);
+    this.scene.add(this.combatFlashLight);
 
     // Celestial Sun / Moon disc arcing across the sky + soft atmospheric golden-hour/moonlight halo
     this.sunDiscMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4, fog: false });
@@ -1076,6 +1090,23 @@ export class OceanScene {
     this.shimmerGrid = new THREE.Mesh(shimmerGeo, this.shimmerMat);
     this.shimmerGrid.position.y = 0.28;
     this.scene.add(this.shimmerGrid);
+
+    // Shimmering Sun / Moon Specular Water Path across the ocean surface
+    this.waterGlintGeo = new THREE.PlaneGeometry(180, 1600);
+    this.waterGlintGeo.rotateX(-Math.PI / 2);
+    this.waterGlintMat = new THREE.MeshBasicMaterial({
+      map: this.texPack.softGlowMap,
+      color: 0xffe4aa,
+      transparent: true,
+      opacity: 0.24,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: true,
+    });
+    this.waterGlintMesh = new THREE.Mesh(this.waterGlintGeo, this.waterGlintMat);
+    this.waterGlintMesh.position.y = 0.35;
+    this.waterGlintMesh.renderOrder = 2;
+    this.scene.add(this.waterGlintMesh);
 
     // Deep seabed plane so distant water depth stays rich
     this.seabed = new THREE.Mesh(
@@ -1412,6 +1443,8 @@ export class OceanScene {
     this.portBanners.length = 0;
     this.harborRingMats.length = 0;
     this.lighthouseBeacons.length = 0;
+    this.portLighthouseBeams.length = 0;
+    this.portWindowMats.length = 0;
     this.portLanterns.length = 0;
     this.mooredBoats.length = 0;
     this.rotatingCoins.length = 0;
@@ -1459,6 +1492,49 @@ export class OceanScene {
 
   public setGraphicsQuality(quality: GraphicsQuality): void {
     this.applyGraphicsQuality(quality);
+  }
+
+  public setTimeOverride(mode: 'auto' | 'day' | 'dusk' | 'night'): void {
+    this.timeOverride = mode;
+    if (mode === 'day') {
+      this.targetTimeOfDay = 0.28;
+    } else if (mode === 'dusk') {
+      this.targetTimeOfDay = 0.625;
+    } else if (mode === 'night') {
+      this.targetTimeOfDay = 0.82;
+    } else if (
+      this.latestSnapshot &&
+      typeof this.latestSnapshot.timeOfDay === 'number' &&
+      Number.isFinite(this.latestSnapshot.timeOfDay)
+    ) {
+      this.targetTimeOfDay = ((this.latestSnapshot.timeOfDay % 1) + 1) % 1;
+    }
+  }
+
+  public getTimeOverride(): 'auto' | 'day' | 'dusk' | 'night' {
+    return this.timeOverride;
+  }
+
+  public getDarknessFactor(): number {
+    return this.currentNightStormFactor;
+  }
+
+  public nudgeCamera(yawDelta: number, zoomDelta: number): void {
+    if (Number.isFinite(yawDelta) && yawDelta !== 0) {
+      this.camYawOffset -= yawDelta;
+    }
+    if (Number.isFinite(zoomDelta) && zoomDelta !== 0) {
+      this.camDist = Math.max(38, Math.min(165, this.camDist + zoomDelta));
+    }
+  }
+
+  private triggerCombatFlash(x: number, y: number, z: number, colorHex: number, peakIntensity: number): void {
+    if (this.graphicsQuality === 'low') return;
+    const effectivePeak = this.reduceFlash ? peakIntensity * 0.35 : peakIntensity;
+    if (effectivePeak < this.combatFlashLight.intensity * 0.65) return;
+    this.combatFlashLight.position.set(x, y, z);
+    this.combatFlashLight.color.setHex(colorHex);
+    this.combatFlashLight.intensity = effectivePeak;
   }
 
   private getDprCap(quality: GraphicsQuality): number {
@@ -1624,7 +1700,7 @@ export class OceanScene {
   public ingestSnapshot(snap: WorldSnapshot): void {
     this.latestSnapshot = snap;
     this.windAngle = snap.windAngle;
-    if (typeof snap.timeOfDay === 'number' && Number.isFinite(snap.timeOfDay)) {
+    if (this.timeOverride === 'auto' && typeof snap.timeOfDay === 'number' && Number.isFinite(snap.timeOfDay)) {
       this.targetTimeOfDay = ((snap.timeOfDay % 1) + 1) % 1;
     }
     if (snap.weather) {
@@ -1789,6 +1865,7 @@ export class OceanScene {
           );
         }
         this.spawnBurst(evt.x, evt.y, evt.z, 5, this.emberMat, 17, 0.7, 0.1, 10);
+        this.triggerCombatFlash(evt.x, evt.y + 2.5, evt.z, 0xff9a3c, 36);
         this.audio?.playCannon(isMe ? 1.0 : falloff);
         if (isMe) this.addTrauma(0.3);
         break;
@@ -1796,6 +1873,7 @@ export class OceanScene {
       case 'hit': {
         this.spawnBurst(evt.x, evt.y, evt.z, 12, this.woodMat, 22, 0.95, 0.2, 24);
         this.spawnBurst(evt.x, evt.y, evt.z, 7, this.emberMat, 19, 0.85, 0.1, 14);
+        this.triggerCombatFlash(evt.x, evt.y + 2.0, evt.z, 0xff7a28, 34);
         this.audio?.playHit(isMe || hitMe ? 1.0 : falloff);
         if (hitMe) {
           this.addTrauma(0.45);
@@ -1858,6 +1936,7 @@ export class OceanScene {
           );
         }
         this.spawnBurst(evt.x, 4, evt.z, 15, this.emberMat, 28, 1.4, 0.2, 16);
+        this.triggerCombatFlash(evt.x, 6.5, evt.z, 0xff7a28, 55);
         this.audio?.playSink();
         if (hitMe || isMe) {
           this.addTrauma(0.84);
@@ -1921,6 +2000,7 @@ export class OceanScene {
         this.spawnTransientRing(evt.x, 1.9, evt.z, 0x56f6ff, 10, 165, 1.35);
         this.spawnTransientRing(evt.x, 2.8, evt.z, 0xdffbff, 10, 138, 1.15);
         this.spawnBurst(evt.x, 5.0, evt.z, 26, this.cyanBurstMat, 36, 1.35, 0.2, 12);
+        this.triggerCombatFlash(evt.x, 8.0, evt.z, 0x4ef5d8, 50);
         this.audio?.playCannon(Math.max(falloff, dist < 240 ? 0.85 : 0.2));
         if (dist < 220) {
           this.addTrauma(0.58 * (1 - dist / 260));
@@ -1936,6 +2016,7 @@ export class OceanScene {
         this.spawnTransientRing(evt.x, 2.2, evt.z, 0x7b5cff, 10, 95, 1.45);
         this.spawnBurst(evt.x, 8.0, evt.z, 28, this.cyanBurstMat, 28, 1.35, 0.25, -6);
         this.spawnBurst(evt.x, 6.0, evt.z, 18, this.violetBurstMat, 24, 1.15, 0.2, -4);
+        this.triggerCombatFlash(evt.x, 14.0, evt.z, 0x4ef5d8, 52);
         this.audio?.playCannon(Math.max(falloff, 0.45));
         if (dist < 320) this.addTrauma(0.42);
         if (msg) this.callbacks.onCallout?.(msg, 'boss');
@@ -1948,6 +2029,7 @@ export class OceanScene {
         this.spawnTransientRing(evt.x, 2.4, evt.z, 0xffd54f, 10, 128, 1.65);
         this.spawnBurst(evt.x, 7.0, evt.z, 32, this.goldBurstMat, 34, 1.45, 0.25, -5);
         this.spawnBurst(evt.x, 6.0, evt.z, 24, this.cyanBurstMat, 28, 1.25, 0.2, -7);
+        this.triggerCombatFlash(evt.x, 12.0, evt.z, 0xffaa44, 58);
         this.audio?.playSink();
         this.addTrauma(0.62);
         this.flashScreen('rgba(255, 224, 120, 0.28)');
@@ -2079,6 +2161,7 @@ export class OceanScene {
 
         this.spawnTransientRing(evt.x, 1.8, evt.z, 0x67f3ff, 4, 28, 0.55);
         this.spawnBurst(evt.x, 3.5, evt.z, 24, this.cyanBurstMat, 28, 1.15, 0.15, 16);
+        this.triggerCombatFlash(evt.x, 12.0, evt.z, 0x4ef5d8, 45);
         this.audio?.playCannon(isMe || hitMe ? 1.0 : falloff);
         if (isMe || hitMe) {
           this.addTrauma(0.55);
@@ -2093,6 +2176,7 @@ export class OceanScene {
         this.spawnBurst(evt.x, evt.y + 2.5, evt.z, 16, this.emberMat, 26, 0.95, 0.1, 12);
         this.spawnBurst(evt.x, evt.y + 3.0, evt.z, 12, this.smokeMat, 14, 1.6, 5.2, -3);
         this.spawnTransientRing(evt.x, 3.0, evt.z, 0xffae34, 4, 24, 0.48);
+        this.triggerCombatFlash(evt.x, evt.y + 4.0, evt.z, 0xffaa44, 45);
         this.audio?.playCannon(isMe ? 1.0 : falloff);
         if (isMe) this.addTrauma(0.42);
         break;
@@ -2103,6 +2187,7 @@ export class OceanScene {
         this.spawnTransientRing(evt.x, 2.2, evt.z, 0x3ef0a5, 5, 34, 0.78);
         this.spawnTransientRing(evt.x, 6.5, evt.z, 0x8effd4, 3.5, 26, 0.68);
         this.spawnBurst(evt.x, 2.5, evt.z, 20, this.jadeBurstMat, 18, 1.0, 0.2, -9);
+        this.triggerCombatFlash(evt.x, 6.0, evt.z, 0x4ef5d8, 45);
         if (isMe) {
           this.audio?.playPickup();
           this.addTrauma(0.18);
@@ -2140,6 +2225,7 @@ export class OceanScene {
           disposableGeo: arcGeo,
         });
         this.spawnBurst(evt.x, 4.0, evt.z, 18, this.violetBurstMat, 24, 0.95, 0.15, 6);
+        this.triggerCombatFlash(evt.x, 6.0, evt.z, 0xc56bff, 45);
         this.audio?.playHit(isMe || hitMe ? 1.0 : falloff);
         if (isMe || hitMe) this.addTrauma(0.36);
         break;
@@ -2173,6 +2259,7 @@ export class OceanScene {
         this.spawnTransientRing(evt.x, 2.0, evt.z, 0xff7730, 6, 38, 0.62);
         this.spawnBurst(evt.x, 4.0, evt.z, 28, this.emberMat, 34, 1.3, 0.2, 16);
         this.spawnBurst(evt.x, 4.0, evt.z, 16, this.crimsonBurstMat, 28, 1.1, 0.15, 12);
+        this.triggerCombatFlash(evt.x, 6.5, evt.z, 0xff7a28, 55);
         this.audio?.playCannon(isMe || hitMe ? 1.0 : falloff);
         if (isMe || hitMe) {
           this.addTrauma(0.62);
@@ -2186,6 +2273,7 @@ export class OceanScene {
         this.spawnTransientRing(evt.x, 2.3, evt.z, 0xd41c38, 5, 32, 0.65);
         this.spawnBurst(evt.x, 4.0, evt.z, 18, this.crimsonBurstMat, 22, 1.05, 0.18, 8);
         this.spawnBurst(evt.x, 4.5, evt.z, 16, this.goldBurstMat, 20, 0.9, 0.12, 10);
+        this.triggerCombatFlash(evt.x, 6.0, evt.z, 0xffaa44, 45);
         this.audio?.playHit(isMe ? 0.95 : falloff);
         if (isMe) this.addTrauma(0.28);
         break;
@@ -2194,6 +2282,7 @@ export class OceanScene {
       case 'wealth_aura': {
         this.spawnTransientRing(evt.x, 2.2, evt.z, 0xffcf40, 4.5, 24, 0.65);
         this.spawnBurst(evt.x, 4.0, evt.z, 16, this.goldBurstMat, 16, 0.95, 0.15, -4);
+        this.triggerCombatFlash(evt.x, 6.0, evt.z, 0xffaa44, 42);
         break;
       }
     }
@@ -2426,7 +2515,10 @@ export class OceanScene {
   private buildPorts(ports: PortDef[]): void {
     for (let idx = 0; idx < ports.length; idx++) {
       const port = ports[idx];
-      const built = buildDetailedPort(port, this.texPack);
+      const built = buildDetailedPort(port, this.texPack) as ReturnType<typeof buildDetailedPort> & {
+        lighthouseBeams?: { pivot: THREE.Object3D; mat: THREE.MeshBasicMaterial; speed: number }[];
+        windowMats?: THREE.MeshStandardMaterial[];
+      };
       const g = built.group;
 
       for (let li = 0; li < built.lanternHalos.length; li++) {
@@ -2437,6 +2529,18 @@ export class OceanScene {
           baseScale: lh.baseScale,
           phase: idx * 1.1 + li * 0.7,
         });
+      }
+
+      if (built.lighthouseBeams) {
+        for (let lbi = 0; lbi < built.lighthouseBeams.length; lbi++) {
+          this.portLighthouseBeams.push(built.lighthouseBeams[lbi]);
+        }
+      }
+
+      if (built.windowMats) {
+        for (let wi = 0; wi < built.windowMats.length; wi++) {
+          this.portWindowMats.push(built.windowMats[wi]);
+        }
       }
 
       for (let bi = 0; bi < built.mooredBoats.length; bi++) {
@@ -5098,19 +5202,29 @@ export class OceanScene {
     this.currentNightStormFactor += (targetNightStorm - this.currentNightStormFactor) * atmLerp;
 
     // Smoothly modulate procedural PMREM environment reflection intensity across day/dusk/night & weather
-    let targetEnvInt = 0.72 - nightFactor * 0.48;
+    let targetEnvInt = 0.76 - nightFactor * 0.61; // 0.76 daytime -> 0.15 deep night
     if (this.currentWeather === 'storm') {
-      targetEnvInt *= 0.58;
+      targetEnvInt *= 0.65;
     } else if (this.currentWeather === 'frost_mist') {
-      targetEnvInt *= 0.82;
+      targetEnvInt *= 0.84;
     } else if (this.currentWeather === 'monsoon') {
       targetEnvInt *= 0.9;
     }
     if (this.graphicsQuality === 'ultra') {
-      targetEnvInt += 0.12;
+      targetEnvInt += 0.08 * (1 - nightFactor * 0.6);
     }
-    targetEnvInt = Math.max(0.2, targetEnvInt);
+    targetEnvInt = Math.max(0.15, targetEnvInt);
     this.scene.environmentIntensity += (targetEnvInt - this.scene.environmentIntensity) * atmLerp;
+
+    // Smoothly modulate tone-mapping exposure (~1.12 dawn/dusk, 1.06 midday, 0.86 deep night, 0.84 heavy storm)
+    const clampedNight = Math.max(0, Math.min(1, nightFactor));
+    const baseExposure = 1.06 * (1 - clampedNight) + 0.86 * clampedNight;
+    const twilightBoost = Math.sin(clampedNight * Math.PI) * 0.16;
+    let targetExposure = baseExposure + twilightBoost;
+    if (this.currentWeather === 'storm') {
+      targetExposure = 0.84;
+    }
+    this.renderer.toneMappingExposure += (targetExposure - this.renderer.toneMappingExposure) * atmLerp;
 
     // Celestial Sun / Moon disc arcing across the sky + atmospheric golden-hour/moonlight halo sprite
     const isNightArc = tod >= 0.68;
@@ -5146,6 +5260,30 @@ export class OceanScene {
     this.sunDisc.position.set(focusX + discX, discY, focusZ + discZ);
     this.sunHaloSprite.position.copy(this.sunDisc.position);
     this.skyDome.position.set(focusX, 0, focusZ);
+
+    // Shimmering Sun / Moon Specular Water Path aligned to celestial azimuth
+    const sunAzimuth = Math.atan2(discX, discZ);
+    const glintDist = 780;
+    this.waterGlintMesh.position.set(
+      focusX + Math.sin(sunAzimuth) * glintDist,
+      0.35,
+      focusZ + Math.cos(sunAzimuth) * glintDist
+    );
+    this.waterGlintMesh.rotation.y = sunAzimuth;
+    const waveShimmer = 0.88 + Math.sin(t * 2.6) * 0.08 + Math.cos(t * 4.1) * 0.04;
+    if (!isNightArc) {
+      const horizonWarmth = 1 - Math.sin(arcAngle);
+      this.scratchTmpColor.setHex(0xfff0c8).lerp(this.scratchSun, Math.min(1, 0.35 + horizonWarmth * 0.65));
+      this.waterGlintMat.color.lerp(this.scratchTmpColor, atmLerp);
+      const targetGlintOp = (0.2 + horizonWarmth * 0.26) * stormHaloMult * waveShimmer;
+      this.waterGlintMat.opacity += (targetGlintOp - this.waterGlintMat.opacity) * atmLerp;
+    } else {
+      this.scratchTmpColor.setHex(0x9ec8ff);
+      this.waterGlintMat.color.lerp(this.scratchTmpColor, atmLerp);
+      const targetGlintOp = 0.32 * stormHaloMult * waveShimmer;
+      this.waterGlintMat.opacity += (targetGlintOp - this.waterGlintMat.opacity) * atmLerp;
+    }
+    this.waterGlintMesh.visible = this.waterGlintMat.opacity > 0.015;
 
     // Direction vector for shadow-casting directional sun/moon light (clamped height for crisp shadows)
     this.scratchSunDir.set(discX * 0.12, Math.max(125, discY * 0.22), discZ * 0.14);
@@ -5343,6 +5481,18 @@ export class OceanScene {
     const lanternOpacityBoost = 0.22 + this.currentNightStormFactor * 0.6;
     for (const beacon of this.lighthouseBeacons) {
       beacon.rotation.y += dt * 0.72;
+    }
+    const beamTargetOpacity = 0.025 + this.currentNightStormFactor * (0.32 - 0.025);
+    const portLightLerp = 1 - Math.exp(-4 * dt);
+    for (let i = 0; i < this.portLighthouseBeams.length; i++) {
+      const beam = this.portLighthouseBeams[i];
+      beam.pivot.rotation.y += dt * beam.speed;
+      beam.mat.opacity += (beamTargetOpacity - beam.mat.opacity) * portLightLerp;
+    }
+    const windowTargetEmissive = 0.06 + this.currentNightStormFactor * (1.75 - 0.06);
+    for (let i = 0; i < this.portWindowMats.length; i++) {
+      const wMat = this.portWindowMats[i];
+      wMat.emissiveIntensity += (windowTargetEmissive - wMat.emissiveIntensity) * portLightLerp;
     }
     for (const pl of this.portLanterns) {
       const flicker = 0.94 + Math.sin(t * 4.5 + pl.phase) * 0.06;
@@ -5673,6 +5823,32 @@ export class OceanScene {
               1.1,
               false
             );
+            // Bioluminescent night wake sparkles (zero new allocations via pooled additive glow sprites)
+            if (this.currentNightFactor > 0.45 && spd > 18 && Math.random() < 0.75) {
+              const bioCount = this.graphicsQuality === 'low' ? 1 : 2;
+              for (let bi = 0; bi < bioCount; bi++) {
+                const lateral = (Math.random() - 0.5) * rig.halfBeam * 1.9;
+                const rx = cosH * lateral;
+                const rz = -sinH * lateral;
+                this.spawnSoftPuff(
+                  bx + rx + (Math.random() - 0.5) * 2.4,
+                  foamY + 0.08,
+                  bz + rz + (Math.random() - 0.5) * 2.4,
+                  -sinH * (1.8 + Math.random() * 2.2) + rx * 0.4,
+                  0.55 + Math.random() * 0.9,
+                  -cosH * (1.8 + Math.random() * 2.2) + rz * 0.4,
+                  0.95 + Math.random() * 0.45,
+                  1.1 + Math.random() * 0.6,
+                  2.9 + Math.random() * 0.9,
+                  0.52 * this.currentNightFactor,
+                  0x4ef5e8,
+                  -0.3,
+                  (Math.random() - 0.5) * 1.6,
+                  1.4,
+                  true
+                );
+              }
+            }
           }
         }
       }
@@ -5680,7 +5856,7 @@ export class OceanScene {
       rig.hpSprite.visible = id !== this.localPlayerId;
     }
 
-    // 5b. Anchor warm player deck lantern PointLight slightly above local player ship's stern lantern
+    // 5b. Dynamic 3D PointLights: Player Deck Lantern, Nearest Harbor Beacon, & Combat Muzzle/Explosion Flash
     if (localRig && localRig.root.visible && !this.previewPort) {
       const sinH = Math.sin(localRig.root.rotation.y);
       const cosH = Math.cos(localRig.root.rotation.y);
@@ -5689,11 +5865,68 @@ export class OceanScene {
         localRig.root.position.y + Math.max(7.5, localRig.sternLanternY + 1.5),
         localRig.root.position.z + cosH * localRig.sternLanternZ
       );
+      const deckFlicker = 0.94 + Math.sin(t * 7.3) * 0.06;
       const targetDeckIntensity =
-        this.graphicsQuality === 'low' ? 0 : this.currentNightFactor * 2.8 + this.currentNightStormFactor * 1.1;
+        this.graphicsQuality === 'low' ? 0 : this.currentNightStormFactor * 18 * deckFlicker;
       this.playerDeckLight.intensity += (targetDeckIntensity - this.playerDeckLight.intensity) * (1 - Math.exp(-5 * dt));
     } else {
       this.playerDeckLight.intensity += (0 - this.playerDeckLight.intensity) * (1 - Math.exp(-6 * dt));
+    }
+
+    // Nearest Harbor Beacon PointLight (medium/high/ultra, within 680 units)
+    if (this.graphicsQuality !== 'low' && this.ports.length > 0 && this.currentNightStormFactor > 0.02) {
+      let nearestPort: PortDef | null = null;
+      let nearestDistSq = 680 * 680;
+      for (let i = 0; i < this.ports.length; i++) {
+        const p = this.ports[i];
+        const dx = p.x - anchorX;
+        const dz = p.z - anchorZ;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < nearestDistSq) {
+          nearestDistSq = dSq;
+          nearestPort = p;
+        }
+      }
+      if (nearestPort) {
+        const dist = Math.sqrt(nearestDistSq);
+        const distFade = Math.max(0, Math.min(1, (680 - dist) / 140));
+        const isOutlaw = nearestPort.archStyle === 'outlaw' || nearestPort.kingdom === 'outlaw' || !nearestPort.isSafeHarbor;
+        const isJade =
+          Boolean(nearestPort.isDiscoveryOnly) ||
+          nearestPort.archStyle === 'jianchao' ||
+          nearestPort.id.includes('dragon') ||
+          nearestPort.id.includes('crag') ||
+          nearestPort.id.includes('long');
+        const targetColorHex = isOutlaw ? 0xff6b3d : isJade ? 0x5cf5e8 : 0xffc864;
+        const lightDx = this.harborBeaconLight.position.x - nearestPort.x;
+        const lightDz = this.harborBeaconLight.position.z - nearestPort.z;
+        const needSnap = this.harborBeaconLight.intensity < 0.1 || lightDx * lightDx + lightDz * lightDz > 300 * 300;
+        if (needSnap) {
+          this.harborBeaconLight.position.set(nearestPort.x, 26, nearestPort.z);
+          this.harborBeaconLight.color.setHex(targetColorHex);
+        } else {
+          const posLerp = 1 - Math.exp(-5 * dt);
+          this.harborBeaconLight.position.x += (nearestPort.x - this.harborBeaconLight.position.x) * posLerp;
+          this.harborBeaconLight.position.y = 26;
+          this.harborBeaconLight.position.z += (nearestPort.z - this.harborBeaconLight.position.z) * posLerp;
+          this.harborBeaconLight.color.lerp(this.scratchTmpColor.setHex(targetColorHex), posLerp);
+        }
+        const harborFlicker = 0.95 + Math.sin(t * 3.1) * 0.05;
+        const targetHarborInt = this.currentNightStormFactor * 38 * distFade * harborFlicker;
+        this.harborBeaconLight.intensity += (targetHarborInt - this.harborBeaconLight.intensity) * (1 - Math.exp(-4.5 * dt));
+      } else {
+        this.harborBeaconLight.intensity += (0 - this.harborBeaconLight.intensity) * (1 - Math.exp(-5 * dt));
+      }
+    } else {
+      this.harborBeaconLight.intensity += (0 - this.harborBeaconLight.intensity) * (1 - Math.exp(-6 * dt));
+    }
+
+    // Combat Muzzle / Explosion / Sect-Skill Flash PointLight rapid decay
+    if (this.combatFlashLight.intensity > 0.05) {
+      this.combatFlashLight.intensity *= Math.exp(-14 * dt);
+      if (this.combatFlashLight.intensity < 0.05) {
+        this.combatFlashLight.intensity = 0;
+      }
     }
 
     // 5c. Dynamic 3D Port & Starboard Broadside Firing Arcs (zero per-frame allocations)
@@ -6044,6 +6277,11 @@ export class OceanScene {
     this.shimmerTex.dispose();
     this.shimmerMat.dispose();
     this.shimmerGrid.geometry.dispose();
+    this.scene.remove(this.waterGlintMesh);
+    this.waterGlintGeo.dispose();
+    this.waterGlintMat.dispose();
+    this.scene.remove(this.harborBeaconLight);
+    this.scene.remove(this.combatFlashLight);
     this.oceanGeo.dispose();
     this.oceanMat.dispose();
     for (const tm of this.terrainMeshes) {

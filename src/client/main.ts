@@ -89,6 +89,7 @@ import {
   watchAuth,
   type TavernPostRecord,
 } from './firebase';
+import { GamepadPoller } from './gamepad';
 import { OceanScene, type GraphicsQuality } from './oceanScene';
 
 if (normalizeLocalhostRedirect()) {
@@ -161,6 +162,7 @@ function reqEl<T extends HTMLElement = HTMLElement>(id: string): T {
 
 const canvas = reqEl<HTMLCanvasElement>('game-canvas');
 canvas.tabIndex = -1;
+const cinematicVignette = reqEl('cinematic-vignette');
 const launchOverlay = reqEl('launch-overlay');
 const launchCrest = reqEl('launch-crest');
 const launchTitle = reqEl('launch-title');
@@ -230,6 +232,8 @@ const hudSpeed = reqEl('hud-speed');
 const hudSailState = reqEl('hud-sail-state');
 const minimapCanvas = reqEl<HTMLCanvasElement>('minimap-canvas');
 const minimapCtx = minimapCanvas.getContext('2d')!;
+const hudLightBtn = reqEl<HTMLButtonElement>('hud-light-btn');
+const hudFullscreenBtn = reqEl<HTMLButtonElement>('hud-fullscreen-btn');
 const hudOpacityBtn = reqEl<HTMLButtonElement>('hud-opacity-btn');
 const hudMenuToggle = reqEl<HTMLButtonElement>('hud-menu-toggle');
 const hudTrDrawer = reqEl('hud-tr-drawer');
@@ -264,9 +268,15 @@ const touchSailDown = reqEl<HTMLButtonElement>('touch-sail-down');
 const touchLeft = reqEl<HTMLButtonElement>('touch-left');
 const touchRight = reqEl<HTMLButtonElement>('touch-right');
 const touchBrace = reqEl<HTMLButtonElement>('touch-brace');
+const lblTouchBrace = reqEl('lbl-touch-brace');
+const touchCdBraceFill = reqEl('touch-cd-brace-fill');
 const touchSkill = reqEl<HTMLButtonElement>('touch-skill');
+const lblTouchSkill = reqEl('lbl-touch-skill');
+const touchCdSkillFill = reqEl('touch-cd-skill-fill');
 const touchChart = reqEl<HTMLButtonElement>('touch-chart');
 const touchFire = reqEl<HTMLButtonElement>('touch-fire');
+const lblTouchFire = reqEl('lbl-touch-fire');
+const touchCdFireFill = reqEl('touch-cd-fire-fill');
 
 // Port Town & Captain's Log Modal
 const portModal = reqEl('port-modal');
@@ -514,12 +524,98 @@ function createFallbackSnapshot(): WorldSnapshot {
 }
 
 // Input state
+type InputMode = 'keyboard' | 'touch' | 'gamepad';
+type LightPreviewMode = 'auto' | 'night' | 'dusk' | 'day';
+
+const LIGHT_MODE_CYCLE: readonly LightPreviewMode[] = ['auto', 'night', 'dusk', 'day'];
+const LIGHT_MODE_ICONS: Record<LightPreviewMode, string> = {
+  auto: '🌓',
+  night: '🌙',
+  dusk: '🌅',
+  day: '☀️',
+};
+const LIGHT_MODE_KEYS: Record<LightPreviewMode, string> = {
+  auto: 'lightAuto',
+  night: 'lightNight',
+  dusk: 'lightDusk',
+  day: 'lightDay',
+};
+
 const keys = new Set<string>();
+const gamepadPoller = new GamepadPoller();
 let touchRudder = 0;
+let gamepadRudder: -1 | 0 | 1 = 0;
+let wasGamepadConnected = false;
+let currentLightMode: LightPreviewMode = 'auto';
+let lastVignetteAlpha = '';
+let inputMode: InputMode =
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(hover: none) and (pointer: coarse)').matches
+    ? 'touch'
+    : 'keyboard';
+document.body.dataset.inputMode = inputMode;
+
 let pendingUseSkill = false;
 let lastHttpRudderSent = 0;
 let lastHttpInputAt = 0;
 let lastSkillToastAt = 0;
+
+function triggerHaptic(ms = 12): void {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(ms);
+    } catch {
+      // Ignore unsupported or blocked haptics
+    }
+  }
+}
+
+function renderLaunchControlsStrip(): void {
+  if (inputMode === 'touch') {
+    launchControlsStrip.innerHTML = t(currentLang, 'launchTouchControlsHtml');
+    return;
+  }
+  if (inputMode === 'gamepad') {
+    launchControlsStrip.innerHTML = t(currentLang, 'launchGamepadControlsHtml');
+    return;
+  }
+  launchControlsStrip.innerHTML = [
+    `<span><kbd>W</kbd>/<kbd>S</kbd> ${lt('升降風帆', '升降风帆', 'Sails')}</span>`,
+    `<span><kbd>A</kbd>/<kbd>D</kbd> ${lt('操舵轉向', '操舵转向', 'Steer')}</span>`,
+    `<span><kbd>Q</kbd>/<kbd>E</kbd> ${lt('左右舷齊射', '左右舷齐射', 'Broadsides')}</span>`,
+    `<span><kbd>Shift</kbd> ${lt('護舷搶修', '护舷抢修', 'Brace')}</span>`,
+    `<span><kbd>F</kbd> ${lt('門派絕學', '门派绝学', 'Sect Art')}</span>`,
+  ].join('');
+}
+
+function setInputMode(next: InputMode): void {
+  if (inputMode === next) return;
+  inputMode = next;
+  document.body.dataset.inputMode = inputMode;
+  renderLaunchControlsStrip();
+}
+
+function updateLightButton(): void {
+  hudLightBtn.textContent = LIGHT_MODE_ICONS[currentLightMode];
+  hudLightBtn.title = t(currentLang, LIGHT_MODE_KEYS[currentLightMode]);
+  hudLightBtn.classList.toggle('active', currentLightMode !== 'auto');
+}
+
+const fullscreenSupported =
+  typeof document !== 'undefined' &&
+  typeof document.documentElement?.requestFullscreen === 'function';
+if (!fullscreenSupported) {
+  hudFullscreenBtn.classList.add('hidden');
+}
+
+function updateFullscreenButton(): void {
+  if (!fullscreenSupported) return;
+  const isFs = Boolean(document.fullscreenElement);
+  hudFullscreenBtn.classList.toggle('active', isFs);
+  hudFullscreenBtn.title = t(currentLang, isFs ? 'fullscreenExit' : 'fullscreenEnter');
+  hudFullscreenBtn.setAttribute('aria-pressed', String(isFs));
+}
 
 openBrowserLink.href = getStandaloneUrlString();
 
@@ -737,13 +833,7 @@ function applyLanguage(): void {
   labelShipColor.textContent = t(currentLang, 'launch_ship_color');
   setSailBtn.textContent = t(currentLang, 'launch_set_sail');
   launchCodexLink.textContent = t(currentLang, 'launch_codex_link');
-  launchControlsStrip.innerHTML = [
-    `<span><kbd>W</kbd>/<kbd>S</kbd> ${lt('升降風帆', '升降风帆', 'Sails')}</span>`,
-    `<span><kbd>A</kbd>/<kbd>D</kbd> ${lt('操舵轉向', '操舵转向', 'Steer')}</span>`,
-    `<span><kbd>Q</kbd>/<kbd>E</kbd> ${lt('左右舷齊射', '左右舷齐射', 'Broadsides')}</span>`,
-    `<span><kbd>Shift</kbd> ${lt('護舷搶修', '护舷抢修', 'Brace')}</span>`,
-    `<span><kbd>F</kbd> ${lt('門派絕學', '门派绝学', 'Sect Art')}</span>`,
-  ].join('');
+  renderLaunchControlsStrip();
 
   const fallbackSpan = authFallbackBanner.querySelector('span');
   if (fallbackSpan) {
@@ -769,6 +859,8 @@ function applyLanguage(): void {
   lblWind.textContent = t(currentLang, 'hud_wind');
   hudMenuToggle.textContent = `☰ ${t(currentLang, 'hudMenu')}`;
   hudOpacityBtn.title = t(currentLang, 'hudClearView');
+  updateLightButton();
+  updateFullscreenButton();
   applyHudTlCollapsed();
   seaChartBtn.textContent = `🗺️ ${t(currentLang, 'btnSeaChart')}`;
   drawerToggleBtn.textContent = lt('航海日誌', '航海日志', "Captain's Log");
@@ -806,10 +898,10 @@ function applyLanguage(): void {
   btnSailDown.title = lt('收帆減速 (S)', '收帆减速 (S)', 'Lower Sails (S)');
   touchSailUp.textContent = `▲ ${t(currentLang, 'touchSailUp')}`;
   touchSailDown.textContent = `▼ ${t(currentLang, 'touchSailDown')}`;
-  touchBrace.textContent = `🛡️ ${t(currentLang, 'touchBrace')}`;
+  lblTouchBrace.textContent = `🛡️ ${t(currentLang, 'touchBrace')}`;
   touchChart.textContent = `🗺️ ${t(currentLang, 'touchChart')}`;
-  touchFire.textContent = `💥 ${lt('齊射', '齐射', 'Fire')}`;
-  touchSkill.textContent = `⚡ ${lt('絕學', '绝学', 'Skill')}`;
+  lblTouchFire.textContent = `💥 ${lt('齊射', '齐射', 'Fire')}`;
+  lblTouchSkill.textContent = `⚡ ${lt('絕學', '绝学', 'Skill')}`;
 
   // Port modal tabs & headers
   leavePortBtn.textContent = `⚓ ${t(currentLang, 'btn_leave_port')}`;
@@ -1555,7 +1647,8 @@ function sendInput(extra: Record<string, unknown> = {}): void {
       keys.has('KeyS') ||
       keys.has('ArrowUp') ||
       keys.has('ArrowDown') ||
-      touchRudder !== 0);
+      touchRudder !== 0 ||
+      gamepadRudder !== 0);
 
   if (hasManualHelmKey && autoSailTarget) {
     cancelAutoSail(false);
@@ -1565,6 +1658,7 @@ function sendInput(extra: Record<string, unknown> = {}): void {
   if (!modalOpen) {
     if (keys.has('KeyA') || keys.has('ArrowLeft')) rudder += 1;
     if (keys.has('KeyD') || keys.has('ArrowRight')) rudder -= 1;
+    if (gamepadRudder !== 0) rudder += gamepadRudder;
   }
 
   const autoExtra: Record<string, unknown> = {};
@@ -1838,12 +1932,19 @@ btnSailDown.addEventListener('click', () => {
 });
 touchFire.addEventListener('click', () => {
   audio.unlock();
+  triggerHaptic(14);
   sendInput({ fireAuto: true });
 });
-touchSkill.addEventListener('click', () => triggerSectSkillInput());
+touchSkill.addEventListener('click', () => {
+  triggerHaptic(16);
+  triggerSectSkillInput();
+});
 touchSailUp.addEventListener('click', () => btnSailUp.click());
 touchSailDown.addEventListener('click', () => btnSailDown.click());
-touchBrace.addEventListener('click', () => btnBrace.click());
+touchBrace.addEventListener('click', () => {
+  triggerHaptic(10);
+  btnBrace.click();
+});
 touchChart.addEventListener('click', () => {
   audio.unlock();
   closeHudTrDrawer();
@@ -1867,7 +1968,7 @@ const bindHold = (el: HTMLElement, val: number) => {
 bindHold(touchLeft, 1);
 bindHold(touchRight, -1);
 
-// HUD Responsive Drawer, Collapse & Translucent Controls
+// HUD Responsive Drawer, Collapse, Lighting, Fullscreen & Translucent Controls
 hudTlToggle.addEventListener('click', () => {
   hudTlCollapsed = !hudTlCollapsed;
   applyHudTlCollapsed();
@@ -1876,6 +1977,24 @@ hudMenuToggle.addEventListener('click', () => {
   const isOpen = hudTrDrawer.classList.toggle('is-open');
   hudMenuToggle.setAttribute('aria-expanded', String(isOpen));
 });
+hudLightBtn.addEventListener('click', () => {
+  audio.unlock();
+  const nextIdx = (LIGHT_MODE_CYCLE.indexOf(currentLightMode) + 1) % LIGHT_MODE_CYCLE.length;
+  currentLightMode = LIGHT_MODE_CYCLE[nextIdx];
+  oceanScene.setTimeOverride(currentLightMode);
+  updateLightButton();
+  pushCallout(t(currentLang, LIGHT_MODE_KEYS[currentLightMode]), 'info');
+});
+hudFullscreenBtn.addEventListener('click', () => {
+  if (!fullscreenSupported) return;
+  audio.unlock();
+  if (document.fullscreenElement) {
+    document.exitFullscreen?.().catch(() => {});
+  } else {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  }
+});
+document.addEventListener('fullscreenchange', updateFullscreenButton);
 hudOpacityBtn.addEventListener('click', () => {
   hudTranslucent = !hudTranslucent;
   hud.classList.toggle('hud-translucent', hudTranslucent);
@@ -1892,9 +2011,123 @@ bossMinBtn.addEventListener('click', () => {
   bossMinBtn.title = t(currentLang, minimized ? 'hudExpand' : 'hudMinimize');
 });
 
+// Adaptive Input Mode & Gamepad / Vignette Animation Loop
+window.addEventListener('keydown', () => setInputMode('keyboard'), { passive: true });
+window.addEventListener('touchstart', () => setInputMode('touch'), { passive: true });
+window.addEventListener('gamepadconnected', () => {
+  setInputMode('gamepad');
+  if (!wasGamepadConnected) {
+    wasGamepadConnected = true;
+    pushCallout(t(currentLang, 'gamepadConnected'), 'info');
+  }
+});
+
+let lastClientFrameAt = performance.now();
+function tickClientFrame(now: number): void {
+  const dt = Math.max(0, Math.min(0.1, (now - lastClientFrameAt) / 1000));
+  lastClientFrameAt = now;
+
+  // Smoothly drive atmospheric darkness vignette from OceanScene darkness factor
+  const vignetteAlpha = (0.1 + oceanScene.getDarknessFactor() * 0.34).toFixed(3);
+  if (vignetteAlpha !== lastVignetteAlpha) {
+    lastVignetteAlpha = vignetteAlpha;
+    cinematicVignette.style.setProperty('--vignette-alpha', vignetteAlpha);
+  }
+
+  // Poll standard gamepad controller
+  const gp = gamepadPoller.poll(dt);
+  if (gp.connected && !wasGamepadConnected) {
+    wasGamepadConnected = true;
+    setInputMode('gamepad');
+    pushCallout(t(currentLang, 'gamepadConnected'), 'info');
+  } else if (!gp.connected) {
+    wasGamepadConnected = false;
+  }
+
+  if (gp.activeThisFrame) {
+    setInputMode('gamepad');
+  }
+
+  gamepadRudder = gp.steer;
+
+  if (!hasLaunched) {
+    if (gp.primaryActionPressed) {
+      setSailBtn.click();
+    }
+  } else {
+    if (gp.toggleMenuPressed) {
+      audio.unlock();
+      if (isSeaChartOpen()) {
+        closeSeaChartModal();
+      } else if (isPortModalOpen()) {
+        closePortModal();
+      } else {
+        hudMenuToggle.click();
+      }
+    }
+
+    if (gp.toggleChartPressed && !isPortModalOpen()) {
+      audio.unlock();
+      closeHudTrDrawer();
+      toggleSeaChartModal();
+    }
+
+    if (!isPortModalOpen() && !isSeaChartOpen()) {
+      if (gp.cameraYawDelta !== 0 || gp.cameraZoomDelta !== 0) {
+        oceanScene.nudgeCamera(gp.cameraYawDelta, gp.cameraZoomDelta);
+      }
+      if (gp.steer !== 0 && autoSailTarget) {
+        cancelAutoSail(false);
+      }
+      if (gp.sailUpPressed) {
+        audio.unlock();
+        if (autoSailTarget) cancelAutoSail(false);
+        sendInput({ sailStepDelta: 1 });
+      }
+      if (gp.sailDownPressed) {
+        audio.unlock();
+        if (autoSailTarget) cancelAutoSail(false);
+        sendInput({ sailStepDelta: -1 });
+      }
+      if (gp.firePortPressed) {
+        audio.unlock();
+        sendInput({ firePort: true });
+      }
+      if (gp.fireStarboardPressed) {
+        audio.unlock();
+        sendInput({ fireStarboard: true });
+      }
+      if (gp.primaryActionPressed) {
+        audio.unlock();
+        const docked = getDockedPort(lastSelfShip);
+        if (docked) {
+          openPortModal('town');
+        } else {
+          sendInput({ fireAuto: true });
+        }
+      }
+      if (gp.skillPressed) {
+        triggerSectSkillInput();
+      }
+      if (gp.bracePressed) {
+        audio.unlock();
+        sendInput({ brace: true });
+      }
+      if (gp.formationPressed) {
+        audio.unlock();
+        cycleFleetFormation();
+      }
+    }
+  }
+
+  window.requestAnimationFrame(tickClientFrame);
+}
+window.requestAnimationFrame(tickClientFrame);
+
 // HUD Icon & Settings Controls
 enterPortBtn.addEventListener('click', () => {
   audio.unlock();
+  triggerHaptic(12);
   openPortModal('town');
 });
 bossCourseBtn.addEventListener('click', () => {
@@ -3409,15 +3642,14 @@ function updateHud(snap: WorldSnapshot): void {
     // Cooldown fills
     const maxReload = reloadTimeForLevel(me.cannonUpgrade);
     const safeReload = Math.max(RELOAD_MIN, Math.min(RELOAD_BASE, maxReload));
-    cdPortFill.style.width = `${Math.max(0, Math.min(100, (1 - me.portCooldown / safeReload) * 100))}%`;
-    cdStarboardFill.style.width = `${Math.max(
-      0,
-      Math.min(100, (1 - me.starboardCooldown / safeReload) * 100),
-    )}%`;
-    cdBraceFill.style.width = `${Math.max(
-      0,
-      Math.min(100, (1 - me.braceCooldown / BRACE_COOLDOWN) * 100),
-    )}%`;
+    const portPct = Math.max(0, Math.min(100, (1 - me.portCooldown / safeReload) * 100));
+    const starboardPct = Math.max(0, Math.min(100, (1 - me.starboardCooldown / safeReload) * 100));
+    const bracePct = Math.max(0, Math.min(100, (1 - me.braceCooldown / BRACE_COOLDOWN) * 100));
+    cdPortFill.style.width = `${portPct}%`;
+    cdStarboardFill.style.width = `${starboardPct}%`;
+    cdBraceFill.style.width = `${bracePct}%`;
+    touchCdBraceFill.style.width = `${bracePct}%`;
+    touchCdFireFill.style.width = `${Math.max(portPct, starboardPct)}%`;
 
     // Active sect skill button label & cooldown
     const equippedDef = me.sectSkill ? SECT_SKILLS[me.sectSkill] : null;
@@ -3428,8 +3660,11 @@ function updateHud(snap: WorldSnapshot): void {
       btnSkill.style.borderColor = equippedDef.color;
       btnSkill.title = `${skillName} — ${loc(equippedDef.desc, currentLang)}`;
       const cdMax = Math.max(1, equippedDef.cooldown);
-      cdSkillFill.style.width = `${Math.max(0, Math.min(100, (1 - me.skillCooldown / cdMax) * 100))}%`;
+      const skillPct = Math.max(0, Math.min(100, (1 - me.skillCooldown / cdMax) * 100));
+      cdSkillFill.style.width = `${skillPct}%`;
       cdSkillFill.style.background = equippedDef.color;
+      touchCdSkillFill.style.width = `${skillPct}%`;
+      touchCdSkillFill.style.background = equippedDef.color;
       lblBtnSkill.textContent =
         me.skillCooldown > 0
           ? `${skillName.replace(/[《》]/g, '')} ${Math.ceil(me.skillCooldown)}s`
@@ -3440,6 +3675,7 @@ function updateHud(snap: WorldSnapshot): void {
       btnSkill.style.borderColor = '';
       btnSkill.title = t(currentLang, 'ctrl_skill_none');
       cdSkillFill.style.width = '0%';
+      touchCdSkillFill.style.width = '0%';
       lblBtnSkill.textContent = stripKeySuffix(t(currentLang, 'ctrl_skill'));
     }
 

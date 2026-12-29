@@ -42,6 +42,13 @@ import {
   getPortSellPrice,
   portHasShipyard,
 } from '../src/shared/worldData';
+import {
+  CAMERA_YAW_RATE_RAD_PER_SEC,
+  CAMERA_ZOOM_RATE_UNITS_PER_SEC,
+  GamepadPoller,
+  applyRadialDeadzone,
+  type GamepadLike,
+} from '../src/client/gamepad';
 
 function testWindCurveAndQimenBuff(): void {
   const wind = 0; // blowing toward +Z
@@ -1430,6 +1437,147 @@ function testBulkMarketTradeAndMaxHold(): void {
   );
 }
 
+function testGamepadRadialDeadzone(): void {
+  // Inside deadzone (DEFAULT_STICK_DEADZONE = 0.22) -> exact zero vector
+  assert.deepStrictEqual(applyRadialDeadzone(0, 0), { x: 0, y: 0 });
+  assert.deepStrictEqual(applyRadialDeadzone(0.12, -0.14), { x: 0, y: 0 });
+  assert.deepStrictEqual(applyRadialDeadzone(0.22, 0), { x: 0, y: 0 });
+
+  // Smooth rescaled output outside deadzone (starts near 0 at rim edge, reaches 1 at outer rim)
+  const edge = applyRadialDeadzone(0.225, 0);
+  const low = applyRadialDeadzone(0.35, 0);
+  const mid = applyRadialDeadzone(0.65, 0);
+  const rim = applyRadialDeadzone(1, 0);
+  assert.ok(edge.x > 0 && edge.x < 0.02, `Expected smooth near-zero output just outside deadzone, got ${edge.x}`);
+  assert.ok(low.x > edge.x && low.x < 0.35, `Expected rescaled low output < raw 0.35, got ${low.x}`);
+  assert.ok(mid.x > low.x && mid.x < 0.65, `Expected monotonic rescaled mid output, got ${mid.x}`);
+  assert.ok(Math.abs(rim.x - 1) < 1e-9 && rim.y === 0, `Expected full rim output (1, 0), got (${rim.x}, ${rim.y})`);
+
+  // Never clips diagonals to axes and preserves radial angle
+  const diag = applyRadialDeadzone(0.6, 0.6);
+  const diagMag = Math.hypot(diag.x, diag.y);
+  assert.ok(diag.x > 0 && diag.y > 0, 'Diagonal input must remain non-zero on both axes');
+  assert.ok(Math.abs(diag.x - diag.y) < 1e-9, `45° diagonal symmetry must be preserved, got (${diag.x}, ${diag.y})`);
+  assert.ok(diagMag > 0 && diagMag < 1, `Expected 0 < diagMag < 1, got ${diagMag}`);
+
+  const asym = applyRadialDeadzone(-0.5, 0.25);
+  assert.ok(asym.x < 0 && asym.y > 0, 'Asymmetric diagonal must retain both signs');
+  assert.ok(Math.abs(asym.x / asym.y - -2) < 1e-9, `Radial ratio (-2) must be preserved, got ${asym.x / asym.y}`);
+
+  // Corner input with raw magnitude > 1.0 must clamp smoothly to magnitude <= 1.0 without axis clipping
+  const corner = applyRadialDeadzone(1, 1);
+  const cornerMag = Math.hypot(corner.x, corner.y);
+  assert.ok(cornerMag <= 1 + 1e-9 && cornerMag >= 1 - 1e-9, `Expected corner magnitude clamped to 1.0, got ${cornerMag}`);
+  assert.ok(Math.abs(corner.x - corner.y) < 1e-9 && corner.x > 0.7, 'Corner diagonal must stay balanced');
+}
+
+function testGamepadPollerMappingAndEdgeTriggers(): void {
+  const makeButtons = () => Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+  let pads: Array<GamepadLike | null> = [];
+  const poller = new GamepadPoller(() => pads);
+
+  // Disconnected -> neutral state
+  const disconnected = poller.poll(0.05);
+  assert.strictEqual(disconnected.connected, false);
+  assert.strictEqual(disconnected.steer, 0);
+  assert.strictEqual(disconnected.cameraYawDelta, 0);
+  assert.strictEqual(disconnected.cameraZoomDelta, 0);
+
+  const mockPad: GamepadLike = {
+    id: 'Fantatopia Mock Controller',
+    connected: true,
+    mapping: 'standard',
+    axes: [0, 0, 0, 0],
+    buttons: makeButtons(),
+  };
+  pads = [mockPad];
+
+  // Left stick inside deadzone -> neutral steer; left -> +1; right -> -1
+  mockPad.axes = [-0.15, 0, 0, 0];
+  assert.strictEqual(poller.poll(0.05).steer, 0, 'Stick noise inside deadzone must not steer');
+  mockPad.axes = [-0.7, 0, 0, 0];
+  assert.strictEqual(poller.poll(0.05).steer, 1, 'Left stick deflection must steer +1 (port)');
+  mockPad.axes = [0.7, 0, 0, 0];
+  assert.strictEqual(poller.poll(0.05).steer, -1, 'Right stick deflection must steer -1 (starboard)');
+
+  // D-pad left/right -> +1 / -1
+  mockPad.axes = [0, 0, 0, 0];
+  mockPad.buttons[14]!.pressed = true;
+  assert.strictEqual(poller.poll(0.05).steer, 1, 'D-pad left (btn 14) must steer +1');
+  mockPad.buttons[14]!.pressed = false;
+  mockPad.buttons[15]!.pressed = true;
+  assert.strictEqual(poller.poll(0.05).steer, -1, 'D-pad right (btn 15) must steer -1');
+  mockPad.buttons[15]!.pressed = false;
+  assert.strictEqual(poller.poll(0.05).steer, 0);
+
+  // Edge-triggered actions fire ONLY on press frame, NOT while held
+  mockPad.buttons[12]!.pressed = true; // D-pad up -> sailUpPressed
+  mockPad.buttons[6]!.value = 0.85; // LT analog -> firePortPressed
+  mockPad.buttons[7]!.value = 0.85; // RT analog -> fireStarboardPressed
+  mockPad.buttons[3]!.pressed = true; // Y -> skillPressed
+  mockPad.buttons[4]!.pressed = true; // LB -> bracePressed
+  mockPad.buttons[8]!.pressed = true; // View -> toggleChartPressed
+
+  const pressFrame = poller.poll(0.05);
+  assert.strictEqual(pressFrame.connected, true);
+  assert.strictEqual(pressFrame.activeThisFrame, true);
+  assert.strictEqual(pressFrame.sailUpPressed, true);
+  assert.strictEqual(pressFrame.firePortPressed, true);
+  assert.strictEqual(pressFrame.fireStarboardPressed, true);
+  assert.strictEqual(pressFrame.skillPressed, true);
+  assert.strictEqual(pressFrame.bracePressed, true);
+  assert.strictEqual(pressFrame.toggleChartPressed, true);
+
+  const heldFrame = poller.poll(0.05);
+  assert.strictEqual(heldFrame.sailUpPressed, false, 'sailUpPressed must not re-fire while held');
+  assert.strictEqual(heldFrame.firePortPressed, false, 'firePortPressed must not re-fire while held');
+  assert.strictEqual(heldFrame.fireStarboardPressed, false, 'fireStarboardPressed must not re-fire while held');
+  assert.strictEqual(heldFrame.skillPressed, false, 'skillPressed must not re-fire while held');
+  assert.strictEqual(heldFrame.bracePressed, false, 'bracePressed must not re-fire while held');
+  assert.strictEqual(heldFrame.toggleChartPressed, false, 'toggleChartPressed must not re-fire while held');
+
+  // Release then press again (using X/B face buttons for port/starboard) -> fires again once
+  mockPad.buttons = makeButtons();
+  const releaseFrame = poller.poll(0.05);
+  assert.strictEqual(releaseFrame.activeThisFrame, false);
+
+  mockPad.buttons[2]!.pressed = true; // X -> firePortPressed
+  mockPad.buttons[1]!.pressed = true; // B -> fireStarboardPressed
+  const facePress = poller.poll(0.05);
+  assert.strictEqual(facePress.firePortPressed, true);
+  assert.strictEqual(facePress.fireStarboardPressed, true);
+  assert.strictEqual(poller.poll(0.05).firePortPressed, false);
+  mockPad.buttons = makeButtons();
+  poller.poll(0.05);
+
+  // Right-stick camera deltas scale smoothly with radial deadzone and dtSec
+  mockPad.axes = [0, 0, 0.1, -0.1];
+  const deadCam = poller.poll(0.05);
+  assert.strictEqual(deadCam.cameraYawDelta, 0);
+  assert.strictEqual(deadCam.cameraZoomDelta, 0);
+
+  mockPad.axes = [0, 0, 0.7, -0.5];
+  const expectedRight = applyRadialDeadzone(0.7, -0.5);
+  const camSmallDt = poller.poll(0.05);
+  const camDoubleDt = poller.poll(0.1);
+  assert.ok(camSmallDt.cameraYawDelta > 0, 'Positive right-stick X must yield positive cameraYawDelta');
+  assert.ok(camSmallDt.cameraZoomDelta < 0, 'Negative right-stick Y must yield negative cameraZoomDelta');
+  assert.ok(
+    Math.abs(camSmallDt.cameraYawDelta - expectedRight.x * CAMERA_YAW_RATE_RAD_PER_SEC * 0.05) < 1e-9,
+  );
+  assert.ok(
+    Math.abs(camSmallDt.cameraZoomDelta - expectedRight.y * CAMERA_ZOOM_RATE_UNITS_PER_SEC * 0.05) < 1e-9,
+  );
+  assert.ok(
+    Math.abs(camDoubleDt.cameraYawDelta - camSmallDt.cameraYawDelta * 2) < 1e-9,
+    'cameraYawDelta must scale linearly with dtSec',
+  );
+  assert.ok(
+    Math.abs(camDoubleDt.cameraZoomDelta - camSmallDt.cameraZoomDelta * 2) < 1e-9,
+    'cameraZoomDelta must scale linearly with dtSec',
+  );
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -1454,4 +1602,6 @@ testCanonStoryChainProgression();
 testPortRumorsDiscoveryBonus();
 testShipyardHullRepair();
 testBulkMarketTradeAndMaxHold();
-console.log('ALL_SIM_TESTS_PASSED (24/24)');
+testGamepadRadialDeadzone();
+testGamepadPollerMappingAndEdgeTriggers();
+console.log('ALL_SIM_TESTS_PASSED (26/26)');

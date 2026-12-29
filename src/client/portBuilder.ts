@@ -8,11 +8,21 @@ export interface PortLanternHalo {
   baseScale: number;
 }
 
-export interface DetailedPortBuildResult {
+export interface PortLighthouseBeam {
+  pivot: THREE.Object3D;
+  mat: THREE.MeshBasicMaterial;
+  speed: number;
+}
+
+export interface PortBuildResult {
   group: THREE.Group;
   lanternHalos: PortLanternHalo[];
   mooredBoats: THREE.Object3D[];
+  lighthouseBeams: PortLighthouseBeam[];
+  windowMats: THREE.MeshStandardMaterial[];
 }
+
+export type DetailedPortBuildResult = PortBuildResult;
 
 function hashPortSeed(id: string): number {
   let h = 2166136261;
@@ -36,6 +46,8 @@ interface SharedPortAssets {
   barrelGeo: THREE.CylinderGeometry;
   crateGeo: THREE.BoxGeometry;
   postGeo: THREE.CylinderGeometry;
+  unitBoxGeo: THREE.BoxGeometry;
+  lighthouseBeamGeo: THREE.ConeGeometry;
 }
 
 function createSharedAssets(tex: SceneTexturePack): SharedPortAssets {
@@ -47,6 +59,8 @@ function createSharedAssets(tex: SceneTexturePack): SharedPortAssets {
     barrelGeo: new THREE.CylinderGeometry(0.85, 0.95, 2.2, 8),
     crateGeo: new THREE.BoxGeometry(2.4, 2.2, 2.4),
     postGeo: new THREE.CylinderGeometry(0.24, 0.3, 6.2, 6),
+    unitBoxGeo: new THREE.BoxGeometry(1, 1, 1),
+    lighthouseBeamGeo: new THREE.ConeGeometry(16, 115, 16, 1, true),
   };
 }
 
@@ -104,6 +118,76 @@ function addLanternPost(
   parent.add(halo);
 
   lanternHalos.push({ mesh: halo, mat: haloMat, baseScale });
+
+  // Shimmering water-surface reflection pool beneath each pier / promenade lantern
+  const reflBaseScale = baseScale * 0.72;
+  const { sprite: refl, mat: reflMat } = createLanternGlowSprite(
+    colorHex,
+    0.18,
+    reflBaseScale,
+    assets.softGlowMap
+  );
+  refl.scale.set(baseScale * 0.65, baseScale * 1.15, 1);
+  refl.position.set(x + 1.35, 0.25, z);
+  parent.add(refl);
+
+  lanternHalos.push({ mesh: refl, mat: reflMat, baseScale: reflBaseScale });
+}
+
+function addBuildingWindows(
+  parent: THREE.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  d: number,
+  paneH: number,
+  colsX: number,
+  colsZ: number,
+  windowMat: THREE.MeshStandardMaterial,
+  assets: SharedPortAssets,
+  rotY = 0
+): void {
+  let target: THREE.Object3D = parent;
+  let ox = x;
+  let oy = y;
+  let oz = z;
+  if (rotY !== 0) {
+    const holder = new THREE.Group();
+    holder.position.set(x, y, z);
+    holder.rotation.y = rotY;
+    parent.add(holder);
+    target = holder;
+    ox = 0;
+    oy = 0;
+    oz = 0;
+  }
+
+  if (colsX > 0) {
+    const spanX = w * 0.68;
+    const stepX = spanX / colsX;
+    const paneW = Math.min(2.6, stepX * 0.62);
+    for (let i = 0; i < colsX; i++) {
+      const px = -spanX * 0.5 + stepX * (i + 0.5);
+      const pane = new THREE.Mesh(assets.unitBoxGeo, windowMat);
+      pane.scale.set(paneW, paneH, d + 0.22);
+      pane.position.set(ox + px, oy, oz);
+      target.add(pane);
+    }
+  }
+
+  if (colsZ > 0) {
+    const spanZ = d * 0.68;
+    const stepZ = spanZ / colsZ;
+    const paneD = Math.min(2.6, stepZ * 0.62);
+    for (let i = 0; i < colsZ; i++) {
+      const pz = -spanZ * 0.5 + stepZ * (i + 0.5);
+      const pane = new THREE.Mesh(assets.unitBoxGeo, windowMat);
+      pane.scale.set(w + 0.22, paneH, paneD);
+      pane.position.set(ox, oy, oz + pz);
+      target.add(pane);
+    }
+  }
 }
 
 function addCoastalLighthouse(
@@ -117,7 +201,9 @@ function addCoastalLighthouse(
   capMat: THREE.Material,
   beaconColor: number,
   assets: SharedPortAssets,
-  lanternHalos: PortLanternHalo[]
+  lanternHalos: PortLanternHalo[],
+  lighthouseBeams: PortLighthouseBeam[],
+  windowMat: THREE.MeshStandardMaterial
 ): void {
   const lh = new THREE.Group();
   lh.position.set(x, yBase, z);
@@ -138,6 +224,17 @@ function addCoastalLighthouse(
   band.position.y = 4.2 + height * 0.56;
   lh.add(band);
 
+  // Small glowing spiral-staircase slits along the lighthouse tower shaft
+  const slitLow = new THREE.Mesh(assets.unitBoxGeo, windowMat);
+  slitLow.scale.set(1.05, 2.2, 9.2);
+  slitLow.position.y = 4.2 + height * 0.28;
+  lh.add(slitLow);
+
+  const slitHigh = new THREE.Mesh(assets.unitBoxGeo, windowMat);
+  slitHigh.scale.set(7.4, 2.0, 1.05);
+  slitHigh.position.y = 4.2 + height * 0.78;
+  lh.add(slitHigh);
+
   const gallery = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.1, 1.4, 12), capMat);
   gallery.position.y = 4.2 + height + 0.7;
   gallery.castShadow = true;
@@ -150,6 +247,36 @@ function addCoastalLighthouse(
   );
   chamber.position.y = chamberY;
   lh.add(chamber);
+
+  // Sweeping volumetric 3D lighthouse beams (two opposite translucent light cones)
+  const beamPivot = new THREE.Group();
+  beamPivot.position.y = chamberY;
+  beamPivot.rotation.y = Math.abs(x * 0.13 + z * 0.07) % (Math.PI * 2);
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: beaconColor,
+    transparent: true,
+    opacity: 0.04,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const beamPosZ = new THREE.Mesh(assets.lighthouseBeamGeo, beamMat);
+  beamPosZ.rotation.x = -Math.PI / 2;
+  beamPosZ.position.z = 57.5;
+  beamPivot.add(beamPosZ);
+
+  const beamNegZ = new THREE.Mesh(assets.lighthouseBeamGeo, beamMat);
+  beamNegZ.rotation.x = Math.PI / 2;
+  beamNegZ.position.z = -57.5;
+  beamPivot.add(beamNegZ);
+
+  lh.add(beamPivot);
+  lighthouseBeams.push({
+    pivot: beamPivot,
+    mat: beamMat,
+    speed: 0.52 + (Math.abs(x + z) % 7) * 0.04,
+  });
 
   const cap = new THREE.Mesh(new THREE.ConeGeometry(4.4, 5.8, 10), capMat);
   cap.position.y = chamberY + 4.4;
@@ -395,7 +522,9 @@ function addMerchantGuildHouse(
   d: number,
   wallMat: THREE.Material,
   roofMat: THREE.Material,
-  trimMat: THREE.Material
+  trimMat: THREE.Material,
+  windowMat: THREE.MeshStandardMaterial,
+  assets: SharedPortAssets
 ): void {
   const house = new THREE.Group();
   house.position.set(x, y, z);
@@ -406,6 +535,10 @@ function addMerchantGuildHouse(
   body.castShadow = true;
   body.receiveShadow = true;
   house.add(body);
+
+  // Warm lantern-lit upper and lower story window panes
+  addBuildingWindows(house, 0, h * 0.64, 0, w, d, Math.min(1.65, h * 0.22), 3, 2, windowMat, assets);
+  addBuildingWindows(house, 0, h * 0.27, 0, w, d, Math.min(1.5, h * 0.2), 2, 1, windowMat, assets);
 
   const eave = new THREE.Mesh(new THREE.BoxGeometry(w + 1.4, 0.7, d + 1.4), trimMat);
   eave.position.y = h + 0.2;
@@ -480,12 +613,14 @@ function addStoneTorii(
   parent.add(torii);
 }
 
-export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): DetailedPortBuildResult {
+export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): PortBuildResult {
   const group = new THREE.Group();
   group.position.set(port.x, 0, port.z);
 
   const lanternHalos: PortLanternHalo[] = [];
   const mooredBoats: THREE.Object3D[] = [];
+  const lighthouseBeams: PortLighthouseBeam[] = [];
+  const windowMats: THREE.MeshStandardMaterial[] = [];
   const assets = createSharedAssets(tex);
 
   const r = port.radius;
@@ -494,6 +629,16 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
   const isSnow = style === 'coalition';
   const isOutlaw = style === 'outlaw';
   const isCrag = style === 'jianchao' || style === 'yingqian';
+
+  // Shared per-port glowing night window material (ramped up by OceanScene at dusk/night/storm)
+  const windowMat = new THREE.MeshStandardMaterial({
+    color: 0x261d14,
+    emissive: isCrag ? 0x38f2e8 : isOutlaw ? 0xff6e3a : 0xffbe55,
+    emissiveIntensity: 0.08,
+    roughness: 0.35,
+    metalness: 0.2,
+  });
+  windowMats.push(windowMat);
 
   // Core shared PBR materials (with weathered wood plank & iron textures from SceneTexturePack)
   const woodPlankMat = new THREE.MeshStandardMaterial({
@@ -836,6 +981,10 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
         body.castShadow = true;
         group.add(body);
 
+        // Warm lantern-lit exchange pagoda window panes on all 4 facades
+        const cols = tier.w > 16 ? 3 : 2;
+        addBuildingWindows(group, 0, tier.y + 0.55, 0, tier.w, tier.w, 2.2, cols, cols, windowMat, assets);
+
         // Golden balcony railing
         const balcony = new THREE.Mesh(new THREE.BoxGeometry(tier.w + 2.6, 1.1, tier.w + 2.6), goldMat);
         balcony.position.y = tier.y - tier.h * 0.42;
@@ -879,7 +1028,9 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
           9.0,
           plasterMat,
           terracottaMat,
-          goldMat
+          goldMat,
+          windowMat,
+          assets
         );
       }
 
@@ -895,7 +1046,9 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
         goldMat,
         0xffd26a,
         assets,
-        lanternHalos
+        lanternHalos,
+        lighthouseBeams,
+        windowMat
       );
       break;
     }
@@ -926,6 +1079,7 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
       lowerHall.position.set(0, 22.4, rampartZ);
       lowerHall.castShadow = true;
       group.add(lowerHall);
+      addBuildingWindows(group, 0, 22.6, rampartZ, 24, 11.5, 2.2, 4, 2, windowMat, assets);
 
       const lowerEave = new THREE.Mesh(new THREE.ConeGeometry(21.5, 5.2, 4), jadeTileMat);
       lowerEave.position.set(0, 29.2, rampartZ);
@@ -938,6 +1092,7 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
       upperHall.position.set(0, 33.4, rampartZ);
       upperHall.castShadow = true;
       group.add(upperHall);
+      addBuildingWindows(group, 0, 33.5, rampartZ, 16.5, 8.5, 1.9, 3, 2, windowMat, assets);
 
       const upperRoof = new THREE.Mesh(new THREE.ConeGeometry(15.2, 5.6, 4), jadeTileMat);
       upperRoof.position.set(0, 39.4, rampartZ);
@@ -958,6 +1113,8 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
         wt.position.set(wx, 14.8, rampartZ - 1.5);
         wt.castShadow = true;
         group.add(wt);
+        addBuildingWindows(group, wx, 18.8, rampartZ - 1.5, 9.2, 9.2, 2.0, 2, 2, windowMat, assets);
+        addBuildingWindows(group, wx, 13.4, rampartZ - 1.5, 9.2, 9.2, 1.8, 2, 2, windowMat, assets);
 
         const wtRoof = new THREE.Mesh(new THREE.ConeGeometry(8.2, 4.8, 4), jadeTileMat);
         wtRoof.position.set(wx, 25.4, rampartZ - 1.5);
@@ -975,6 +1132,10 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
         pBody.position.set(-10, 16 + t * 8.2, -14);
         pBody.castShadow = true;
         group.add(pBody);
+
+        const pWinBand = new THREE.Mesh(new THREE.CylinderGeometry(7.38 * s, 7.66 * s, 1.8, 8), windowMat);
+        pWinBand.position.set(-10, 16.3 + t * 8.2, -14);
+        group.add(pWinBand);
 
         const pRoof = new THREE.Mesh(new THREE.ConeGeometry(10.5 * s, 4.0, 8), jadeTileMat);
         pRoof.position.set(-10, 21.2 + t * 8.2, -14);
@@ -994,7 +1155,9 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
         jadeTileMat,
         0xffcf6b,
         assets,
-        lanternHalos
+        lanternHalos,
+        lighthouseBeams,
+        windowMat
       );
       break;
     }
@@ -1024,6 +1187,10 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
         wall.position.set(0, lv.y, -6);
         wall.castShadow = true;
         group.add(wall);
+
+        // Glowing shoji-lattice castle keep windows on all 4 faces
+        const kCols = i < 2 ? 3 : 2;
+        addBuildingWindows(group, 0, lv.y + 0.15, -6, lv.w, lv.w, 1.65, kCols, kCols, windowMat, assets);
 
         const roof = new THREE.Mesh(new THREE.ConeGeometry(lv.w * 0.92, 4.4, 4), indigoRoofMat);
         roof.position.set(0, lv.y + lv.h * 0.5 + 1.8, -6);
@@ -1061,7 +1228,9 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
           8.5,
           plasterMat,
           indigoRoofMat,
-          darkWoodMat
+          darkWoodMat,
+          windowMat,
+          assets
         );
       }
 
@@ -1102,7 +1271,9 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
         indigoRoofMat,
         0xffd282,
         assets,
-        lanternHalos
+        lanternHalos,
+        lighthouseBeams,
+        windowMat
       );
       break;
     }
@@ -1114,6 +1285,8 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
       hall.castShadow = true;
       hall.receiveShadow = true;
       group.add(hall);
+      addBuildingWindows(group, -4, 19.0, 4, 24, 15, 2.0, 4, 3, windowMat, assets);
+      addBuildingWindows(group, -4, 15.0, 4, 24, 15, 1.9, 4, 3, windowMat, assets);
 
       // Cream stone arcade band
       const arcade = new THREE.Mesh(new THREE.BoxGeometry(24.8, 3.2, 15.6), plasterMat);
@@ -1142,6 +1315,8 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
       clockShaft.position.set(clockX, 22.0, clockZ);
       clockShaft.castShadow = true;
       group.add(clockShaft);
+      addBuildingWindows(group, clockX, 22.2, clockZ, 8.5, 8.5, 3.1, 1, 1, windowMat, assets);
+      addBuildingWindows(group, clockX, 15.2, clockZ, 8.5, 8.5, 2.8, 1, 1, windowMat, assets);
 
       const clockFaceMat = new THREE.MeshBasicMaterial({ color: 0xfff0c2 });
       for (let f = 0; f < 4; f++) {
@@ -1160,8 +1335,8 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
       group.add(belfryRoof);
 
       // Brick merchant warehouses & maritime pennant masts
-      addMerchantGuildHouse(group, -22, 6.85, -14, 0.2, 13, 8.5, 10, terracottaMat, darkTileMat, plasterMat);
-      addMerchantGuildHouse(group, 18, 6.85, -15, -0.25, 13, 8.5, 10, terracottaMat, darkTileMat, plasterMat);
+      addMerchantGuildHouse(group, -22, 6.85, -14, 0.2, 13, 8.5, 10, terracottaMat, darkTileMat, plasterMat, windowMat, assets);
+      addMerchantGuildHouse(group, 18, 6.85, -15, -0.25, 13, 8.5, 10, terracottaMat, darkTileMat, plasterMat, windowMat, assets);
       addBannerPole(group, -19, 6.85, r * 0.56, 16, 0xe2b24a, darkWoodMat);
       addBannerPole(group, 20, 6.85, r * 0.52, 16, 0xc83e32, darkWoodMat);
 
@@ -1186,7 +1361,9 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
         darkTileMat,
         0xffca62,
         assets,
-        lanternHalos
+        lanternHalos,
+        lighthouseBeams,
+        windowMat
       );
       break;
     }
@@ -1198,6 +1375,14 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
       bastion.castShadow = true;
       bastion.receiveShadow = true;
       group.add(bastion);
+
+      // Warm hearth-lit casemate window band encircling the frost bastion
+      const bastionWinBand = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.706, r * 0.718, 2.0, 8),
+        windowMat
+      );
+      bastionWinBand.position.y = 15.2;
+      group.add(bastionWinBand);
 
       // Snowy battlement ring
       for (let b = 0; b < 16; b++) {
@@ -1234,6 +1419,14 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
         tower.position.set(tx, 18.0, tz);
         tower.castShadow = true;
         group.add(tower);
+
+        const towerWinUpper = new THREE.Mesh(new THREE.CylinderGeometry(5.12, 5.22, 1.7, 8), windowMat);
+        towerWinUpper.position.set(tx, 23.2, tz);
+        group.add(towerWinUpper);
+
+        const towerWinLower = new THREE.Mesh(new THREE.CylinderGeometry(5.45, 5.56, 1.7, 8), windowMat);
+        towerWinLower.position.set(tx, 16.5, tz);
+        group.add(towerWinLower);
 
         const snowCap = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.2, 1.4, 8), snowStoneMat);
         snowCap.position.set(tx, 29.0, tz);
@@ -1274,7 +1467,9 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
         ironMat,
         0xfff0b3,
         assets,
-        lanternHalos
+        lanternHalos,
+        lighthouseBeams,
+        windowMat
       );
 
       // Drifting northern ice floes
@@ -1322,6 +1517,7 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
       wh.rotation.y = 0.22;
       wh.castShadow = true;
       group.add(wh);
+      addBuildingWindows(group, -10, 13.0, -10, 19, 13, 2.2, 3, 2, windowMat, assets, 0.22);
 
       const whRoof = new THREE.Mesh(new THREE.ConeGeometry(14.5, 5.2, 4), ironMat);
       whRoof.position.set(-10, 20.0, -10);
@@ -1382,7 +1578,9 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
         darkWoodMat,
         0xff6b3d,
         assets,
-        lanternHalos
+        lanternHalos,
+        lighthouseBeams,
+        windowMat
       );
       break;
     }
@@ -1420,6 +1618,15 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
       pavRoof.position.set(0, pavY + 13.8, -4);
       pavRoof.castShadow = true;
       group.add(pavRoof);
+
+      // Mystical jade-cyan shrine sanctuary windows & glowing rune rim inside sea pavilion
+      const shrineCore = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 5.0, 6), windowMat);
+      shrineCore.position.set(0, pavY + 5.8, -4);
+      group.add(shrineCore);
+
+      const pavRuneBand = new THREE.Mesh(new THREE.CylinderGeometry(11.75, 12.15, 0.85, 8), windowMat);
+      pavRuneBand.position.set(0, pavY + 0.85, -4);
+      group.add(pavRuneBand);
 
       if (style === 'jianchao') {
         // Giant ancient bronze-jade swords piercing the crag
@@ -1462,11 +1669,19 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
         for (let m = 0; m < 8; m++) {
           const ma = (m / 8) * Math.PI * 2;
           const mr = r * 0.56;
-          const monolith = new THREE.Mesh(new THREE.BoxGeometry(3.8, 13 + (m % 3) * 4, 2.6), mossyStoneMat);
+          const mH = 13 + (m % 3) * 4;
+          const monolith = new THREE.Mesh(new THREE.BoxGeometry(3.8, mH, 2.6), mossyStoneMat);
           monolith.position.set(Math.cos(ma) * mr, 12, Math.sin(ma) * mr);
           monolith.rotation.y = -ma;
           monolith.castShadow = true;
           group.add(monolith);
+
+          // Glowing ancient glyph band etched across each monolith
+          const glyphBand = new THREE.Mesh(assets.unitBoxGeo, windowMat);
+          glyphBand.scale.set(4.0, 1.15, 2.8);
+          glyphBand.position.set(Math.cos(ma) * mr, 13.5 + (m % 3) * 1.2, Math.sin(ma) * mr);
+          glyphBand.rotation.y = -ma;
+          group.add(glyphBand);
         }
 
         const coinAltar = new THREE.Mesh(new THREE.TorusGeometry(9.5, 2.2, 10, 24), goldMat);
@@ -1487,11 +1702,13 @@ export function buildDetailedPort(port: PortDef, tex: SceneTexturePack): Detaile
         jadeTileMat,
         style === 'jianchao' ? 0x67f5ff : 0x7df5c4,
         assets,
-        lanternHalos
+        lanternHalos,
+        lighthouseBeams,
+        windowMat
       );
       break;
     }
   }
 
-  return { group, lanternHalos, mooredBoats };
+  return { group, lanternHalos, mooredBoats, lighthouseBeams, windowMats };
 }

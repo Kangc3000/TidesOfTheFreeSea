@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="oceanGlow" cx="50%" cy="44%" r="58%">
+      <stop offset="0%" stop-color="#0e314f" />
+      <stop offset="65%" stop-color="#071929" />
+      <stop offset="100%" stop-color="#04101b" />
+    </radialGradient>
+    <linearGradient id="brassMain" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7df9d" />
+      <stop offset="48%" stop-color="#d5ab5d" />
+      <stop offset="100%" stop-color="#9e742d" />
+    </linearGradient>
+    <linearGradient id="brassDark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e6c87a" />
+      <stop offset="100%" stop-color="#8b6222" />
+    </linearGradient>
+    <linearGradient id="cinnabar" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e2574a" />
+      <stop offset="100%" stop-color="#9c2920" />
+    </linearGradient>
+  </defs>
+
+  <!-- Dark Ocean Rounded Background -->
+  <rect width="512" height="512" rx="96" fill="url(#oceanGlow)" />
+  <rect x="14" y="14" width="484" height="484" rx="84" fill="none" stroke="#c89f54" stroke-opacity="0.28" stroke-width="3" />
+
+  <!-- Outer Brass Compass Ring -->
+  <circle cx="256" cy="256" r="184" fill="none" stroke="url(#brassMain)" stroke-width="10" />
+  <circle cx="256" cy="256" r="164" fill="none" stroke="#e6c87a" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="6 8" />
+  <circle cx="256" cy="256" r="144" fill="#051321" fill-opacity="0.72" stroke="#c89f54" stroke-opacity="0.45" stroke-width="2.5" />
+
+  <!-- Compass Degree Ticks (12-point / Cardinal + Intercardinal) -->
+  <g stroke="#e6c87a" stroke-linecap="round">
+    <!-- Cardinal Diamonds / Major Ticks -->
+    <polygon points="256,56 266,84 256,92 246,84" fill="url(#cinnabar)" stroke="#f7df9d" stroke-width="1.5" />
+    <polygon points="256,456 264,428 256,420 248,428" fill="url(#brassMain)" stroke="none" />
+    <polygon points="56,256 84,248 92,256 84,264" fill="url(#brassMain)" stroke="none" />
+    <polygon points="456,256 428,248 420,256 428,264" fill="url(#brassMain)" stroke="none" />
+
+    <!-- Intercardinal Ticks -->
+    <line x1="126" y1="126" x2="144" y2="144" stroke-width="4" stroke-opacity="0.8" />
+    <line x1="386" y1="126" x2="368" y2="144" stroke-width="4" stroke-opacity="0.8" />
+    <line x1="126" y1="386" x2="144" y2="368" stroke-width="4" stroke-opacity="0.8" />
+    <line x1="386" y1="386" x2="368" y2="368" stroke-width="4" stroke-opacity="0.8" />
+  </g>
+
+  <!-- Subtle Compass Rose Star Behind Anchor -->
+  <g fill="#c89f54" fill-opacity="0.22">
+    <polygon points="256,118 274,238 256,256 238,238" />
+    <polygon points="256,394 274,274 256,256 238,274" />
+    <polygon points="118,256 238,238 256,256 238,274" />
+    <polygon points="394,256 274,238 256,256 274,274" />
+  </g>
+
+  <!-- Brass Anchor Emblem -->
+  <g>
+    <!-- Anchor Ring -->
+    <circle cx="256" cy="148" r="22" fill="none" stroke="url(#brassMain)" stroke-width="11" />
+    <circle cx="256" cy="148" r="22" fill="none" stroke="#fff3cf" stroke-opacity="0.4" stroke-width="2" />
+
+    <!-- Anchor Stock (Crossbar) -->
+    <rect x="192" y="186" width="128" height="16" rx="8" fill="url(#brassMain)" />
+    <circle cx="192" cy="194" r="10" fill="url(#brassMain)" />
+    <circle cx="320" cy="194" r="10" fill="url(#brassMain)" />
+
+    <!-- Anchor Shank -->
+    <rect x="245" y="166" width="22" height="186" rx="11" fill="url(#brassMain)" />
+
+    <!-- Anchor Crown & Arms -->
+    <path d="M 152 288 C 154 358 206 384 256 384 C 306 384 358 358 360 288"
+          fill="none" stroke="url(#brassMain)" stroke-width="22" stroke-linecap="round" />
+
+    <!-- Left & Right Anchor Flukes -->
+    <polygon points="142,272 174,292 140,308 128,284" fill="url(#brassMain)" />
+    <polygon points="370,272 338,292 372,308 384,284" fill="url(#brassMain)" />
+
+    <!-- Center Compass Jewel -->
+    <circle cx="256" cy="256" r="14" fill="url(#cinnabar)" stroke="#f7df9d" stroke-width="3.5" />
+    <circle cx="256" cy="256" r="5" fill="#fff6e3" />
+  </g>
+</svg>

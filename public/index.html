@@ -4,12 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>萬洋自由潮 — 幻想國度大航海</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23071929'/%3E%3Ctext x='32' y='46' font-size='38' text-anchor='middle'%3E%E2%9A%93%3C/text%3E%3C/svg%3E" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#071929" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="萬洋自由潮" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <canvas id="game-canvas" aria-label="萬洋自由潮海域場景"></canvas>
   <div id="flash-overlay" aria-hidden="true"></div>
+  <div id="cinematic-vignette" class="cinematic-vignette" aria-hidden="true"></div>
   <div id="floating-fx-layer" class="floating-fx-layer" aria-hidden="true"></div>
 
   <!-- Launch Overlay -->
@@ -140,6 +148,8 @@
     <!-- Top Right: Language, Wind Compass, Minimap & Controls -->
     <div class="hud-tr">
       <div class="hud-tr-quick">
+        <button id="hud-light-btn" class="btn btn-xs btn-hud" type="button" title="晝夜光影">🌓</button>
+        <button id="hud-fullscreen-btn" class="btn btn-xs btn-hud" type="button" title="全螢幕">⛶</button>
         <button id="hud-opacity-btn" class="btn btn-xs btn-hud" type="button" title="透明視野">👁️</button>
         <button id="hud-menu-toggle" class="btn btn-xs btn-hud hud-menu-toggle" type="button" aria-expanded="false">☰ 選單</button>
       </div>
@@ -239,11 +249,11 @@
         </div>
         <div class="touch-right-cluster">
           <div class="touch-sub-row">
-            <button id="touch-brace" class="touch-btn touch-sm" type="button" aria-label="護舷">🛡️ 護舷</button>
-            <button id="touch-skill" class="touch-btn touch-sm touch-skill" type="button" aria-label="施展絕學">⚡ 絕學</button>
+            <button id="touch-brace" class="touch-btn touch-sm" type="button" aria-label="護舷"><span id="lbl-touch-brace" class="touch-btn-label">🛡️ 護舷</span><span class="cd-bar"><span id="touch-cd-brace-fill"></span></span></button>
+            <button id="touch-skill" class="touch-btn touch-sm touch-skill" type="button" aria-label="施展絕學"><span id="lbl-touch-skill" class="touch-btn-label">⚡ 絕學</span><span class="cd-bar"><span id="touch-cd-skill-fill"></span></span></button>
             <button id="touch-chart" class="touch-btn touch-sm" type="button" aria-label="萬洋海圖">🗺️ 海圖</button>
           </div>
-          <button id="touch-fire" class="touch-btn touch-fire-main" type="button" aria-label="齊射開砲">💥 齊射</button>
+          <button id="touch-fire" class="touch-btn touch-fire-main" type="button" aria-label="齊射開砲"><span id="lbl-touch-fire" class="touch-btn-label">💥 齊射</span><span class="cd-bar"><span id="touch-cd-fire-fill"></span></span></button>
         </div>
       </div>
     </div>
