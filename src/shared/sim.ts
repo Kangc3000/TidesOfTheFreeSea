@@ -85,6 +85,9 @@ export const BALL_GRAVITY = 42;
 export const BRACE_COOLDOWN = 10.0;
 export const BRACE_DURATION = 2.5;
 export const BRACE_HEAL_RATIO = 0.15;
+export const TAVERN_FEAST_COST = 35;
+export const TAVERN_FEAST_DURATION_SEC = 180;
+export const TAVERN_FEAST_HEAL_HP = 25;
 export const HUMAN_RESPAWN_TIME = 4.0;
 export const AI_RESPAWN_TIME = 7.0;
 
@@ -591,6 +594,7 @@ export function createShip(opts: CreateShipOptions): ShipState {
     learnedSkills,
     skillCooldown: 0,
     windBuffTimer: 0,
+    crewFeastTimer: 0,
     notoriety: Math.max(0, Math.floor(opts.notoriety ?? 0)),
     shipsSunk: Math.max(0, Math.floor(opts.shipsSunk ?? 0)),
     hullUpgrade,
@@ -1228,7 +1232,8 @@ export function fireBroadside(world: WorldState, ship: ShipState, side: Broadsid
   if (side === 'port' && ship.portCooldown > 0) return false;
   if (side === 'starboard' && ship.starboardCooldown > 0) return false;
 
-  const reload = reloadTimeForLevel(ship.cannonUpgrade);
+  const baseReload = reloadTimeForLevel(ship.cannonUpgrade);
+  const reload = ship.crewFeastTimer > 0 ? baseReload / 1.15 : baseReload;
   if (side === 'port') ship.portCooldown = reload;
   else ship.starboardCooldown = reload;
 
@@ -2047,6 +2052,26 @@ export function applyPortAction(
       return { ok: true, messageI18n: rumor };
     }
 
+    case 'treat_crew': {
+      if (!port) {
+        return { ok: false, error: 'Must be docked at a port to treat the crew.' };
+      }
+      if (ship.treasuryGold < TAVERN_FEAST_COST) {
+        return { ok: false, error: 'Not enough silver to treat the crew.' };
+      }
+      ship.treasuryGold -= TAVERN_FEAST_COST;
+      ship.hp = Math.min(ship.maxHp, ship.hp + TAVERN_FEAST_HEAL_HP);
+      ship.crewFeastTimer = TAVERN_FEAST_DURATION_SEC;
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          '🍻 全艦水手豪飲歡呼！士氣如虹（航速 +12%、裝填 +15%、搶修 +20%，持續 3 分鐘）',
+          '🍻 全舰水手豪饮欢呼！士气如虹（航速 +12%、装填 +15%、抢修 +20%，持续 3 分钟）',
+          '🍻 The crew feasts and cheers! High Morale (+12% Speed, +15% Reload, +20% Brace Heal for 3 min)',
+        ),
+      };
+    }
+
     default:
       return { ok: false, error: 'Unknown port action.' };
   }
@@ -2339,6 +2364,7 @@ export function stepSimulation(
         ship.braceTimer = 0;
         ship.skillCooldown = 0;
         ship.windBuffTimer = 0;
+        ship.crewFeastTimer = 0;
         ship.escortCooldowns = ship.escorts.map(() => 0);
         ship.inSafeHarbor = isInsideSafeHarbor(ship.x, ship.z, world.ports);
         ship.dockedPortId = findNearestDockablePort(ship.x, ship.z, world.ports)?.id ?? null;
@@ -2352,6 +2378,7 @@ export function stepSimulation(
     ship.braceTimer = Math.max(0, ship.braceTimer - clampedDt);
     ship.skillCooldown = Math.max(0, ship.skillCooldown - clampedDt);
     ship.windBuffTimer = Math.max(0, ship.windBuffTimer - clampedDt);
+    ship.crewFeastTimer = Math.max(0, ship.crewFeastTimer - clampedDt);
 
     if (ship.kind !== 'player') {
       updateAiShip(world, ship, clampedDt);
@@ -2422,7 +2449,8 @@ export function stepSimulation(
     if (input.brace && ship.braceCooldown <= 0) {
       ship.braceCooldown = BRACE_COOLDOWN;
       ship.braceTimer = BRACE_DURATION;
-      const heal = Math.round(ship.maxHp * BRACE_HEAL_RATIO);
+      const moraleHealMult = ship.crewFeastTimer > 0 ? 1.2 : 1;
+      const heal = Math.round(ship.maxHp * BRACE_HEAL_RATIO * moraleHealMult);
       ship.hp = Math.min(ship.maxHp, ship.hp + heal);
       world.pendingEvents.push({
         type: 'brace',
@@ -2461,8 +2489,14 @@ export function stepSimulation(
     const baseMax = classDef.baseSpeed + (ship.sailUpgrade - 1) * SPEED_PER_SAIL_LVL;
     const throttle = SAIL_THROTTLE[ship.sailLevel];
     const formationMod = getFormationModifiers(ship.formation);
+    const moraleSpeedMult = ship.crewFeastTimer > 0 ? 1.12 : 1;
     const targetSpeed =
-      baseMax * throttle * windMult * sailorSpeedMultiplier(ship) * formationMod.speedMult;
+      baseMax *
+      throttle *
+      windMult *
+      sailorSpeedMultiplier(ship) *
+      formationMod.speedMult *
+      moraleSpeedMult;
 
     const accelRate = targetSpeed > ship.speed ? 1.15 : 1.45;
     ship.speed += (targetSpeed - ship.speed) * (1 - Math.exp(-accelRate * clampedDt));
@@ -2963,6 +2997,7 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       learnedSkills: [...s.learnedSkills],
       skillCooldown: Math.round(s.skillCooldown * 100) / 100,
       windBuffTimer: Math.round(s.windBuffTimer * 100) / 100,
+      crewFeastTimer: Number(s.crewFeastTimer.toFixed(1)),
       notoriety: s.notoriety,
       shipsSunk: s.shipsSunk,
       hullUpgrade: s.hullUpgrade,

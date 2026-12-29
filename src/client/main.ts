@@ -210,6 +210,7 @@ const hudQuestChip = reqEl<HTMLButtonElement>('hud-quest-chip');
 const hudOnlinePill = reqEl('hud-online-pill');
 const hudConnPill = reqEl('hud-conn-pill');
 const hudWeatherPill = reqEl('hud-weather-pill');
+const hudMoralePill = reqEl('hud-morale-pill');
 const hudMarketTicker = reqEl<HTMLButtonElement>('hud-market-ticker');
 const hudEncounterTicker = reqEl<HTMLButtonElement>('hud-encounter-ticker');
 const floatingFxLayer = reqEl('floating-fx-layer');
@@ -381,6 +382,11 @@ const discoveriesCard = document.createElement('div');
 discoveriesCard.className = 'modal-card';
 tavernPanel.insertBefore(discoveriesCard, tavernPanel.firstChild);
 
+// Phase 13 (v1.3): Tavern Crew Feast card at top of Tavern tab
+const tavernFeastCard = document.createElement('div');
+tavernFeastCard.className = 'tavern-feast-card';
+tavernPanel.insertBefore(tavernFeastCard, tavernPanel.firstChild);
+
 // Phase 4: Escort Fleet section inside Shipyard tab (below upgrades)
 const escortSection = document.createElement('div');
 escortSection.className = 'escort-section hidden';
@@ -502,7 +508,8 @@ let activeBossBannerTarget: 'boss' | 'serpent' = 'boss';
 let lastSeaChartDrawAt = 0;
 let lastWeatherPillSig = '';
 let lastAchSig = '';
-let hudTlCollapsed = window.innerWidth <= 1024;
+let hudTlCollapsed = window.innerWidth <= 1024 || window.innerHeight <= 500;
+let hudTlUserToggled = false;
 let hudTranslucent = false;
 
 function createFallbackSnapshot(): WorldSnapshot {
@@ -1970,8 +1977,17 @@ bindHold(touchRight, -1);
 
 // HUD Responsive Drawer, Collapse, Lighting, Fullscreen & Translucent Controls
 hudTlToggle.addEventListener('click', () => {
+  hudTlUserToggled = true;
   hudTlCollapsed = !hudTlCollapsed;
   applyHudTlCollapsed();
+});
+window.addEventListener('resize', () => {
+  if (hudTlUserToggled) return;
+  const shouldCollapse = window.innerWidth <= 1024 || window.innerHeight <= 500;
+  if (shouldCollapse !== hudTlCollapsed) {
+    hudTlCollapsed = shouldCollapse;
+    applyHudTlCollapsed();
+  }
 });
 hudMenuToggle.addEventListener('click', () => {
   const isOpen = hudTrDrawer.classList.toggle('is-open');
@@ -2344,6 +2360,7 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     me.inSafeHarbor ? 1 : 0,
     port ? (me.kingdomRep?.[port.kingdom] ?? 0) : 0,
     JSON.stringify(me.storyProgress ?? {}),
+    Math.ceil(me.crewFeastTimer ?? 0),
     lastNpcResult?.seq ?? 0,
   ].join('|');
 }
@@ -2435,6 +2452,7 @@ function renderPortModalIfDirty(force = false): void {
       renderQuestsTab(me, port);
       break;
     case 'tavern':
+      renderTavernFeastCard(me);
       renderDiscoveriesCard(me);
       break;
   }
@@ -3525,6 +3543,59 @@ function renderQuestsTab(me: SerializedShip, port: PortDef | null): void {
   }
 }
 
+function formatCountdownMinSec(timerSec: number): string {
+  const totalSec = Math.max(0, Math.ceil(timerSec));
+  const mins = Math.floor(totalSec / 60);
+  const secs = String(totalSec % 60).padStart(2, '0');
+  return `${mins}:${secs}`;
+}
+
+function renderTavernFeastCard(me: SerializedShip): void {
+  const feastTimer = me.crewFeastTimer ?? 0;
+  const isActive = feastTimer > 0;
+  tavernFeastCard.classList.toggle('is-active', isActive);
+  tavernFeastCard.innerHTML = '';
+
+  const info = document.createElement('div');
+  info.className = 'tavern-feast-info';
+
+  const title = document.createElement('div');
+  title.className = 'tavern-feast-title';
+  title.textContent = t(currentLang, 'tavernFeastTitle');
+
+  const desc = document.createElement('div');
+  desc.className = 'tavern-feast-desc';
+  desc.textContent = t(currentLang, 'tavernFeastDesc');
+
+  info.append(title, desc);
+
+  const actions = document.createElement('div');
+  actions.className = 'tavern-feast-actions';
+
+  if (isActive) {
+    const activeBadge = document.createElement('span');
+    activeBadge.className = 'badge badge-harbor';
+    activeBadge.textContent = `${t(currentLang, 'tavernFeastActive')} ${formatCountdownMinSec(feastTimer)}`;
+    actions.appendChild(activeBadge);
+  }
+
+  const treatBtn = document.createElement('button');
+  treatBtn.id = 'btn-treat-crew';
+  treatBtn.className = 'btn btn-primary btn-sm';
+  treatBtn.type = 'button';
+  treatBtn.textContent = t(currentLang, 'tavernFeastBtn');
+  treatBtn.disabled = me.treasuryGold < 35;
+  treatBtn.addEventListener('click', () => {
+    audio.unlock();
+    void sendPortAction({ action: 'treat_crew' });
+    audio.playTavernToast();
+    triggerHaptic(18);
+  });
+
+  actions.appendChild(treatBtn);
+  tavernFeastCard.append(info, actions);
+}
+
 function renderDiscoveriesCard(me: SerializedShip): void {
   const wonders = PORTS.filter((p) => p.isDiscoveryOnly);
   const foundCount = me.discoveries.filter((id) => wonders.some((w) => w.id === id)).length;
@@ -3687,9 +3758,20 @@ function updateHud(snap: WorldSnapshot): void {
       });
     }
 
+    // Phase 13 (v1.3): High Morale HUD Buff Pill
+    const feastTimer = me.crewFeastTimer ?? 0;
+    if (feastTimer > 0) {
+      hudMoralePill.textContent = `${t(currentLang, 'tavernFeastActive')} ${formatCountdownMinSec(feastTimer)}`;
+      hudMoralePill.classList.remove('hidden');
+    } else {
+      hudMoralePill.classList.add('hidden');
+    }
+
     if (isPortModalOpen()) {
       renderPortModalIfDirty(false);
     }
+  } else {
+    hudMoralePill.classList.add('hidden');
   }
 
   hudCompactSilver.textContent = formatTael(me?.treasuryGold ?? 0);

@@ -227,6 +227,7 @@ export interface ShipState {
   learnedSkills: SectSkillId[];
   skillCooldown: number;
   windBuffTimer: number;
+  crewFeastTimer: number;
   notoriety: number;
   shipsSunk: number;
   hullUpgrade: number; // 1..5
@@ -375,6 +376,7 @@ export interface SerializedShip {
   learnedSkills: SectSkillId[];
   skillCooldown: number;
   windBuffTimer: number;
+  crewFeastTimer: number;
   notoriety: number;
   shipsSunk: number;
   hullUpgrade: number;
@@ -458,6 +460,7 @@ export interface PortActionPayload {
     | 'set_formation'
     | 'advance_story'
     | 'hear_rumor'
+    | 'treat_crew'
     | 'interact_npc'
     | 'equip_skill'
     | 'accept_quest'

@@ -3379,7 +3379,8 @@ kbd {
     font-size: 9.5px;
   }
 
-  .hud-tl #hud-weather-pill {
+  .hud-tl #hud-weather-pill,
+  .hud-tl .morale-pill {
     padding: 2px 6px;
     font-size: 9.5px;
   }
@@ -3598,6 +3599,132 @@ kbd {
   .chart-goods-sections {
     max-height: none;
   }
+
+  .callout-feed,
+  #hud:has(#enter-port-btn:not(.hidden)) .callout-feed,
+  #hud:has(#boss-banner:not(.hidden)) .callout-feed,
+  #hud:has(#boss-banner:not(.hidden)):has(#enter-port-btn:not(.hidden)) .callout-feed {
+    display: flex;
+    top: max(62px, calc(env(safe-area-inset-top) + 56px));
+    max-width: min(320px, 46vw);
+    gap: 4px;
+  }
+
+  #hud:has(#autosail-banner:not(.hidden)) .callout-feed,
+  #hud:has(#enter-port-btn:not(.hidden)):has(#autosail-banner:not(.hidden)) .callout-feed,
+  #hud:has(#boss-banner:not(.hidden)):has(#autosail-banner:not(.hidden)) .callout-feed,
+  #hud:has(#boss-banner:not(.hidden)):has(#enter-port-btn:not(.hidden)):has(#autosail-banner:not(.hidden)) .callout-feed {
+    display: flex;
+    top: max(92px, calc(env(safe-area-inset-top) + 86px));
+    max-width: min(320px, 46vw);
+    gap: 4px;
+  }
+
+  .callout-toast {
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+
+  .tavern-feast-card {
+    padding: 10px 12px;
+    gap: 8px 10px;
+  }
 }
+
+/* ==========================================================================
+   Phase 13 (v1.3): Tavern Crew Feast Card & High Morale HUD Buff Pill
+   ========================================================================== */
+.tavern-feast-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(96, 54, 14, 0.72) 0%, rgba(36, 22, 10, 0.9) 56%, rgba(12, 26, 42, 0.92) 100%);
+  border: 1.5px solid rgba(230, 200, 122, 0.74);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.38),
+    0 0 18px rgba(251, 191, 36, 0.14),
+    inset 0 1px 0 rgba(254, 240, 138, 0.24);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.tavern-feast-card.is-active,
+.tavern-feast-card.active {
+  border-color: var(--gold);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.42),
+    0 0 22px rgba(251, 191, 36, 0.26),
+    inset 0 1px 0 rgba(254, 243, 199, 0.32);
+}
+
+.tavern-feast-info {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tavern-feast-card h3,
+.tavern-feast-title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fde68a;
+  text-shadow: 0 1px 6px rgba(180, 100, 16, 0.45);
+  margin: 0;
+}
+
+.tavern-feast-card p,
+.tavern-feast-desc {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--parchment);
+  margin: 0;
+}
+
+.tavern-feast-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.morale-pill {
+  flex: 1 0 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(168, 92, 16, 0.82), rgba(112, 54, 10, 0.9));
+  border: 1px solid rgba(251, 191, 36, 0.82);
+  color: #fef3c7;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.35), inset 0 1px 0 rgba(254, 240, 138, 0.32);
+  animation: moraleGlow 2.2s ease-in-out infinite;
+}
+
+@keyframes moraleGlow {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(251, 191, 36, 0.28), inset 0 1px 0 rgba(254, 240, 138, 0.26);
+    border-color: rgba(245, 185, 42, 0.78);
+  }
+  50% {
+    box-shadow: 0 0 17px rgba(251, 191, 36, 0.54), inset 0 1px 0 rgba(254, 243, 199, 0.44);
+    border-color: #fde68a;
+  }
+}
+
 
 

@@ -619,6 +619,7 @@ export class OceanScene {
   private readonly playerDeckLight: THREE.PointLight;
   private readonly harborBeaconLight: THREE.PointLight;
   private readonly combatFlashLight: THREE.PointLight;
+  private readonly nearbyThreatLight: THREE.PointLight;
   private readonly sunDisc: THREE.Mesh;
   private readonly sunDiscMat: THREE.MeshBasicMaterial;
   private readonly sunHaloSprite: THREE.Sprite;
@@ -876,6 +877,9 @@ export class OceanScene {
     this.combatFlashLight = new THREE.PointLight(0xff8c32, 0, 220, 1.5);
     this.scene.add(this.combatFlashLight);
 
+    this.nearbyThreatLight = new THREE.PointLight(0x46e8ff, 0, 220, 1.45);
+    this.scene.add(this.nearbyThreatLight);
+
     // Celestial Sun / Moon disc arcing across the sky + soft atmospheric golden-hour/moonlight halo
     this.sunDiscMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4, fog: false });
     this.sunDisc = new THREE.Mesh(new THREE.SphereGeometry(68, 18, 14), this.sunDiscMat);
@@ -998,11 +1002,13 @@ export class OceanScene {
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
     starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
     this.starMat = new THREE.PointsMaterial({
-      size: 24,
+      map: this.texPack.softGlowMap,
+      size: 34,
       sizeAttenuation: true,
       vertexColors: true,
       transparent: true,
       opacity: 0,
+      alphaTest: 0.01,
       fog: false,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -1143,11 +1149,14 @@ export class OceanScene {
     this.weatherGeo = new THREE.BufferGeometry();
     this.weatherGeo.setAttribute('position', new THREE.BufferAttribute(this.weatherPositions, 3));
     this.weatherMat = new THREE.PointsMaterial({
+      map: this.texPack.softGlowMap,
       color: 0xcce8ff,
-      size: 2.8,
+      size: 3.2,
       sizeAttenuation: true,
       transparent: true,
       opacity: 0.62,
+      alphaTest: 0.01,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     this.weatherPoints = new THREE.Points(this.weatherGeo, this.weatherMat);
@@ -5297,6 +5306,7 @@ export class OceanScene {
     if (this.starfield.visible) {
       this.starfield.position.set(focusX, 0, focusZ);
       this.starfield.rotation.y = t * 0.004;
+      this.starMat.size = 34 + Math.sin(t * 2.1) * 2.5;
     }
   }
 
@@ -5317,8 +5327,8 @@ export class OceanScene {
     const maxY = 140;
 
     if (isStorm) {
-      this.weatherMat.color.setHex(0xcce8ff);
-      this.weatherMat.size = 2.7;
+      this.weatherMat.color.setHex(0x9bc4e8);
+      this.weatherMat.size = 3.2;
       this.weatherMat.opacity = 0.62;
       const vx = Math.sin(this.windAngle) * 34;
       const vz = Math.cos(this.windAngle) * 34;
@@ -5343,8 +5353,8 @@ export class OceanScene {
       }
     } else {
       // Drifting pale frost/snow motes
-      this.weatherMat.color.setHex(0xebf8ff);
-      this.weatherMat.size = 3.3;
+      this.weatherMat.color.setHex(0xdff4ff);
+      this.weatherMat.size = 4.4;
       this.weatherMat.opacity = 0.72;
       const vy = -14;
       for (let i = 0; i < WEATHER_PARTICLE_COUNT; i++) {
@@ -5929,6 +5939,67 @@ export class OceanScene {
       }
     }
 
+    // Dynamic Boss / Pirate Threat Aura PointLight (prioritizing bosses over regular pirates within 460 units)
+    if (this.graphicsQuality !== 'low' && this.latestSnapshot) {
+      const snapShips = this.latestSnapshot.ships;
+      const maxThreatDistSq = 460 * 460;
+      let bestThreatShip: SerializedShip | null = null;
+      let bestThreatRig: ShipRig | null = null;
+      let bestThreatIsBoss = false;
+      let bestThreatDistSq = maxThreatDistSq;
+
+      for (let i = 0; i < snapShips.length; i++) {
+        const s = snapShips[i];
+        if (!s.alive) continue;
+        const isBoss = Boolean(s.isBoss);
+        if (!isBoss && s.kind !== 'pirate') continue;
+        const rig = this.shipRigs.get(s.id);
+        if (!rig || !rig.root.visible) continue;
+
+        const dx = rig.root.position.x - anchorX;
+        const dz = rig.root.position.z - anchorZ;
+        const dSq = dx * dx + dz * dz;
+        if (dSq > maxThreatDistSq) continue;
+
+        if (isBoss) {
+          if (!bestThreatIsBoss || dSq < bestThreatDistSq) {
+            bestThreatShip = s;
+            bestThreatRig = rig;
+            bestThreatIsBoss = true;
+            bestThreatDistSq = dSq;
+          }
+        } else if (!bestThreatIsBoss && dSq < bestThreatDistSq) {
+          bestThreatShip = s;
+          bestThreatRig = rig;
+          bestThreatDistSq = dSq;
+        }
+      }
+
+      if (bestThreatShip && bestThreatRig) {
+        this.nearbyThreatLight.position.set(
+          bestThreatRig.root.position.x,
+          bestThreatRig.root.position.y + 18,
+          bestThreatRig.root.position.z
+        );
+        const threatColorHex = bestThreatRig.isSeaSerpent
+          ? 0x2df5c8
+          : bestThreatShip.isBoss
+            ? 0x46e8ff
+            : 0xff5a2a;
+        this.nearbyThreatLight.color.setHex(threatColorHex);
+        const targetThreatInt =
+          (bestThreatShip.isBoss ? 44 : 22) *
+          (0.28 + this.currentNightStormFactor * 0.72) *
+          (0.92 + Math.sin(t * 5.2) * 0.08);
+        this.nearbyThreatLight.intensity +=
+          (targetThreatInt - this.nearbyThreatLight.intensity) * (1 - Math.exp(-5 * dt));
+      } else {
+        this.nearbyThreatLight.intensity += (0 - this.nearbyThreatLight.intensity) * (1 - Math.exp(-6 * dt));
+      }
+    } else {
+      this.nearbyThreatLight.intensity += (0 - this.nearbyThreatLight.intensity) * (1 - Math.exp(-6 * dt));
+    }
+
     // 5c. Dynamic 3D Port & Starboard Broadside Firing Arcs (zero per-frame allocations)
     let meShip: SerializedShip | null = null;
     if (this.localPlayerId && this.latestSnapshot) {
@@ -6282,6 +6353,8 @@ export class OceanScene {
     this.waterGlintMat.dispose();
     this.scene.remove(this.harborBeaconLight);
     this.scene.remove(this.combatFlashLight);
+    this.scene.remove(this.nearbyThreatLight);
+    this.nearbyThreatLight.dispose();
     this.oceanGeo.dispose();
     this.oceanMat.dispose();
     for (const tm of this.terrainMeshes) {

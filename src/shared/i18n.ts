@@ -1281,6 +1281,30 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '☀️ 正午晴海',
     en: '☀️ Bright Day',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 13 (v1.3): Tavern Crew Feast & High Morale Buff
+  // -------------------------------------------------------------------------
+  tavernFeastTitle: {
+    'zh-TW': '🍻 酒館豪飲饗宴',
+    'zh-CN': '🍻 酒馆豪饮盛宴',
+    en: '🍻 Tavern Crew Feast',
+  },
+  tavernFeastDesc: {
+    'zh-TW': '請全艦水手痛飲美酒！立即恢復 25 耐久，並獲得 3 分鐘「士氣如虹」（航速 +12%、裝填 +15%、護舷搶修 +20%）。',
+    'zh-CN': '请全舰水手痛饮美酒！立即恢复 25 耐久，并获得 3 分钟“士气如虹”（航速 +12%、装填 +15%、护舷抢修 +20%）。',
+    en: 'Buy a round for the crew! Instantly restores 25 HP and grants 3 min High Morale (+12% Speed, +15% Reload, +20% Brace Heal).',
+  },
+  tavernFeastBtn: {
+    'zh-TW': '🍻 請客痛飲（35 兩）',
+    'zh-CN': '🍻 请客痛饮（35 两）',
+    en: '🍻 Treat Crew (35 Silver)',
+  },
+  tavernFeastActive: {
+    'zh-TW': '🍻 士氣如虹',
+    'zh-CN': '🍻 士气如虹',
+    en: '🍻 High Morale',
+  },
 };
 
 export function t(

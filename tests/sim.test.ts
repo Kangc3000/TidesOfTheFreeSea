@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import {
   DEMON_BOSS_ID,
   SEA_SERPENT_ID,
+  TAVERN_FEAST_COST,
+  TAVERN_FEAST_DURATION_SEC,
+  TAVERN_FEAST_HEAL_HP,
   WORLD_HALF_X,
   WORLD_HALF_Z,
   activateSectSkill,
@@ -1578,6 +1581,133 @@ function testGamepadPollerMappingAndEdgeTriggers(): void {
   );
 }
 
+function testTavernCrewFeastMoraleBuff(): void {
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+  assert.strictEqual(TAVERN_FEAST_COST, 35);
+  assert.strictEqual(TAVERN_FEAST_DURATION_SEC, 180);
+  assert.strictEqual(TAVERN_FEAST_HEAL_HP, 25);
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  // 1) Fails when not docked at a port
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const atSeaShip = createShip({
+    id: 'p-feast-sea',
+    name: 'OpenSeaCaptain',
+    color: '#c9962a',
+    x: openSea.x,
+    z: openSea.z,
+    treasuryGold: 100,
+  });
+  world.ships.set(atSeaShip.id, atSeaShip);
+  const notDockedRes = applyPortAction(world, atSeaShip, { action: 'treat_crew' });
+  assert.strictEqual(notDockedRes.ok, false, 'treat_crew should fail when not docked at a port');
+  assert.strictEqual(atSeaShip.crewFeastTimer, 0);
+
+  // 2) Fails when docked with insufficient silver (< 35)
+  const dockWater = findNearestWater(jinding.x + 100, jinding.z);
+  const poorShip = createShip({
+    id: 'p-feast-poor',
+    name: 'BrokeCaptain',
+    color: '#236ea8',
+    x: dockWater.x,
+    z: dockWater.z,
+    treasuryGold: TAVERN_FEAST_COST - 1,
+  });
+  world.ships.set(poorShip.id, poorShip);
+  const poorRes = applyPortAction(world, poorShip, { action: 'treat_crew' });
+  assert.strictEqual(poorRes.ok, false, 'treat_crew should fail with insufficient silver');
+  assert.strictEqual(poorShip.treasuryGold, TAVERN_FEAST_COST - 1);
+  assert.strictEqual(poorShip.crewFeastTimer, 0);
+
+  // 3) Succeeds when docked with >= 35 silver: deducts 35, heals +25 (capped at maxHp), sets crewFeastTimer = 180
+  poorShip.treasuryGold = 100;
+  poorShip.hp = poorShip.maxHp - 40;
+  const feastRes = applyPortAction(world, poorShip, { action: 'treat_crew' });
+  assert.strictEqual(feastRes.ok, true, `treat_crew failed: ${feastRes.error}`);
+  assert.strictEqual(poorShip.treasuryGold, 100 - TAVERN_FEAST_COST);
+  assert.strictEqual(poorShip.hp, poorShip.maxHp - 40 + TAVERN_FEAST_HEAL_HP);
+  assert.strictEqual(poorShip.crewFeastTimer, TAVERN_FEAST_DURATION_SEC);
+
+  // Cap check: healing when near maxHp must not exceed maxHp
+  poorShip.hp = poorShip.maxHp - 5;
+  const capRes = applyPortAction(world, poorShip, { action: 'treat_crew' });
+  assert.strictEqual(capRes.ok, true);
+  assert.strictEqual(poorShip.hp, poorShip.maxHp, 'Tavern feast heal must cap at maxHp');
+
+  // Serialization check
+  const snap = serializeWorld(world, []);
+  const serialized = snap.ships.find((s) => s.id === poorShip.id);
+  assert.ok(serialized, 'Serialized ship must exist');
+  assert.strictEqual(serialized.crewFeastTimer, TAVERN_FEAST_DURATION_SEC);
+
+  // 4) Compare High Morale vs normal ship in open sea: timer decay, sailing speed (+12%), cannon reload (+15%), brace heal (+20%)
+  world.ships.clear();
+  const buffed = createShip({
+    id: 'p-feast-buffed',
+    name: 'FeastedCrew',
+    color: '#c83e32',
+    x: openSea.x,
+    z: openSea.z,
+    heading: Math.PI / 2,
+  });
+  buffed.sailLevel = 2;
+  buffed.crewFeastTimer = TAVERN_FEAST_DURATION_SEC;
+
+  const normal = createShip({
+    id: 'p-feast-normal',
+    name: 'NormalCrew',
+    color: '#248a6b',
+    x: openSea.x,
+    z: openSea.z + 80,
+    heading: Math.PI / 2,
+  });
+  normal.sailLevel = 2;
+
+  world.ships.set(buffed.id, buffed);
+  world.ships.set(normal.id, normal);
+
+  // Cannon reload rate check (+15% reload speed => cooldown = base / 1.15)
+  assert.strictEqual(fireBroadside(world, buffed, 'port'), true);
+  assert.strictEqual(fireBroadside(world, normal, 'port'), true);
+  assert.ok(
+    buffed.portCooldown < normal.portCooldown,
+    `Buffed reload (${buffed.portCooldown}) should be shorter than normal (${normal.portCooldown})`,
+  );
+  const reloadRatio = normal.portCooldown / buffed.portCooldown;
+  assert.ok(
+    Math.abs(reloadRatio - 1.15) < 0.01,
+    `Expected reload speed ratio ~1.15, got ${reloadRatio}`,
+  );
+  world.projectiles = [];
+
+  // Brace emergency repair heal check (+20% brace heal)
+  buffed.hp = 20;
+  normal.hp = 20;
+  buffed.input.brace = true;
+  normal.input.brace = true;
+
+  for (let i = 0; i < 40; i++) {
+    stepSimulation(world, 0.05);
+  }
+
+  assert.ok(
+    buffed.crewFeastTimer < TAVERN_FEAST_DURATION_SEC && buffed.crewFeastTimer > 0,
+    `Expected crewFeastTimer to decay over ticks, got ${buffed.crewFeastTimer}`,
+  );
+  assert.ok(
+    buffed.hp > normal.hp,
+    `Buffed brace heal HP (${buffed.hp}) should exceed normal brace heal HP (${normal.hp})`,
+  );
+  const speedRatio = buffed.speed / normal.speed;
+  assert.ok(
+    speedRatio > 1.1 && speedRatio < 1.14,
+    `Expected High Morale speed ratio ~1.12, got ${speedRatio} (${buffed.speed} vs ${normal.speed})`,
+  );
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -1604,4 +1734,5 @@ testShipyardHullRepair();
 testBulkMarketTradeAndMaxHold();
 testGamepadRadialDeadzone();
 testGamepadPollerMappingAndEdgeTriggers();
-console.log('ALL_SIM_TESTS_PASSED (26/26)');
+testTavernCrewFeastMoraleBuff();
+console.log('ALL_SIM_TESTS_PASSED (27/27)');

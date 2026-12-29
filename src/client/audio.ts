@@ -1,7 +1,8 @@
 /**
  * Procedural Web Audio synthesizer for ocean surf & wind ambience, cannon broadsides,
  * timber impacts, water splashes, chest pickups, harbor chimes, storm thunder,
- * Northern Demon boss war-horns, drift relic chimes, and auto-sail compass bells.
+ * Northern Demon boss war-horns, drift relic chimes, auto-sail compass bells,
+ * and celebratory tavern tankard toasts.
  */
 export class NavalAudio {
   private ctx: AudioContext | null = null;
@@ -495,6 +496,103 @@ export class NavalAudio {
       shimmer.start(start);
       body.stop(start + dur + 0.02);
       shimmer.stop(start + dur * 0.58);
+    });
+  }
+
+  public playTavernToast(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const noiseBuf = this.ensureNoiseBuffer();
+
+    // 1. Warm woody tankard clink pair (two mugs meeting in a toast)
+    const clinks = [
+      { offset: 0, bodyFreq: 255, ringFreq: 1380 },
+      { offset: 0.075, bodyFreq: 295, ringFreq: 1560 },
+    ];
+    clinks.forEach(({ offset, bodyFreq, ringFreq }) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + offset;
+
+      // Warm oak mug thump
+      const woodOsc = this.ctx.createOscillator();
+      woodOsc.type = 'triangle';
+      woodOsc.frequency.setValueAtTime(bodyFreq, start);
+      woodOsc.frequency.exponentialRampToValueAtTime(bodyFreq * 0.55, start + 0.065);
+      const woodGain = this.ctx.createGain();
+      woodGain.gain.setValueAtTime(0.001, start);
+      woodGain.gain.linearRampToValueAtTime(0.22, start + 0.004);
+      woodGain.gain.exponentialRampToValueAtTime(0.001, start + 0.075);
+      woodOsc.connect(woodGain);
+      woodGain.connect(this.masterGain);
+      woodOsc.start(start);
+      woodOsc.stop(start + 0.085);
+
+      // Subtle rim clink overtone
+      const rimOsc = this.ctx.createOscillator();
+      rimOsc.type = 'sine';
+      rimOsc.frequency.setValueAtTime(ringFreq, start);
+      const rimGain = this.ctx.createGain();
+      rimGain.gain.setValueAtTime(0.001, start);
+      rimGain.gain.linearRampToValueAtTime(0.085, start + 0.003);
+      rimGain.gain.exponentialRampToValueAtTime(0.001, start + 0.06);
+      rimOsc.connect(rimGain);
+      rimGain.connect(this.masterGain);
+      rimOsc.start(start);
+      rimOsc.stop(start + 0.07);
+
+      // Short wooden tap transient
+      if (noiseBuf) {
+        const tap = this.ctx.createBufferSource();
+        tap.buffer = noiseBuf;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(880 + offset * 900, start);
+        bp.Q.value = 3.2;
+        const tapGain = this.ctx.createGain();
+        tapGain.gain.setValueAtTime(0.14, start);
+        tapGain.gain.exponentialRampToValueAtTime(0.001, start + 0.032);
+        tap.connect(bp);
+        bp.connect(tapGain);
+        tapGain.connect(this.masterGain);
+        tap.start(start);
+        tap.stop(start + 0.04);
+      }
+    });
+
+    // 2. Cheerful pentatonic major triad chime (C5 -> E5 -> G5 -> C6)
+    const chimeNotes = [523.25, 659.25, 783.99, 1046.5];
+    chimeNotes.forEach((freq, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + 0.13 + i * 0.068;
+      const dur = i === chimeNotes.length - 1 ? 0.54 : 0.36;
+
+      const warmTri = this.ctx.createOscillator();
+      warmTri.type = 'triangle';
+      warmTri.frequency.value = freq;
+
+      const brightSine = this.ctx.createOscillator();
+      brightSine.type = 'sine';
+      brightSine.frequency.value = freq * 2;
+
+      const triGain = this.ctx.createGain();
+      triGain.gain.setValueAtTime(0.001, start);
+      triGain.gain.linearRampToValueAtTime(0.14, start + 0.012);
+      triGain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+      const sineGain = this.ctx.createGain();
+      sineGain.gain.setValueAtTime(0.001, start);
+      sineGain.gain.linearRampToValueAtTime(0.045, start + 0.01);
+      sineGain.gain.exponentialRampToValueAtTime(0.001, start + dur * 0.65);
+
+      warmTri.connect(triGain);
+      brightSine.connect(sineGain);
+      triGain.connect(this.masterGain);
+      sineGain.connect(this.masterGain);
+
+      warmTri.start(start);
+      brightSine.start(start);
+      warmTri.stop(start + dur + 0.02);
+      brightSine.stop(start + dur * 0.68);
     });
   }
 
