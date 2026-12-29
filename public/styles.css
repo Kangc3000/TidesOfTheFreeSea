@@ -3726,5 +3726,229 @@ kbd {
   }
 }
 
+/* ==========================================================================
+   Phase 14 (v1.4): Myriad Sea Wonders Codex Section & Frosted Cards
+   ========================================================================== */
+.wonders-codex-section {
+  background: linear-gradient(155deg, rgba(11, 30, 50, 0.84), rgba(5, 16, 28, 0.92));
+  border: 1px solid var(--brass-line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(230, 200, 122, 0.16);
+}
+
+.wonders-codex-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(200, 159, 84, 0.26);
+}
+
+.wonders-codex-header h3 {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--brass-bright);
+  margin: 0;
+}
+
+.wonders-codex-header p {
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--parchment-muted);
+  margin: 3px 0 0;
+}
+
+.wonders-codex-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wonder-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 13px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 9px;
+  background: linear-gradient(
+    155deg,
+    rgba(24, 42, 60, 0.82) 0%,
+    rgba(11, 27, 44, 0.88) 58%,
+    rgba(30, 25, 16, 0.84) 100%
+  );
+  border: 1px solid var(--brass-line);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(243, 234, 216, 0.14);
+  transition: transform 150ms ease, border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+}
+
+.wonder-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.wonder-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--brass-bright);
+}
+
+.wonder-card.is-charted {
+  border-color: rgba(251, 191, 36, 0.85);
+  background: linear-gradient(
+    155deg,
+    rgba(104, 72, 22, 0.38) 0%,
+    rgba(18, 36, 54, 0.88) 52%,
+    rgba(9, 22, 36, 0.94) 100%
+  );
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.38),
+    0 0 16px rgba(251, 191, 36, 0.24),
+    inset 0 1px 0 rgba(254, 240, 138, 0.28);
+}
+
+.wonder-card.is-charted:hover {
+  border-color: #fde68a;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.42),
+    0 0 22px rgba(251, 191, 36, 0.36),
+    inset 0 1px 0 rgba(254, 243, 199, 0.36);
+}
+
+.wonder-card.is-uncharted {
+  border-color: rgba(45, 212, 191, 0.42);
+  background: linear-gradient(
+    155deg,
+    rgba(11, 44, 56, 0.82) 0%,
+    rgba(8, 24, 39, 0.9) 58%,
+    rgba(5, 16, 28, 0.94) 100%
+  );
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.34),
+    0 0 14px rgba(45, 212, 191, 0.14),
+    inset 0 1px 0 rgba(153, 246, 228, 0.16);
+}
+
+.wonder-card.is-uncharted::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    rgba(45, 212, 191, 0) 18%,
+    rgba(94, 234, 212, 0.1) 48%,
+    rgba(45, 212, 191, 0) 78%
+  );
+  background-size: 220% 100%;
+  animation: wonderTealShimmer 4.6s ease-in-out infinite;
+}
+
+.wonder-card.is-uncharted:hover {
+  border-color: rgba(94, 234, 212, 0.72);
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.38),
+    0 0 18px rgba(45, 212, 191, 0.24),
+    inset 0 1px 0 rgba(153, 246, 228, 0.24);
+}
+
+@keyframes wonderTealShimmer {
+  0%, 100% {
+    background-position: 160% 0;
+    opacity: 0.55;
+  }
+  50% {
+    background-position: -40% 0;
+    opacity: 0.95;
+  }
+}
+
+.wonder-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wonder-card-head h4,
+.wonder-card-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #fff6e3;
+  margin: 0;
+}
+
+.wonder-card.is-uncharted .wonder-card-head h4,
+.wonder-card.is-uncharted .wonder-card-title {
+  color: #ccfbf1;
+}
+
+.wonder-card-lore {
+  font-size: 12.5px;
+  line-height: 1.56;
+  color: var(--parchment);
+  background: rgba(5, 16, 28, 0.56);
+  border-left: 2.5px solid var(--brass);
+  padding: 7px 10px;
+  border-radius: 0 8px 8px 0;
+  margin: 0;
+}
+
+.wonder-card.is-charted .wonder-card-lore {
+  border-left-color: var(--gold);
+  color: #fdf6e2;
+  background: rgba(16, 26, 38, 0.62);
+}
+
+.wonder-card.is-uncharted .wonder-card-lore {
+  border-left-color: rgba(45, 212, 191, 0.62);
+  color: var(--parchment-muted);
+  background: rgba(4, 18, 28, 0.62);
+}
+
+.wonder-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 7px;
+  border-top: 1px solid rgba(200, 159, 84, 0.18);
+  font-size: 11.5px;
+  color: var(--parchment-muted);
+}
+
+.wonder-card.is-uncharted .wonder-card-foot {
+  border-top-color: rgba(45, 212, 191, 0.2);
+}
+
+@media (max-width: 768px) {
+  .wonders-codex-section {
+    padding: 12px;
+  }
+
+  .wonders-codex-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
 
 

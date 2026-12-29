@@ -1305,6 +1305,45 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '🍻 士气如虹',
     en: '🍻 High Morale',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 14 (v1.4): Myriad Sea Wonders & Explorer Codex
+  // -------------------------------------------------------------------------
+  wondersTitle: {
+    'zh-TW': '🔭 萬洋奇觀圖鑑',
+    'zh-CN': '🔭 万洋奇观图鉴',
+    en: '🔭 Myriad Sea Wonders',
+  },
+  wondersSubtitle: {
+    'zh-TW': '探索遍布四國萬洋的八大傳奇奇觀，點選「設定航線」自動航向未知海域！',
+    'zh-CN': '探索遍布四国万洋的八大传奇奇观，点选“设定航线”自动航向未知海域！',
+    en: 'Discover 8 legendary landmarks across the Myriad Seas. Click Plot Course to auto-sail!',
+  },
+  wonderUncharted: {
+    'zh-TW': '未探索奇觀',
+    'zh-CN': '未探索奇观',
+    en: 'Uncharted Wonder',
+  },
+  wonderCharted: {
+    'zh-TW': '★ 已紀錄',
+    'zh-CN': '★ 已记录',
+    en: '★ Charted',
+  },
+  wonderPlotCourse: {
+    'zh-TW': '🧭 鎖定航線',
+    'zh-CN': '🧭 锁定航线',
+    en: '🧭 Plot Course',
+  },
+  wonderGrandExplorer: {
+    'zh-TW': '🌟 萬洋大探險家（全奇觀制霸！）',
+    'zh-CN': '🌟 万洋大探险家（全奇观制霸！）',
+    en: '🌟 Grand Explorer (All Wonders Charted!)',
+  },
+  chartLegendWonder: {
+    'zh-TW': '✦ 海上奇觀',
+    'zh-CN': '✦ 海上奇观',
+    en: '✦ Sea Wonder',
+  },
 };
 
 export function t(

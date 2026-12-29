@@ -34,6 +34,7 @@ import {
   PORT_RUMORS,
   PORTS,
   QUEST_BY_ID,
+  SEA_WONDERS,
   SECT_SKILLS,
   SHIP_CLASSES,
   STARTER_PORT_ID,
@@ -2618,6 +2619,56 @@ export function stepSimulation(
             amount: rewardGold,
             text: discoveryText.en,
             textI18n: discoveryText,
+          });
+          callbacks.onCaptainStateChanged?.(ship);
+        }
+      }
+
+      // Open-sea wonders discovery check
+      for (const w of SEA_WONDERS) {
+        if (ship.discoveries.includes(w.id)) continue;
+        if (Math.hypot(ship.x - w.x, ship.z - w.z) <= w.discoveryRadius) {
+          ship.discoveries.push(w.id);
+          ship.treasuryGold += w.rewardSilver;
+          ship.notoriety += w.rewardNotoriety;
+          if (w.rewardDemonCores) {
+            ship.demonCores += w.rewardDemonCores;
+          }
+
+          const allWondersCharted = SEA_WONDERS.every((item) => ship.discoveries.includes(item.id));
+          let totalSilver = w.rewardSilver;
+          if (allWondersCharted) {
+            ship.treasuryGold += 400;
+            ship.notoriety += 60;
+            totalSilver += 400;
+          }
+
+          const coreNoteTw = w.rewardDemonCores ? `、寒北妖核 ×${w.rewardDemonCores}` : '';
+          const coreNoteCn = w.rewardDemonCores ? `、寒北妖核 ×${w.rewardDemonCores}` : '';
+          const coreNoteEn = w.rewardDemonCores ? `, +${w.rewardDemonCores} Demon Core` : '';
+
+          const wonderText = allWondersCharted
+            ? trilingual(
+                `發現萬洋奇觀【${w.name['zh-TW']}】！賞銀 ${w.rewardSilver} 兩、聲望 +${w.rewardNotoriety}${coreNoteTw}！★全八大奇觀制霸！大航海家加贈 400 兩與聲望 +60！`,
+                `发现万洋奇观【${w.name['zh-CN']}】！赏银 ${w.rewardSilver} 两、声望 +${w.rewardNotoriety}${coreNoteCn}！★全八大奇观制霸！大航海家加赠 400 两与声望 +60！`,
+                `Discovered Sea Wonder: ${w.name.en}! +${w.rewardSilver} taels, +${w.rewardNotoriety} Renown${coreNoteEn}! ★ All 8 Wonders Charted! Grand Explorer Bonus: +400 taels & +60 Renown!`,
+              )
+            : trilingual(
+                `發現萬洋奇觀【${w.name['zh-TW']}】！賞銀 ${w.rewardSilver} 兩、聲望 +${w.rewardNotoriety}${coreNoteTw}`,
+                `发现万洋奇观【${w.name['zh-CN']}】！赏银 ${w.rewardSilver} 两、声望 +${w.rewardNotoriety}${coreNoteCn}`,
+                `Discovered Sea Wonder: ${w.name.en}! +${w.rewardSilver} taels, +${w.rewardNotoriety} Renown${coreNoteEn}`,
+              );
+
+          world.pendingEvents.push({
+            type: 'wonder_discovered',
+            x: w.x,
+            y: 5,
+            z: w.z,
+            shipId: ship.id,
+            wonderId: w.id,
+            amount: totalSilver,
+            text: wonderText.en,
+            textI18n: wonderText,
           });
           callbacks.onCaptainStateChanged?.(ship);
         }

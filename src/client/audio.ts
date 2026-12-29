@@ -2,7 +2,7 @@
  * Procedural Web Audio synthesizer for ocean surf & wind ambience, cannon broadsides,
  * timber impacts, water splashes, chest pickups, harbor chimes, storm thunder,
  * Northern Demon boss war-horns, drift relic chimes, auto-sail compass bells,
- * and celebratory tavern tankard toasts.
+ * celebratory tavern tankard toasts, and magical Sea Wonder discovery fanfares.
  */
 export class NavalAudio {
   private ctx: AudioContext | null = null;
@@ -593,6 +593,122 @@ export class NavalAudio {
       brightSine.start(start);
       warmTri.stop(start + dur + 0.02);
       brightSine.stop(start + dur * 0.68);
+    });
+  }
+
+  public playDiscoveryFanfare(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+
+    // 1. Warm triumphant brass-like swell (C4 + G4 fifth)
+    const brassNotes = [
+      { freq: 261.63, gain: 0.068 }, // C4
+      { freq: 392.0, gain: 0.055 }, // G4
+    ];
+    const brassFilter = this.ctx.createBiquadFilter();
+    brassFilter.type = 'lowpass';
+    brassFilter.Q.value = 1.6;
+    brassFilter.frequency.setValueAtTime(300, t);
+    brassFilter.frequency.linearRampToValueAtTime(1180, t + 0.34);
+    brassFilter.frequency.exponentialRampToValueAtTime(480, t + 1.48);
+
+    const brassBus = this.ctx.createGain();
+    brassBus.gain.setValueAtTime(0.001, t);
+    brassBus.gain.linearRampToValueAtTime(1.0, t + 0.24);
+    brassBus.gain.setValueAtTime(0.9, t + 0.65);
+    brassBus.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
+
+    brassFilter.connect(brassBus);
+    brassBus.connect(this.masterGain);
+
+    brassNotes.forEach(({ freq, gain }) => {
+      if (!this.ctx) return;
+      const saw = this.ctx.createOscillator();
+      saw.type = 'sawtooth';
+      saw.frequency.value = freq;
+
+      const tri = this.ctx.createOscillator();
+      tri.type = 'triangle';
+      tri.frequency.value = freq * 1.003; // subtle warm chorus detune
+
+      const voiceGain = this.ctx.createGain();
+      voiceGain.gain.value = gain;
+
+      saw.connect(voiceGain);
+      tri.connect(voiceGain);
+      voiceGain.connect(brassFilter);
+
+      saw.start(t);
+      tri.start(t);
+      saw.stop(t + 1.54);
+      tri.stop(t + 1.54);
+    });
+
+    // 2. Shimmering harp-like ascending pentatonic arpeggio (C5 -> D5 -> E5 -> G5 -> A5 -> C6 -> E6)
+    const harpNotes = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1318.51];
+
+    const delay1 = this.ctx.createDelay(0.5);
+    delay1.delayTime.value = 0.15;
+    const delay2 = this.ctx.createDelay(0.5);
+    delay2.delayTime.value = 0.18;
+    const shimmerLp = this.ctx.createBiquadFilter();
+    shimmerLp.type = 'lowpass';
+    shimmerLp.frequency.value = 2900;
+    const wet1 = this.ctx.createGain();
+    wet1.gain.value = 0.24;
+    const wet2 = this.ctx.createGain();
+    wet2.gain.value = 0.11;
+
+    delay1.connect(shimmerLp);
+    shimmerLp.connect(wet1);
+    wet1.connect(this.masterGain);
+    shimmerLp.connect(delay2);
+    delay2.connect(wet2);
+    wet2.connect(this.masterGain);
+
+    harpNotes.forEach((freq, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + 0.03 + i * 0.075;
+      const isCrown = i >= harpNotes.length - 2;
+      const dur = isCrown ? 0.92 : 0.62;
+
+      // Plucked string body (triangle) + airy harmonic overtone (sine 2x)
+      const bodyOsc = this.ctx.createOscillator();
+      bodyOsc.type = 'triangle';
+      bodyOsc.frequency.value = freq;
+
+      const overtoneOsc = this.ctx.createOscillator();
+      overtoneOsc.type = 'sine';
+      overtoneOsc.frequency.value = freq * 2;
+
+      const pluckFilter = this.ctx.createBiquadFilter();
+      pluckFilter.type = 'lowpass';
+      pluckFilter.frequency.setValueAtTime(Math.min(6000, freq * 4.5), start);
+      pluckFilter.frequency.exponentialRampToValueAtTime(Math.max(900, freq * 1.4), start + dur * 0.75);
+
+      const bodyGain = this.ctx.createGain();
+      bodyGain.gain.setValueAtTime(0.001, start);
+      bodyGain.gain.linearRampToValueAtTime(isCrown ? 0.145 : 0.125, start + 0.01);
+      bodyGain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+      const overtoneGain = this.ctx.createGain();
+      overtoneGain.gain.setValueAtTime(0.001, start);
+      overtoneGain.gain.linearRampToValueAtTime(0.048, start + 0.008);
+      overtoneGain.gain.exponentialRampToValueAtTime(0.001, start + dur * 0.55);
+
+      bodyOsc.connect(pluckFilter);
+      pluckFilter.connect(bodyGain);
+      overtoneOsc.connect(overtoneGain);
+
+      bodyGain.connect(this.masterGain);
+      overtoneGain.connect(this.masterGain);
+      bodyGain.connect(delay1);
+      overtoneGain.connect(delay1);
+
+      bodyOsc.start(start);
+      overtoneOsc.start(start);
+      bodyOsc.stop(start + dur + 0.03);
+      overtoneOsc.stop(start + dur * 0.58);
     });
   }
 

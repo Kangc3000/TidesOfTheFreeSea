@@ -174,6 +174,31 @@ export interface WhirlpoolDef {
   strength: number;
 }
 
+export type SeaWonderKind =
+  | 'golden_buoy'
+  | 'shuntian_arch'
+  | 'jade_torii'
+  | 'frost_spire'
+  | 'sunken_galleon'
+  | 'coral_atoll'
+  | 'sword_pillar'
+  | 'abyssal_arch';
+
+export interface SeaWonderDef {
+  id: string;
+  kind: SeaWonderKind;
+  name: LocalizedText;
+  region: LocalizedText;
+  lore: LocalizedText;
+  x: number;
+  z: number;
+  discoveryRadius: number;
+  rewardSilver: number;
+  rewardNotoriety: number;
+  rewardDemonCores?: number;
+  accentColor: number;
+}
+
 export interface QuestDef {
   id: string;
   kind: 'trade' | 'bounty' | 'discovery';
@@ -306,7 +331,8 @@ export type WorldEventKind =
   | 'weather_change'
   | 'market_boom'
   | 'sea_encounter'
-  | 'encounter_clear';
+  | 'encounter_clear'
+  | 'wonder_discovered';
 
 export interface WorldEvent {
   type: WorldEventKind;
@@ -318,6 +344,7 @@ export interface WorldEvent {
   side?: BroadsideSide;
   skillId?: SectSkillId;
   portId?: string;
+  wonderId?: string;
   amount?: number;
   text?: string;
   textI18n?: LocalizedText;

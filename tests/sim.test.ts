@@ -38,6 +38,8 @@ import {
   PORT_BY_ID,
   PORTS,
   QUEST_BY_ID,
+  SEA_WONDER_BY_ID,
+  SEA_WONDERS,
   STARTER_TREASURY,
   STORY_CHAINS,
   getKingdomRank,
@@ -1708,6 +1710,135 @@ function testTavernCrewFeastMoraleBuff(): void {
   );
 }
 
+function testSeaWondersDiscoveryAndRewards(): void {
+  assert.strictEqual(SEA_WONDERS.length, 8, 'Expected exactly 8 canonical Fantatopia sea wonders');
+  assert.strictEqual(
+    Object.keys(SEA_WONDER_BY_ID).length,
+    8,
+    'SEA_WONDER_BY_ID must map all 8 sea wonders',
+  );
+
+  for (const w of SEA_WONDERS) {
+    assert.strictEqual(
+      isLandWorld(w.x, w.z),
+      false,
+      `Sea Wonder ${w.id} at (${w.x}, ${w.z}) must sit in open water`,
+    );
+    assert.ok(w.name['zh-TW'] && w.name['zh-CN'] && w.name.en, `Wonder ${w.id} must have trilingual name`);
+    assert.ok(w.lore['zh-TW'] && w.lore['zh-CN'] && w.lore.en, `Wonder ${w.id} must have trilingual lore`);
+  }
+
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  const buoy = SEA_WONDER_BY_ID['wonder_golden_buoy'];
+  assert.ok(buoy, 'wonder_golden_buoy must exist');
+
+  const player = createShip({
+    id: 'p-wonder-explorer',
+    name: 'WonderExplorer',
+    color: '#c9962a',
+    x: buoy.x + 20,
+    z: buoy.z,
+    treasuryGold: 100,
+    notoriety: 10,
+  });
+  world.ships.set(player.id, player);
+
+  const firstEvents = stepSimulation(world, 0.05);
+  assert.ok(
+    player.discoveries.includes('wonder_golden_buoy'),
+    'Player discoveries must include wonder_golden_buoy after sailing into range',
+  );
+  assert.strictEqual(
+    player.treasuryGold,
+    100 + 140,
+    'Discovering wonder_golden_buoy must award +140 silver',
+  );
+  assert.strictEqual(
+    player.notoriety,
+    10 + 25,
+    'Discovering wonder_golden_buoy must award +25 renown',
+  );
+  const wonderEvt = firstEvents.find(
+    (e) =>
+      e.type === 'wonder_discovered' &&
+      e.shipId === player.id &&
+      e.wonderId === 'wonder_golden_buoy',
+  );
+  assert.ok(wonderEvt, 'A wonder_discovered event must be emitted for wonder_golden_buoy');
+  assert.ok(
+    wonderEvt.textI18n?.['zh-TW'] && wonderEvt.textI18n?.['zh-CN'] && wonderEvt.textI18n?.en,
+    'wonder_discovered event must include trilingual textI18n',
+  );
+
+  // Subsequent ticks inside the same wonder radius must NOT double-award
+  const secondEvents = stepSimulation(world, 0.05);
+  assert.strictEqual(
+    player.treasuryGold,
+    240,
+    'Subsequent ticks inside wonder_golden_buoy must not double-award silver',
+  );
+  assert.strictEqual(
+    player.notoriety,
+    35,
+    'Subsequent ticks inside wonder_golden_buoy must not double-award renown',
+  );
+  assert.strictEqual(
+    secondEvents.some((e) => e.type === 'wonder_discovered'),
+    false,
+    'Subsequent ticks must not re-emit wonder_discovered',
+  );
+
+  // Discovering the 8th wonder grants its own rewards + Grand Explorer completion bonus (+400 silver, +60 renown)
+  const finalWonder = SEA_WONDER_BY_ID['wonder_abyssal_arch'];
+  assert.ok(finalWonder, 'wonder_abyssal_arch must exist');
+  for (const w of SEA_WONDERS) {
+    if (w.id !== finalWonder.id && !player.discoveries.includes(w.id)) {
+      player.discoveries.push(w.id);
+    }
+  }
+  assert.strictEqual(player.discoveries.length, 7, 'Player should have 7 of 8 wonders before final discovery');
+
+  const goldBeforeFinal = player.treasuryGold;
+  const renownBeforeFinal = player.notoriety;
+  const coresBeforeFinal = player.demonCores;
+
+  player.x = finalWonder.x;
+  player.z = finalWonder.z;
+  const finalEvents = stepSimulation(world, 0.05);
+
+  assert.ok(
+    player.discoveries.includes(finalWonder.id),
+    'Final wonder must be recorded in player.discoveries',
+  );
+  assert.strictEqual(
+    player.treasuryGold,
+    goldBeforeFinal + finalWonder.rewardSilver + 400,
+    'Discovering the 8th wonder must award its silver plus +400 Grand Explorer bonus',
+  );
+  assert.strictEqual(
+    player.notoriety,
+    renownBeforeFinal + finalWonder.rewardNotoriety + 60,
+    'Discovering the 8th wonder must award its renown plus +60 Grand Explorer bonus',
+  );
+  assert.strictEqual(
+    player.demonCores,
+    coresBeforeFinal + (finalWonder.rewardDemonCores ?? 0),
+    'Discovering wonder_abyssal_arch must award +1 demonCore',
+  );
+  assert.ok(
+    finalEvents.some(
+      (e) =>
+        e.type === 'wonder_discovered' &&
+        e.shipId === player.id &&
+        e.wonderId === finalWonder.id,
+    ),
+    'A wonder_discovered event must be emitted for the 8th wonder',
+  );
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -1735,4 +1866,5 @@ testBulkMarketTradeAndMaxHold();
 testGamepadRadialDeadzone();
 testGamepadPollerMappingAndEdgeTriggers();
 testTavernCrewFeastMoraleBuff();
-console.log('ALL_SIM_TESTS_PASSED (27/27)');
+testSeaWondersDiscoveryAndRewards();
+console.log('ALL_SIM_TESTS_PASSED (28/28)');

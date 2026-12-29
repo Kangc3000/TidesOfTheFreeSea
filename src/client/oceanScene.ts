@@ -5,6 +5,7 @@ import type {
   FleetFormation,
   LangCode,
   PortDef,
+  SeaWonderDef,
   SectSkillId,
   SerializedShip,
   ShipClassId,
@@ -27,7 +28,7 @@ import {
   gridToWorldZ,
   isLandCell,
 } from '../shared/fantatopiaMap';
-import { PORTS } from '../shared/worldData';
+import { PORTS, SEA_WONDERS } from '../shared/worldData';
 import type { NavalAudio } from './audio';
 import { createSceneTextures, type SceneTexturePack } from './sceneTextures';
 import { buildDetailedPort } from './portBuilder';
@@ -119,6 +120,21 @@ interface WhirlpoolVisual {
   midDisc: THREE.Mesh;
   innerFunnel: THREE.Mesh;
   foamMotes: { mesh: THREE.Mesh; angle: number; radiusRatio: number; speed: number }[];
+}
+
+interface WonderVisual {
+  def: SeaWonderDef;
+  root: THREE.Group;
+  ringMesh: THREE.Mesh;
+  ringMat: THREE.MeshBasicMaterial;
+  ringBaseOpacity: number;
+  glowSprite: THREE.Sprite;
+  glowMat: THREE.SpriteMaterial;
+  glowBaseScale: number;
+  orbitGroup: THREE.Object3D | null;
+  orbitSpeed: number;
+  bobTargets: { obj: THREE.Object3D; baseY: number; amp: number; speed: number; phase: number }[];
+  phase: number;
 }
 
 interface SeagullRig {
@@ -697,6 +713,8 @@ export class OceanScene {
   private readonly starboardArcMat: THREE.MeshBasicMaterial;
 
   private readonly worldGeoGroup = new THREE.Group();
+  private readonly wonderGroup = new THREE.Group();
+  private readonly wonderVisuals: WonderVisual[] = [];
   private ports: PortDef[] = [];
   private whirlpools: WhirlpoolDef[] = [];
   private lang: LangCode = 'zh-TW';
@@ -1125,6 +1143,10 @@ export class OceanScene {
 
     // Real 3D Fantatopia Continents, Inland Mountain Ranges & Reef Sea-Stacks (3 draw calls total)
     this.buildFantatopiaTerrain();
+
+    // 8 Luminous 3D Open-Sea Wonder Landmarks (persistent alongside terrain)
+    this.scene.add(this.wonderGroup);
+    this.buildSeaWonders();
 
     // World geography container (ports, whirlpools, seagulls)
     this.scene.add(this.worldGeoGroup);
@@ -2004,6 +2026,46 @@ export class OceanScene {
         }
         break;
       }
+      case 'wonder_discovered': {
+        // Celebratory golden-jade landmark discovery burst + luminous flash
+        this.spawnLightPillar(evt.x, evt.z, 0xffd86b, 6.5, 14, 215, 2.4, 0.78, 2.05);
+        this.spawnLightPillar(evt.x, evt.z, 0x3ef0a5, 3.8, 8.5, 195, 2.0, 0.72, 1.8);
+        this.spawnTransientRing(evt.x, 2.4, evt.z, 0xffd86b, 10, 92, 1.55);
+        this.spawnTransientRing(evt.x, 2.9, evt.z, 0x3ef0a5, 8, 70, 1.35);
+        this.spawnBurst(evt.x, 18, evt.z, 30, this.goldBurstMat, 30, 1.4, 0.25, -5);
+        this.spawnBurst(evt.x, 18, evt.z, 24, this.jadeBurstMat, 26, 1.25, 0.22, -6);
+        for (let i = 0; i < 14; i++) {
+          const ang = (i / 14) * Math.PI * 2 + Math.random() * 0.28;
+          const spd = 8 + Math.random() * 14;
+          const isGold = i % 2 === 0;
+          this.spawnSoftPuff(
+            evt.x + Math.cos(ang) * 3.5,
+            18 + (Math.random() - 0.5) * 4,
+            evt.z + Math.sin(ang) * 3.5,
+            Math.cos(ang) * spd,
+            6 + Math.random() * 10,
+            Math.sin(ang) * spd,
+            1.15 + Math.random() * 0.55,
+            3.4,
+            9.5,
+            0.88,
+            isGold ? 0xffd86b : 0x3ef0a5,
+            -2.5,
+            (Math.random() - 0.5) * 1.8,
+            1.1,
+            true
+          );
+        }
+        this.triggerCombatFlash(evt.x, 22, evt.z, 0xffd86b, 58);
+        if (isMe) {
+          this.audio?.playBank();
+          this.audio?.playRelicChime();
+          this.addTrauma(0.24);
+          this.flashScreen('rgba(255, 224, 120, 0.24)');
+          if (msg) this.callbacks.onCallout?.(msg, 'discovery');
+        }
+        break;
+      }
       case 'boss_pulse': {
         // Huge expanding frost-cyan shockwave ring on the ocean surface (radius 10 -> 165)
         this.spawnTransientRing(evt.x, 1.9, evt.z, 0x56f6ff, 10, 165, 1.35);
@@ -2834,6 +2896,693 @@ export class OceanScene {
       group.add(puff);
     }
     return group;
+  }
+
+  private buildSeaWonders(): void {
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6f747a, roughness: 0.88, metalness: 0.06 });
+    const darkRockMat = new THREE.MeshStandardMaterial({ color: 0x3e444c, roughness: 0.92, metalness: 0.05 });
+    const bronzeMat = new THREE.MeshStandardMaterial({ color: 0xc89a42, roughness: 0.36, metalness: 0.78 });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xf6c94d,
+      emissive: 0x5c3c06,
+      emissiveIntensity: 0.35,
+      roughness: 0.28,
+      metalness: 0.85,
+    });
+    const jadeTileMat = new THREE.MeshStandardMaterial({
+      color: 0x1d8a74,
+      emissive: 0x093a30,
+      emissiveIntensity: 0.28,
+      roughness: 0.42,
+      metalness: 0.18,
+    });
+    const vermilionMat = new THREE.MeshStandardMaterial({ color: 0xc92c24, roughness: 0.52, metalness: 0.08 });
+    const lacquerMat = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.34, metalness: 0.22 });
+    const timberMat = new THREE.MeshStandardMaterial({ color: 0x4b3525, roughness: 0.88, metalness: 0.04 });
+    const sailMat = new THREE.MeshStandardMaterial({
+      color: 0x9aa39a,
+      roughness: 0.95,
+      metalness: 0.0,
+      side: THREE.DoubleSide,
+    });
+    const ivoryMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd1, roughness: 0.58, metalness: 0.08 });
+
+    SEA_WONDERS.forEach((wonder, idx) => {
+      const root = new THREE.Group();
+      root.position.set(wonder.x, 0, wonder.z);
+
+      let orbitGroup: THREE.Object3D | null = null;
+      let orbitSpeed = 0.55;
+      const bobTargets: { obj: THREE.Object3D; baseY: number; amp: number; speed: number; phase: number }[] = [];
+      let glowY = 30;
+      let glowBaseScale = 36;
+
+      switch (wonder.kind) {
+        case 'golden_buoy': {
+          // Carved octagonal stone sea-plinth
+          const plinth = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 13.5, 7.5, 8), stoneMat);
+          plinth.position.y = 2.0;
+          plinth.castShadow = true;
+          plinth.receiveShadow = true;
+          root.add(plinth);
+
+          const rim = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 10.8, 2.2, 8), stoneMat);
+          rim.position.y = 6.5;
+          root.add(rim);
+
+          const baseRing = new THREE.Mesh(new THREE.TorusGeometry(9.6, 0.55, 8, 24), bronzeMat);
+          baseRing.rotation.x = Math.PI / 2;
+          baseRing.position.y = 7.4;
+          root.add(baseRing);
+
+          // Gilded bronze tripod legs converging to upper crown
+          for (let i = 0; i < 3; i++) {
+            const a = (i / 3) * Math.PI * 2;
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.35, 22, 8), bronzeMat);
+            leg.position.set(Math.cos(a) * 5.6, 17.2, Math.sin(a) * 5.6);
+            leg.rotation.z = Math.cos(a) * 0.24;
+            leg.rotation.x = -Math.sin(a) * 0.24;
+            leg.castShadow = true;
+            root.add(leg);
+          }
+
+          const midRing = new THREE.Mesh(new THREE.TorusGeometry(6.0, 0.42, 8, 24), goldMat);
+          midRing.rotation.x = Math.PI / 2;
+          midRing.position.y = 16.5;
+          root.add(midRing);
+
+          const crownDeck = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 6.2, 1.8, 8), bronzeMat);
+          crownDeck.position.y = 26.8;
+          root.add(crownDeck);
+
+          // Hanging golden bell
+          const bellGroup = new THREE.Group();
+          bellGroup.position.y = 21.2;
+          const bellBody = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 3.4, 5.2, 14), goldMat);
+          bellBody.castShadow = true;
+          bellGroup.add(bellBody);
+          const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 8), bronzeMat);
+          clapper.position.y = -2.8;
+          bellGroup.add(clapper);
+          root.add(bellGroup);
+          bobTargets.push({ obj: bellGroup, baseY: 21.2, amp: 0.65, speed: 1.7, phase: idx * 1.1 });
+
+          // Glowing lantern dome & spire
+          const domeMat = new THREE.MeshStandardMaterial({
+            color: 0xffe48a,
+            emissive: 0xffb830,
+            emissiveIntensity: 1.65,
+            roughness: 0.2,
+            metalness: 0.1,
+          });
+          const dome = new THREE.Mesh(new THREE.SphereGeometry(3.8, 16, 12), domeMat);
+          dome.position.y = 30.8;
+          root.add(dome);
+
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(4.4, 3.8, 8), goldMat);
+          cap.position.y = 35.4;
+          root.add(cap);
+
+          const spire = new THREE.Mesh(new THREE.ConeGeometry(0.9, 5.2, 8), goldMat);
+          spire.position.y = 39.5;
+          root.add(spire);
+
+          glowY = 32;
+          glowBaseScale = 40;
+          break;
+        }
+
+        case 'shuntian_arch': {
+          // Twin imperial stone sea-pillars
+          for (const side of [-1, 1]) {
+            const px = side * 14.5;
+            const base = new THREE.Mesh(new THREE.BoxGeometry(9.5, 8.5, 9.5), stoneMat);
+            base.position.set(px, 2.2, 0);
+            base.castShadow = true;
+            base.receiveShadow = true;
+            root.add(base);
+
+            const col = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.1, 29, 12), stoneMat);
+            col.position.set(px, 20.5, 0);
+            col.castShadow = true;
+            root.add(col);
+
+            const collarBot = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.8, 1.8, 12), goldMat);
+            collarBot.position.set(px, 7.2, 0);
+            root.add(collarBot);
+
+            const collarTop = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 2.9, 2.0, 12), goldMat);
+            collarTop.position.set(px, 34.5, 0);
+            root.add(collarTop);
+
+            // Curved jade-tiled pagoda cap atop each pillar
+            const capRoof = new THREE.Mesh(new THREE.ConeGeometry(6.8, 4.8, 4), jadeTileMat);
+            capRoof.rotation.y = Math.PI / 4;
+            capRoof.position.set(px, 37.8, 0);
+            capRoof.castShadow = true;
+            root.add(capRoof);
+
+            const capFinial = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), goldMat);
+            capFinial.position.set(px, 40.6, 0);
+            root.add(capFinial);
+          }
+
+          // Gilded crossbeam arch & imperial jade roof
+          const lowerBeam = new THREE.Mesh(new THREE.BoxGeometry(36, 3.0, 4.0), goldMat);
+          lowerBeam.position.y = 26.8;
+          lowerBeam.castShadow = true;
+          root.add(lowerBeam);
+
+          const upperBeam = new THREE.Mesh(new THREE.BoxGeometry(31, 2.0, 3.0), bronzeMat);
+          upperBeam.position.y = 31.6;
+          root.add(upperBeam);
+
+          const plaqueMat = new THREE.MeshStandardMaterial({
+            color: 0xffdc70,
+            emissive: 0xd69618,
+            emissiveIntensity: 0.9,
+            roughness: 0.3,
+            metalness: 0.75,
+          });
+          const plaque = new THREE.Mesh(new THREE.BoxGeometry(7.8, 4.4, 4.4), plaqueMat);
+          plaque.position.y = 29.2;
+          root.add(plaque);
+
+          const centerRoof = new THREE.Mesh(new THREE.ConeGeometry(13.5, 5.4, 4), jadeTileMat);
+          centerRoof.rotation.y = Math.PI / 4;
+          centerRoof.scale.set(1.45, 1.0, 0.52);
+          centerRoof.position.y = 35.8;
+          centerRoof.castShadow = true;
+          root.add(centerRoof);
+
+          const ridgeOrnament = new THREE.Mesh(new THREE.BoxGeometry(16.5, 1.2, 1.4), goldMat);
+          ridgeOrnament.position.y = 38.4;
+          root.add(ridgeOrnament);
+
+          glowY = 31;
+          glowBaseScale = 44;
+          break;
+        }
+
+        case 'jade_torii': {
+          // Monumental vermilion sea Torii gate
+          for (const side of [-1, 1]) {
+            const px = side * 13.5;
+            const ped = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 4.1, 5.5, 10), lacquerMat);
+            ped.position.set(px, 1.6, 0);
+            root.add(ped);
+
+            const pillar = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.5, 31, 12), vermilionMat);
+            pillar.position.set(px * 0.96, 18.8, 0);
+            pillar.rotation.z = side * 0.045;
+            pillar.castShadow = true;
+            root.add(pillar);
+          }
+
+          // Lower tie-beam (nuki) & central tablet (gakuzuka)
+          const nuki = new THREE.Mesh(new THREE.BoxGeometry(37, 2.1, 2.3), vermilionMat);
+          nuki.position.y = 24.8;
+          nuki.castShadow = true;
+          root.add(nuki);
+
+          const tablet = new THREE.Mesh(new THREE.BoxGeometry(3.4, 5.0, 2.8), lacquerMat);
+          tablet.position.y = 28.4;
+          root.add(tablet);
+
+          const tabletTrim = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.6, 3.0), goldMat);
+          tabletTrim.position.y = 28.4;
+          root.add(tabletTrim);
+
+          // Curved kasagi top lintel with upturned eaves
+          const kasagi = new THREE.Mesh(new THREE.BoxGeometry(33, 2.5, 3.4), vermilionMat);
+          kasagi.position.y = 31.8;
+          kasagi.castShadow = true;
+          root.add(kasagi);
+
+          const kasagiCap = new THREE.Mesh(new THREE.BoxGeometry(34.5, 1.35, 3.9), lacquerMat);
+          kasagiCap.position.y = 33.4;
+          root.add(kasagiCap);
+
+          for (const side of [-1, 1]) {
+            const wing = new THREE.Mesh(new THREE.BoxGeometry(7.8, 2.4, 3.4), vermilionMat);
+            wing.position.set(side * 19.2, 32.8, 0);
+            wing.rotation.z = side * 0.25;
+            root.add(wing);
+
+            const wingCap = new THREE.Mesh(new THREE.BoxGeometry(8.2, 1.3, 3.9), lacquerMat);
+            wingCap.position.set(side * 19.6, 34.4, 0);
+            wingCap.rotation.z = side * 0.25;
+            root.add(wingCap);
+
+            // Floating spirit lanterns flanking the Torii
+            const lanternGroup = new THREE.Group();
+            lanternGroup.position.set(side * 19.5, 14.5, 5.5);
+            const orbMat = new THREE.MeshStandardMaterial({
+              color: 0x9cffde,
+              emissive: 0x2df2b5,
+              emissiveIntensity: 1.7,
+              roughness: 0.2,
+              metalness: 0.05,
+            });
+            const orb = new THREE.Mesh(new THREE.SphereGeometry(2.1, 12, 10), orbMat);
+            lanternGroup.add(orb);
+            const frameTop = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.6, 4), lacquerMat);
+            frameTop.position.y = 2.4;
+            lanternGroup.add(frameTop);
+            const frameBot = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 0.9, 1.0, 6), lacquerMat);
+            frameBot.position.y = -2.2;
+            lanternGroup.add(frameBot);
+            root.add(lanternGroup);
+            bobTargets.push({
+              obj: lanternGroup,
+              baseY: 14.5,
+              amp: 1.6,
+              speed: 1.45,
+              phase: idx + side * 1.4,
+            });
+          }
+
+          glowY = 29;
+          glowBaseScale = 42;
+          break;
+        }
+
+        case 'frost_spire': {
+          // Translucent crystalline cyan ice spire & jagged frost shards
+          const iceBaseMat = new THREE.MeshStandardMaterial({
+            color: 0x8ad8f0,
+            emissive: 0x165a78,
+            emissiveIntensity: 0.35,
+            roughness: 0.24,
+            metalness: 0.12,
+          });
+          const crystalMat = new THREE.MeshPhysicalMaterial({
+            color: 0x7ef6ff,
+            emissive: 0x1ec8e8,
+            emissiveIntensity: 0.65,
+            roughness: 0.12,
+            metalness: 0.1,
+            transparent: true,
+            opacity: 0.84,
+            clearcoat: 0.9,
+          });
+
+          const shelf = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 15.5, 4.8, 9), iceBaseMat);
+          shelf.position.y = 1.2;
+          shelf.receiveShadow = true;
+          root.add(shelf);
+
+          const mainSpire = new THREE.Mesh(new THREE.ConeGeometry(6.8, 42, 6), crystalMat);
+          mainSpire.position.y = 23.0;
+          mainSpire.castShadow = true;
+          root.add(mainSpire);
+
+          for (let i = 0; i < 7; i++) {
+            const a = (i / 7) * Math.PI * 2 + 0.3;
+            const h = 13 + (i % 3) * 5.2;
+            const shard = new THREE.Mesh(new THREE.ConeGeometry(2.4 + (i % 2) * 0.9, h, 5), crystalMat);
+            shard.position.set(Math.cos(a) * 9.5, h * 0.42 + 1.5, Math.sin(a) * 9.5);
+            shard.rotation.z = -Math.cos(a) * 0.32;
+            shard.rotation.x = Math.sin(a) * 0.32;
+            root.add(shard);
+          }
+
+          // Upward icy aurora cone (slowly rotating)
+          const auroraPivot = new THREE.Group();
+          const auroraMat = new THREE.MeshBasicMaterial({
+            color: 0x62f7ff,
+            transparent: true,
+            opacity: 0.26,
+            side: THREE.DoubleSide,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          const auroraCone = new THREE.Mesh(new THREE.ConeGeometry(13.5, 48, 20, 1, true), auroraMat);
+          auroraCone.position.y = 26;
+          auroraPivot.add(auroraCone);
+          root.add(auroraPivot);
+          orbitGroup = auroraPivot;
+          orbitSpeed = 0.42;
+
+          glowY = 34;
+          glowBaseScale = 44;
+          break;
+        }
+
+        case 'sunken_galleon': {
+          // Tilted half-submerged ancient treasure galleon hull
+          const wreckGroup = new THREE.Group();
+          wreckGroup.position.y = 2.8;
+          wreckGroup.rotation.z = 0.26;
+          wreckGroup.rotation.x = -0.17;
+          root.add(wreckGroup);
+
+          const hull = new THREE.Mesh(new THREE.BoxGeometry(11.5, 8.5, 30), timberMat);
+          hull.castShadow = true;
+          hull.receiveShadow = true;
+          wreckGroup.add(hull);
+
+          const bow = new THREE.Mesh(new THREE.ConeGeometry(6.6, 12.5, 4), timberMat);
+          bow.rotation.x = Math.PI / 2;
+          bow.rotation.y = Math.PI / 4;
+          bow.position.set(0, 0.5, 20.5);
+          wreckGroup.add(bow);
+
+          const stern = new THREE.Mesh(new THREE.BoxGeometry(11.0, 7.2, 9.5), timberMat);
+          stern.position.set(0, 5.2, -11.5);
+          stern.castShadow = true;
+          wreckGroup.add(stern);
+
+          const sternTrim = new THREE.Mesh(new THREE.BoxGeometry(11.4, 1.3, 9.8), bronzeMat);
+          sternTrim.position.set(0, 8.8, -11.5);
+          wreckGroup.add(sternTrim);
+
+          // Broken main mast + yardarm + tattered sail
+          const mainMast = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.25, 24, 8), timberMat);
+          mainMast.position.set(0, 14.5, 1.5);
+          mainMast.rotation.z = 0.08;
+          mainMast.castShadow = true;
+          wreckGroup.add(mainMast);
+
+          const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 16, 8), timberMat);
+          yard.rotation.z = Math.PI / 2 - 0.14;
+          yard.position.set(0.8, 19.5, 2.2);
+          wreckGroup.add(yard);
+
+          const tatteredSail = new THREE.Mesh(new THREE.PlaneGeometry(14, 9.5, 4, 4), sailMat);
+          tatteredSail.position.set(0.8, 14.2, 2.6);
+          tatteredSail.rotation.z = -0.14;
+          wreckGroup.add(tatteredSail);
+
+          const foreMast = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 13, 8), timberMat);
+          foreMast.position.set(0, 9.2, 11.5);
+          foreMast.rotation.x = 0.22;
+          wreckGroup.add(foreMast);
+
+          // Eerie emerald ghost-lanterns
+          const ghostMat = new THREE.MeshStandardMaterial({
+            color: 0x6bffc6,
+            emissive: 0x1ee88c,
+            emissiveIntensity: 1.85,
+            roughness: 0.2,
+            metalness: 0.05,
+          });
+          const lanternCoords: [number, number, number][] = [
+            [-4.6, 12.0, -14.5],
+            [4.6, 12.0, -14.5],
+            [7.2, 18.8, 2.5],
+          ];
+          lanternCoords.forEach(([lx, ly, lz], li) => {
+            const lantern = new THREE.Mesh(new THREE.SphereGeometry(1.45, 10, 8), ghostMat);
+            lantern.position.set(lx, ly, lz);
+            wreckGroup.add(lantern);
+            bobTargets.push({ obj: lantern, baseY: ly, amp: 0.55, speed: 2.0, phase: idx + li * 1.7 });
+          });
+
+          glowY = 24;
+          glowBaseScale = 38;
+          break;
+        }
+
+        case 'coral_atoll': {
+          // Shallow translucent turquoise lagoon disc
+          const lagoonMat = new THREE.MeshBasicMaterial({
+            color: 0x1ce6d8,
+            transparent: true,
+            opacity: 0.48,
+            depthWrite: false,
+          });
+          const lagoon = new THREE.Mesh(new THREE.CylinderGeometry(23.5, 25.5, 1.0, 28), lagoonMat);
+          lagoon.position.y = 0.4;
+          root.add(lagoon);
+
+          const coralPalette = [
+            new THREE.MeshStandardMaterial({
+              color: 0xff5c97,
+              emissive: 0x7c1642,
+              emissiveIntensity: 0.55,
+              roughness: 0.45,
+              metalness: 0.05,
+            }),
+            new THREE.MeshStandardMaterial({
+              color: 0xff8a3d,
+              emissive: 0x7a2f08,
+              emissiveIntensity: 0.5,
+              roughness: 0.48,
+              metalness: 0.05,
+            }),
+            new THREE.MeshStandardMaterial({
+              color: 0x2bf2e4,
+              emissive: 0x0b6c6a,
+              emissiveIntensity: 0.65,
+              roughness: 0.35,
+              metalness: 0.08,
+            }),
+          ];
+
+          // Ring of vibrant glowing coral spires
+          for (let i = 0; i < 14; i++) {
+            const a = (i / 14) * Math.PI * 2;
+            const r = 13.5 + (i % 3) * 3.2;
+            const h = 8.5 + (i % 4) * 3.8;
+            const cMat = coralPalette[i % coralPalette.length];
+            const spire = new THREE.Mesh(new THREE.ConeGeometry(2.2 + (i % 2) * 0.8, h, 7), cMat);
+            spire.position.set(Math.cos(a) * r, h * 0.44, Math.sin(a) * r);
+            spire.rotation.z = -Math.cos(a) * 0.22;
+            spire.rotation.x = Math.sin(a) * 0.22;
+            spire.castShadow = true;
+            root.add(spire);
+
+            if (i % 2 === 0) {
+              const bulb = new THREE.Mesh(new THREE.IcosahedronGeometry(2.4, 0), coralPalette[(i + 1) % 3]);
+              bulb.position.set(Math.cos(a) * (r - 2.6), 3.0 + (i % 3) * 1.1, Math.sin(a) * (r - 2.6));
+              root.add(bulb);
+            }
+          }
+
+          // Central glowing lagoon pearl crystal
+          const pearlMat = new THREE.MeshStandardMaterial({
+            color: 0xdfffff,
+            emissive: 0x3ef5e8,
+            emissiveIntensity: 1.5,
+            roughness: 0.15,
+            metalness: 0.2,
+          });
+          const pearl = new THREE.Mesh(new THREE.OctahedronGeometry(4.0, 1), pearlMat);
+          pearl.position.y = 11.5;
+          root.add(pearl);
+          bobTargets.push({ obj: pearl, baseY: 11.5, amp: 1.5, speed: 1.6, phase: idx * 0.9 });
+
+          glowY = 18;
+          glowBaseScale = 40;
+          break;
+        }
+
+        case 'sword_pillar': {
+          // Jagged dark-basalt sea-stack rock
+          const stack = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 14.5, 18, 7), darkRockMat);
+          stack.position.y = 7.5;
+          stack.castShadow = true;
+          stack.receiveShadow = true;
+          root.add(stack);
+
+          for (let i = 0; i < 5; i++) {
+            const a = (i / 5) * Math.PI * 2 + 0.4;
+            const crag = new THREE.Mesh(new THREE.ConeGeometry(4.6, 12 + (i % 2) * 4, 5), darkRockMat);
+            crag.position.set(Math.cos(a) * 9.5, 4.5, Math.sin(a) * 9.5);
+            crag.rotation.z = -Math.cos(a) * 0.28;
+            crag.rotation.x = Math.sin(a) * 0.28;
+            root.add(crag);
+          }
+
+          // Colossal stone-and-gold ancient greatsword piercing the rock
+          const swordGroup = new THREE.Group();
+          swordGroup.position.y = 16;
+          swordGroup.rotation.z = 0.08;
+          root.add(swordGroup);
+
+          const bladeMat = new THREE.MeshStandardMaterial({
+            color: 0x9aa6b5,
+            emissive: 0x2b3648,
+            emissiveIntensity: 0.3,
+            roughness: 0.32,
+            metalness: 0.72,
+          });
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(4.6, 26, 1.25), bladeMat);
+          blade.position.y = 11;
+          blade.castShadow = true;
+          swordGroup.add(blade);
+
+          const fuller = new THREE.Mesh(new THREE.BoxGeometry(1.1, 24, 1.5), goldMat);
+          fuller.position.y = 11;
+          swordGroup.add(fuller);
+
+          const guard = new THREE.Mesh(new THREE.BoxGeometry(14.8, 2.5, 2.7), goldMat);
+          guard.position.y = 24.5;
+          guard.castShadow = true;
+          swordGroup.add(guard);
+
+          const hilt = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.25, 8.5, 8), lacquerMat);
+          hilt.position.y = 29.8;
+          swordGroup.add(hilt);
+
+          const pommelMat = new THREE.MeshStandardMaterial({
+            color: 0xffe67a,
+            emissive: 0xffb830,
+            emissiveIntensity: 1.6,
+            roughness: 0.2,
+            metalness: 0.65,
+          });
+          const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(2.4, 0), pommelMat);
+          pommel.position.y = 35.4;
+          swordGroup.add(pommel);
+
+          // Slowly orbiting golden rune ring
+          const runePivot = new THREE.Group();
+          runePivot.position.y = 29;
+          const runeRingMat = new THREE.MeshBasicMaterial({
+            color: 0xffd866,
+            transparent: true,
+            opacity: 0.78,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          const runeRing = new THREE.Mesh(new THREE.TorusGeometry(10.8, 0.36, 8, 36), runeRingMat);
+          runeRing.rotation.x = Math.PI / 2 + 0.18;
+          runePivot.add(runeRing);
+
+          const runeTabMat = new THREE.MeshBasicMaterial({
+            color: 0xfff0a0,
+            transparent: true,
+            opacity: 0.88,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2;
+            const tab = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.6, 0.35), runeTabMat);
+            tab.position.set(Math.cos(a) * 10.8, Math.sin(a) * 1.9, Math.sin(a) * 10.8);
+            tab.lookAt(0, 0, 0);
+            runePivot.add(tab);
+          }
+          root.add(runePivot);
+          orbitGroup = runePivot;
+          orbitSpeed = 0.62;
+
+          glowY = 36;
+          glowBaseScale = 44;
+          break;
+        }
+
+        case 'abyssal_arch': {
+          // Pair of massive curved ivory sea-dragon rib arches over the waves
+          for (const side of [-1, 1]) {
+            const anchor = new THREE.Mesh(new THREE.ConeGeometry(6.5, 11, 6), darkRockMat);
+            anchor.position.set(side * 18.5, 3.2, 0);
+            anchor.castShadow = true;
+            root.add(anchor);
+          }
+
+          const arch1 = new THREE.Mesh(new THREE.TorusGeometry(19.0, 2.0, 10, 28, Math.PI), ivoryMat);
+          arch1.position.set(0, 2.5, -2.8);
+          arch1.rotation.y = 0.12;
+          arch1.castShadow = true;
+          root.add(arch1);
+
+          const arch2 = new THREE.Mesh(new THREE.TorusGeometry(16.8, 1.65, 10, 26, Math.PI), ivoryMat);
+          arch2.position.set(0, 2.0, 3.2);
+          arch2.rotation.y = -0.14;
+          arch2.castShadow = true;
+          root.add(arch2);
+
+          // Dragon dorsal bone-crest spines along the primary arch
+          for (let i = 1; i <= 7; i++) {
+            const ang = (i / 8) * Math.PI;
+            const spine = new THREE.Mesh(new THREE.ConeGeometry(1.15, 5.2, 5), ivoryMat);
+            spine.position.set(Math.cos(ang) * 20.6, 2.5 + Math.sin(ang) * 20.6, -2.8);
+            spine.rotation.z = ang - Math.PI / 2;
+            root.add(spine);
+          }
+
+          // Eerie jade core glow suspended beneath the rib arch
+          const jadeCoreMat = new THREE.MeshStandardMaterial({
+            color: 0x7effd4,
+            emissive: 0x1bf29e,
+            emissiveIntensity: 1.9,
+            roughness: 0.15,
+            metalness: 0.12,
+          });
+          const jadeCore = new THREE.Mesh(new THREE.OctahedronGeometry(3.9, 1), jadeCoreMat);
+          jadeCore.position.y = 14.5;
+          root.add(jadeCore);
+          bobTargets.push({ obj: jadeCore, baseY: 14.5, amp: 1.7, speed: 1.55, phase: idx * 1.2 });
+
+          const haloPivot = new THREE.Group();
+          haloPivot.position.y = 14.5;
+          const haloMat = new THREE.MeshBasicMaterial({
+            color: 0x3ef5b8,
+            transparent: true,
+            opacity: 0.62,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          const halo = new THREE.Mesh(new THREE.TorusGeometry(7.2, 0.34, 8, 28), haloMat);
+          halo.rotation.x = Math.PI / 2 + 0.32;
+          haloPivot.add(halo);
+          root.add(haloPivot);
+          orbitGroup = haloPivot;
+          orbitSpeed = -0.75;
+
+          glowY = 18;
+          glowBaseScale = 44;
+          break;
+        }
+      }
+
+      // Gentle pulsing translucent sea-surface discovery ring tinted with wonder.accentColor
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: wonder.accentColor,
+        transparent: true,
+        opacity: 0.38,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ringMesh = new THREE.Mesh(new THREE.RingGeometry(28, 34, 32), ringMat);
+      ringMesh.rotation.x = -Math.PI / 2;
+      ringMesh.position.y = 0.95;
+      root.add(ringMesh);
+
+      // Silky luminous beacon glow sprite (brightens dramatically at dusk/night)
+      const glowMat = new THREE.SpriteMaterial({
+        map: this.texPack.softGlowMap,
+        color: wonder.accentColor,
+        transparent: true,
+        opacity: 0.34,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const glowSprite = new THREE.Sprite(glowMat);
+      glowSprite.position.y = glowY;
+      glowSprite.scale.setScalar(glowBaseScale);
+      root.add(glowSprite);
+
+      this.wonderGroup.add(root);
+      this.wonderVisuals.push({
+        def: wonder,
+        root,
+        ringMesh,
+        ringMat,
+        ringBaseOpacity: 0.38,
+        glowSprite,
+        glowMat,
+        glowBaseScale,
+        orbitGroup,
+        orbitSpeed,
+        bobTargets,
+        phase: idx * 1.17,
+      });
+    });
   }
 
   private buildFantatopiaTerrain(): void {
@@ -5548,6 +6297,29 @@ export class OceanScene {
       gull.rightWing.rotation.z = flap;
     }
 
+    // 2b. Animate 8 Luminous 3D Open-Sea Wonder Landmarks
+    const wonderNightGlow = 0.28 + this.currentNightStormFactor * 0.56;
+    const wonderScaleNightBoost = 0.88 + this.currentNightStormFactor * 0.62;
+    for (let wi = 0; wi < this.wonderVisuals.length; wi++) {
+      const wv = this.wonderVisuals[wi];
+      const ringPulse = Math.sin(t * 1.85 + wv.phase);
+      wv.ringMat.opacity = Math.min(0.85, (wv.ringBaseOpacity + this.currentNightStormFactor * 0.22) + ringPulse * 0.12);
+      const rScale = 1.0 + ringPulse * 0.035;
+      wv.ringMesh.scale.set(rScale, rScale, 1);
+
+      const glowPulse = 0.9 + Math.sin(t * 2.4 + wv.phase * 1.3) * 0.1;
+      wv.glowMat.opacity = Math.min(0.95, wonderNightGlow * glowPulse);
+      wv.glowSprite.scale.setScalar(wv.glowBaseScale * wonderScaleNightBoost * glowPulse);
+
+      if (wv.orbitGroup) {
+        wv.orbitGroup.rotation.y += dt * wv.orbitSpeed;
+      }
+      for (let bi = 0; bi < wv.bobTargets.length; bi++) {
+        const b = wv.bobTargets[bi];
+        b.obj.position.y = b.baseY + Math.sin(t * b.speed + b.phase) * b.amp;
+      }
+    }
+
     // 3. Animate 3D Whirlpools (斷魂水道)
     for (const wp of this.whirlpoolVisuals) {
       wp.outerDisc.rotation.y -= dt * 0.95;
@@ -6324,6 +7096,31 @@ export class OceanScene {
     this.renderer.domElement.removeEventListener('pointerdown', this.handlePtrDownBound);
     this.renderer.domElement.removeEventListener('wheel', this.handleWheelBound);
     this.clearWorldGeography();
+    const disposedWonderGeos = new Set<THREE.BufferGeometry>();
+    const disposedWonderMats = new Set<THREE.Material>();
+    this.wonderGroup.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        if (obj.geometry && !disposedWonderGeos.has(obj.geometry)) {
+          disposedWonderGeos.add(obj.geometry);
+          obj.geometry.dispose();
+        }
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && !disposedWonderMats.has(m)) {
+            disposedWonderMats.add(m);
+            m.dispose();
+          }
+        }
+      } else if (obj instanceof THREE.Sprite) {
+        if (obj.material && !disposedWonderMats.has(obj.material)) {
+          disposedWonderMats.add(obj.material);
+          obj.material.dispose();
+        }
+      }
+    });
+    this.wonderGroup.clear();
+    this.scene.remove(this.wonderGroup);
+    this.wonderVisuals.length = 0;
     if (this.continentMesh) {
       this.scene.remove(this.continentMesh);
       this.continentMesh.geometry.dispose();

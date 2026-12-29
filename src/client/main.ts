@@ -31,6 +31,7 @@ import {
   type PortBuildingDef,
   type PortDef,
   type QuestDef,
+  type SeaWonderDef,
   type SectSkillId,
   type SerializedShip,
   type ShipClassId,
@@ -50,6 +51,8 @@ import {
   PORTS,
   QUEST_BY_ID,
   QUESTS,
+  SEA_WONDER_BY_ID,
+  SEA_WONDERS,
   SECT_SKILLS,
   SHIP_CLASSES,
   SHIP_CLASS_ORDER,
@@ -382,6 +385,11 @@ const discoveriesCard = document.createElement('div');
 discoveriesCard.className = 'modal-card';
 tavernPanel.insertBefore(discoveriesCard, tavernPanel.firstChild);
 
+// Phase 14 (v1.4): Myriad Sea Wonders Codex section inside Tavern tab
+const wondersCodexSection = document.createElement('section');
+wondersCodexSection.className = 'wonders-codex-section';
+discoveriesCard.insertAdjacentElement('afterend', wondersCodexSection);
+
 // Phase 13 (v1.3): Tavern Crew Feast card at top of Tavern tab
 const tavernFeastCard = document.createElement('div');
 tavernFeastCard.className = 'tavern-feast-card';
@@ -496,9 +504,10 @@ let lastPreviewPortId: string | null = null;
 let lastRumorPortId: string | null = null;
 let lastAuthStatusMode: 'guest' | 'signed' | 'custom' = 'guest';
 
-// Phase 3, 6 & 9: Auto-Sail, Sea Chart & Weather HUD State
+// Phase 3, 6, 9 & 14: Auto-Sail, Sea Chart & Weather HUD State
 type AutoSailTarget =
   | { kind: 'port'; portId: string }
+  | { kind: 'wonder'; wonderId: string }
   | { kind: 'boss' }
   | { kind: 'serpent' }
   | { kind: 'encounter' };
@@ -1697,6 +1706,10 @@ function sendInput(extra: Record<string, unknown> = {}): void {
         rudder = 0;
         pushCallout(t(currentLang, 'autoSailArrived', { target: resolved.name }), 'info');
         cancelAutoSail(true);
+      } else if (autoSailTarget.kind === 'wonder' && dist <= 135) {
+        rudder = 0;
+        pushCallout(t(currentLang, 'autoSailArrived', { target: resolved.name }), 'info');
+        cancelAutoSail(true);
       }
 
       if (autoSailTarget && dist > 1) {
@@ -2355,6 +2368,7 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     me.visitedEvents.join(','),
     me.activeQuestId ?? '',
     me.questProgress,
+    me.discoveries?.length ?? 0,
     me.discoveries.join(','),
     me.demonCores,
     me.inSafeHarbor ? 1 : 0,
@@ -2454,6 +2468,7 @@ function renderPortModalIfDirty(force = false): void {
     case 'tavern':
       renderTavernFeastCard(me);
       renderDiscoveriesCard(me);
+      renderWondersCodex(me);
       break;
   }
 }
@@ -3622,6 +3637,101 @@ function renderDiscoveriesCard(me: SerializedShip): void {
   discoveriesCard.appendChild(row);
 }
 
+function renderWondersCodex(me: SerializedShip): void {
+  const discoveries = me.discoveries ?? [];
+  const chartedCount = SEA_WONDERS.filter((w) => discoveries.includes(w.id)).length;
+  const allCharted = chartedCount === SEA_WONDERS.length;
+
+  wondersCodexSection.innerHTML = '';
+
+  const header = document.createElement('div');
+  header.className = 'wonders-codex-header';
+
+  const titleWrap = document.createElement('div');
+  const h3 = document.createElement('h3');
+  h3.textContent = t(currentLang, 'wondersTitle');
+  const subtitle = document.createElement('p');
+  subtitle.textContent = t(currentLang, 'wondersSubtitle');
+  titleWrap.append(h3, subtitle);
+
+  const metaWrap = document.createElement('div');
+  metaWrap.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+  const counterBadge = document.createElement('span');
+  counterBadge.className = allCharted ? 'badge badge-harbor' : 'ship-chip';
+  counterBadge.textContent = `${chartedCount} / ${SEA_WONDERS.length}`;
+  metaWrap.appendChild(counterBadge);
+
+  if (allCharted) {
+    const grandBadge = document.createElement('span');
+    grandBadge.className = 'badge badge-harbor';
+    grandBadge.textContent = t(currentLang, 'wonderGrandExplorer');
+    metaWrap.appendChild(grandBadge);
+  }
+
+  header.append(titleWrap, metaWrap);
+  wondersCodexSection.appendChild(header);
+
+  const grid = document.createElement('div');
+  grid.className = 'wonders-codex-grid';
+
+  for (const w of SEA_WONDERS) {
+    const charted = discoveries.includes(w.id);
+    const card = document.createElement('article');
+    card.className = `wonder-card ${charted ? 'is-charted' : 'is-uncharted'}`;
+
+    const head = document.createElement('div');
+    head.className = 'wonder-card-head';
+    const title = document.createElement('h4');
+    title.className = 'wonder-card-title';
+    title.textContent = `${charted ? '★' : '✦'} ${loc(w.name, currentLang)}`;
+    const regionBadge = document.createElement('span');
+    regionBadge.className = charted ? 'badge badge-harbor' : 'ship-chip';
+    regionBadge.textContent = loc(w.region, currentLang);
+    head.append(title, regionBadge);
+
+    const lore = document.createElement('p');
+    lore.className = 'wonder-card-lore';
+    if (charted) {
+      lore.textContent = loc(w.lore, currentLang);
+    } else {
+      const corePreview = w.rewardDemonCores
+        ? ` · +${w.rewardDemonCores} ${t(currentLang, 'hud_demon_cores')}`
+        : '';
+      const hintText = lt(
+        '海域深處流傳的秘境奇景，親自航抵即可解鎖完整誌異。',
+        '海域深处流传的秘境奇景，亲自航抵即可解锁完整志异。',
+        'A legendary landmark shrouded in open-sea mist—sail close to chart its full chronicle.',
+      );
+      lore.textContent = `${hintText} (+${w.rewardSilver} ${t(currentLang, 'unit_tael')} · +${w.rewardNotoriety} ${t(currentLang, 'repLabel')}${corePreview})`;
+    }
+
+    const foot = document.createElement('div');
+    foot.className = 'wonder-card-foot';
+    const statusBadge = document.createElement('span');
+    statusBadge.className = charted ? 'badge badge-harbor' : 'ship-chip';
+    statusBadge.textContent = charted
+      ? t(currentLang, 'wonderCharted')
+      : t(currentLang, 'wonderUncharted');
+
+    const sailBtn = document.createElement('button');
+    sailBtn.type = 'button';
+    sailBtn.className = 'btn btn-xs btn-secondary';
+    sailBtn.dataset.wonderSail = w.id;
+    sailBtn.textContent = t(currentLang, 'wonderPlotCourse');
+    sailBtn.addEventListener('click', () => {
+      closePortModal();
+      startAutoSail({ kind: 'wonder', wonderId: w.id });
+      pushCallout(`🧭 ${t(currentLang, 'wonderPlotCourse')}：${loc(w.name, currentLang)}`, 'info');
+    });
+
+    foot.append(statusBadge, sailBtn);
+    card.append(head, lore, foot);
+    grid.appendChild(card);
+  }
+
+  wondersCodexSection.appendChild(grid);
+}
+
 // ---------------------------------------------------------------------------
 // Live HUD Update & Minimap
 // ---------------------------------------------------------------------------
@@ -4237,6 +4347,37 @@ function drawMinimap(snap: WorldSnapshot, me: SerializedShip | null): void {
     minimapCtx.fillText(labelText, labelX, labelY);
   }
 
+  // Phase 14 (v1.4): Nearby Open-Sea Wonders (subtle teal/gold diamond markers)
+  for (const wonder of SEA_WONDERS) {
+    const wx = toPx(wonder.x);
+    const wy = toPy(wonder.z);
+    if (wx < -12 || wx > w + 12 || wy < -12 || wy > h + 12) continue;
+    const charted = discoveries.includes(wonder.id);
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.005 + wonder.x * 0.002);
+    minimapCtx.save();
+    minimapCtx.translate(wx, wy);
+    minimapCtx.strokeStyle = charted
+      ? 'rgba(255, 216, 107, 0.7)'
+      : `rgba(94, 242, 255, ${(0.45 + pulse * 0.45).toFixed(2)})`;
+    minimapCtx.lineWidth = 1.1;
+    minimapCtx.beginPath();
+    minimapCtx.arc(0, 0, charted ? 5.6 : 5.2 + pulse * 2.2, 0, Math.PI * 2);
+    minimapCtx.stroke();
+
+    minimapCtx.fillStyle = charted ? '#ffd86b' : '#5ef2ff';
+    minimapCtx.strokeStyle = charted ? '#78350f' : '#0f766e';
+    minimapCtx.lineWidth = 1.1;
+    minimapCtx.beginPath();
+    minimapCtx.moveTo(0, -4.2);
+    minimapCtx.lineTo(4.2, 0);
+    minimapCtx.lineTo(0, 4.2);
+    minimapCtx.lineTo(-4.2, 0);
+    minimapCtx.closePath();
+    minimapCtx.fill();
+    minimapCtx.stroke();
+    minimapCtx.restore();
+  }
+
   // Chests, Relics & Northern Demon Cores
   for (const c of snap.chests) {
     const cx = toPx(c.x);
@@ -4702,6 +4843,28 @@ function processSnapshotEvents(events: WorldEvent[]): void {
         audio.playRelicChime();
         break;
       }
+      case 'wonder_discovered': {
+        if (ev.shipId === myPlayerId) {
+          audio.playDiscoveryFanfare();
+          triggerHaptic(24);
+          if (!ev.textI18n && !ev.text) {
+            const wonder = ev.wonderId ? SEA_WONDER_BY_ID[ev.wonderId] : null;
+            if (wonder) {
+              pushCallout(`★ ${loc(wonder.name, currentLang)}`, 'discovery');
+            }
+          }
+          if (typeof ev.amount === 'number' && ev.amount > 0) {
+            spawnFloatingFx(
+              ev.x,
+              ev.y + 10,
+              ev.z,
+              `★ +${Math.round(ev.amount)} ${t(currentLang, 'unit_tael')}`,
+              'relic',
+            );
+          }
+        }
+        break;
+      }
     }
   }
 }
@@ -4714,6 +4877,11 @@ function resolveAutoSailTarget(
     const port = PORT_BY_ID[target.portId];
     if (!port) return null;
     return { x: port.x, z: port.z, name: loc(port.name, currentLang), port, boss: null };
+  }
+  if (target.kind === 'wonder') {
+    const wonder = SEA_WONDER_BY_ID[target.wonderId];
+    if (!wonder) return null;
+    return { x: wonder.x, z: wonder.z, name: loc(wonder.name, currentLang), port: null, boss: null };
   }
   if (target.kind === 'encounter') {
     const enc = lastSnapshot?.seaEncounter;
@@ -4839,6 +5007,7 @@ function renderSeaChartLegend(): void {
     { color: '#10b981', label: t(currentLang, 'seaChartLegendSerpent'), shape: 'diamond' },
     { color: '#f87171', label: t(currentLang, 'seaChartLegendEncounter'), shape: 'ring' },
     { color: '#f59e0b', label: t(currentLang, 'seaChartLegendRelic') },
+    { color: '#5ef2ff', label: t(currentLang, 'chartLegendWonder'), shape: 'diamond' },
     { color: '#3b82f6', label: t(currentLang, 'seaChartLegendWhirlpool'), shape: 'ring' },
   ];
   seaChartLegend.innerHTML = items
@@ -4969,6 +5138,43 @@ function renderSeaChartInspector(): void {
       enc.rewardRep
     } ${escapeHtml(t(currentLang, 'repLabel'))}</span></div></div>`;
     seaChartSailBtn.textContent = t(currentLang, 'encounterSetCourse');
+    return;
+  }
+
+  if (selectedChartTarget.kind === 'wonder') {
+    const wonder: SeaWonderDef | undefined = SEA_WONDER_BY_ID[selectedChartTarget.wonderId];
+    if (!wonder) {
+      selectedChartTarget = null;
+      seaChartEmptyHint.textContent = t(currentLang, 'seaChartClickPort');
+      seaChartEmptyHint.classList.remove('hidden');
+      seaChartDetail.classList.add('hidden');
+      return;
+    }
+    const charted = Boolean(me?.discoveries?.includes(wonder.id));
+    seaChartEmptyHint.classList.add('hidden');
+    seaChartDetail.classList.remove('hidden');
+
+    chartPortName.textContent = `${charted ? '★' : '✦'} ${loc(wonder.name, currentLang)}`;
+    chartPortKingdom.textContent = loc(wonder.region, currentLang);
+    chartPortKingdom.className = charted ? 'badge badge-harbor' : 'ship-chip';
+    chartPortBlurb.textContent = charted
+      ? loc(wonder.lore, currentLang)
+      : t(currentLang, 'wonderUncharted');
+
+    const distZhang = me ? Math.round(Math.hypot(wonder.x - me.x, wonder.z - me.z) / 12) : 0;
+    chartPortDist.textContent = `${t(currentLang, 'seaChartDistance')}：${distZhang} ${t(
+      currentLang,
+      'seaChartUnitZhang',
+    )}`;
+    chartProfitBox.innerHTML = '';
+    chartGoodsSections.innerHTML = `<div class="chart-goods-group"><h4>${escapeHtml(
+      charted ? t(currentLang, 'wonderCharted') : t(currentLang, 'wonderUncharted'),
+    )}</h4><div class="chart-goods-pills"><span class="chart-good-pill specialty">💰 +${
+      wonder.rewardSilver
+    } ${escapeHtml(t(currentLang, 'unit_tael'))}</span><span class="chart-good-pill specialty">🏅 +${
+      wonder.rewardNotoriety
+    } ${escapeHtml(t(currentLang, 'repLabel'))}</span></div></div>`;
+    seaChartSailBtn.textContent = t(currentLang, 'wonderPlotCourse');
     return;
   }
 
@@ -5144,6 +5350,18 @@ function handleSeaChartClick(e: MouseEvent): void {
       selectedChartTarget = { kind: 'boss' };
       renderSeaChartInspector();
       drawSeaChart(lastSnapshot ?? createFallbackSnapshot(), lastSelfShip);
+      return;
+    }
+  }
+
+  // Check Open-Sea Wonders (within 20px) — immediately plot Auto-Sail course
+  for (const wonder of SEA_WONDERS) {
+    const wx = seaChartToPx(wonder.x);
+    const wy = seaChartToPy(wonder.z);
+    if (Math.hypot(cx - wx, cy - wy) <= 20) {
+      selectedChartTarget = { kind: 'wonder', wonderId: wonder.id };
+      startAutoSail({ kind: 'wonder', wonderId: wonder.id });
+      pushCallout(`🧭 ${t(currentLang, 'wonderPlotCourse')}：${loc(wonder.name, currentLang)}`, 'info');
       return;
     }
   }
@@ -5426,6 +5644,74 @@ function drawSeaChart(snap: WorldSnapshot, me: SerializedShip | null): void {
     ctx.fillRect(px - tw / 2 - 4, labelY - 1, tw + 8, 15);
     ctx.fillStyle = isSelected ? '#991b1b' : '#2d1a0b';
     ctx.fillText(label, px, labelY);
+    ctx.restore();
+  }
+
+  // 7b. Phase 14 (v1.4): 8 Open-Sea Wonders (★ gold if charted, pulsing ✦ teal-cyan if uncharted)
+  for (const wonder of SEA_WONDERS) {
+    const wx = seaChartToPx(wonder.x);
+    const wy = seaChartToPy(wonder.z);
+    const charted = discoveries.includes(wonder.id);
+    const isAutoWonder = autoSailTarget?.kind === 'wonder' && autoSailTarget.wonderId === wonder.id;
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.005 + wonder.x * 0.002);
+
+    ctx.save();
+    ctx.translate(wx, wy);
+
+    if (isAutoWonder) {
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (charted) {
+      ctx.fillStyle = 'rgba(255, 216, 107, 0.22)';
+      ctx.strokeStyle = 'rgba(217, 155, 38, 0.78)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = 'bold 14px "Noto Serif TC", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = '#5c3408';
+      ctx.strokeText('★', 0, 0.5);
+      ctx.fillStyle = '#ffd86b';
+      ctx.fillText('★', 0, 0.5);
+
+      const shortLabel = loc(wonder.name, currentLang);
+      ctx.font = 'bold 9.5px "Noto Serif TC", system-ui, sans-serif';
+      ctx.textBaseline = 'top';
+      const tw = ctx.measureText(shortLabel).width;
+      const ly = wy > h - 42 ? -22 : 12;
+      ctx.fillStyle = 'rgba(246, 236, 212, 0.86)';
+      ctx.fillRect(-tw / 2 - 3, ly - 1, tw + 6, 12.5);
+      ctx.fillStyle = '#78350f';
+      ctx.fillText(shortLabel, 0, ly);
+    } else {
+      ctx.fillStyle = `rgba(94, 242, 255, ${(0.14 + pulse * 0.14).toFixed(2)})`;
+      ctx.strokeStyle = `rgba(14, 165, 183, ${(0.52 + pulse * 0.42).toFixed(2)})`;
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.arc(0, 0, 9.5 + pulse * 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = 'bold 14px "Noto Serif TC", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = '#0f4c5c';
+      ctx.strokeText('✦', 0, 0.5);
+      ctx.fillStyle = '#5ef2ff';
+      ctx.fillText('✦', 0, 0.5);
+    }
+
     ctx.restore();
   }
 

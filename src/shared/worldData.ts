@@ -8,6 +8,7 @@ import type {
   MarketEventState,
   PortDef,
   QuestDef,
+  SeaWonderDef,
   SectSkillDef,
   SectSkillId,
   ShipClassDef,
@@ -3618,4 +3619,218 @@ export const PORT_RUMORS: Record<string, LocalizedText[]> = {
     },
   ],
 };
+
+// ---------------------------------------------------------------------------
+// 14. Open-Sea Wonders (萬洋八大海上奇觀)
+// ---------------------------------------------------------------------------
+
+export const SEA_WONDERS: SeaWonderDef[] = [
+  {
+    id: 'wonder_golden_buoy',
+    kind: 'golden_buoy',
+    name: {
+      'zh-TW': '金鼎萬商古燈塔',
+      'zh-CN': '金鼎万商古灯塔',
+      en: 'Ancient Golden-Tripod Sea Beacon',
+    },
+    region: {
+      'zh-TW': '商業共和・金鼎東外海',
+      'zh-CN': '商业共和・金鼎东外海',
+      en: 'Merchant Republic — East Jinding Waters',
+    },
+    lore: {
+      'zh-TW': '商業共和立國初年所鑄的巨型青銅三足鼎燈標，頂端長明琉璃火為萬國商船指引金鼎方孔內海的歸航之路。',
+      'zh-CN': '商业共和立国初年所铸的巨型青铜三足鼎灯标，顶端长明琉璃火为万国商船指引金鼎方孔内海的归航之路。',
+      en: 'A colossal bronze tripod beacon forged at the dawn of the Merchant Republic; its undying amber flame guides ten thousand merchant sails toward Jinding’s inner lagoon.',
+    },
+    x: 1100,
+    z: -400,
+    discoveryRadius: 185,
+    rewardSilver: 140,
+    rewardNotoriety: 25,
+    accentColor: 0xffd25a,
+  },
+  {
+    id: 'wonder_shuntian_arch',
+    kind: 'shuntian_arch',
+    name: {
+      'zh-TW': '順天龍門石闕',
+      'zh-CN': '顺天龙门石阙',
+      en: 'Dragon-Gate Sea Monolith',
+    },
+    region: {
+      'zh-TW': '順天王朝・東海漕運水道',
+      'zh-CN': '顺天王朝・东海漕运水道',
+      en: 'Shuntian Dynasty — Eastern Canal Sea-Lane',
+    },
+    lore: {
+      'zh-TW': '兩座拔海百丈的盤龍玄石巨闕，傳說順天開國水師曾於此祭海定鼎，凡穿闕而過的漕船皆奉為得天庇佑。',
+      'zh-CN': '两座拔海百丈的盘龙玄石巨阙，传说顺天开国水师曾于此祭海定鼎，凡穿阙而过的漕船皆奉为得天庇佑。',
+      en: 'Twin dragon-carved basalt monoliths rising sheer from the waves where Shuntian’s founding armada offered sea-sacrifices; grain barges passing beneath still sound bells for luck.',
+    },
+    x: 2800,
+    z: -3400,
+    discoveryRadius: 185,
+    rewardSilver: 170,
+    rewardNotoriety: 30,
+    accentColor: 0xffc864,
+  },
+  {
+    id: 'wonder_jade_torii',
+    kind: 'jade_torii',
+    name: {
+      'zh-TW': '月出沉海朱雀鳥居',
+      'zh-CN': '月出沉海朱雀鸟居',
+      en: 'Sunken Vermilion Torii',
+    },
+    region: {
+      'zh-TW': '月出帝國・月京近海',
+      'zh-CN': '月出帝国・月京近海',
+      en: 'Moonrise Empire — Tsukikyo Outer Shoals',
+    },
+    lore: {
+      'zh-TW': '半浸於碧波之中的古朱漆鳥居與玉石燈籠，潮汐漲落間映出朱雀羽光，為影月派與月京水手世代敬奉的海神門扉。',
+      'zh-CN': '半浸于碧波之中的古朱漆鸟居与玉石灯笼，潮汐涨落间映出朱雀羽光，为影月派与月京水手世代敬奉的海神门扉。',
+      en: 'An ancient vermilion torii standing half-submerged amid jade tide-lanterns; Tsukikyo mariners and Shadow-Moon adepts revere it as the sea-gate of the Vermilion Bird.',
+    },
+    x: 5186,
+    z: -386,
+    discoveryRadius: 185,
+    rewardSilver: 180,
+    rewardNotoriety: 32,
+    accentColor: 0xff6247,
+  },
+  {
+    id: 'wonder_frost_spire',
+    kind: 'frost_spire',
+    name: {
+      'zh-TW': '北溟玄冰極光塔',
+      'zh-CN': '北溟玄冰极光塔',
+      en: 'Boreal Aurora Frost Spire',
+    },
+    region: {
+      'zh-TW': '靖北寒海・極淵冰線',
+      'zh-CN': '靖北寒海・极渊冰线',
+      en: 'Northern Coalition — Boreal Ice Frontier',
+    },
+    lore: {
+      'zh-TW': '矗立於北溟寒流之中的萬年玄冰尖塔，塔尖常年折射青藍極光，相傳內封古妖殘核，連靖北聯軍亦列為重險奇境。',
+      'zh-CN': '矗立于北溟寒流之中的万年玄冰尖塔，塔尖常年折射青蓝极光，相传内封古妖残核，连靖北联军亦列为重险奇境。',
+      en: 'An ageless spire of glacial crystal rising from the northern current, refracting cerulean auroras around a sealed demon core charted only by the boldest Coalition captains.',
+    },
+    x: -2200,
+    z: -6800,
+    discoveryRadius: 190,
+    rewardSilver: 220,
+    rewardNotoriety: 40,
+    rewardDemonCores: 1,
+    accentColor: 0x5ef2ff,
+  },
+  {
+    id: 'wonder_sunken_galleon',
+    kind: 'sunken_galleon',
+    name: {
+      'zh-TW': '黑潮幽靈寶船骸',
+      'zh-CN': '黑潮幽灵宝船骸',
+      en: 'Phantom Treasure Wreck',
+    },
+    region: {
+      'zh-TW': '黑潮海域・斷魂暗礁',
+      'zh-CN': '黑潮海域・断魂暗礁',
+      en: 'Blacktide Reaches — Soul-Severing Shoals',
+    },
+    lore: {
+      'zh-TW': '一艘斜插暗礁的舊朝七桅巨型寶船殘骸，夜霧起時船骨泛起碧綠磷火，海盜王盟相傳其艙底仍藏著失落的四海銀票。',
+      'zh-CN': '一艘斜插暗礁的旧朝七桅巨型宝船残骸，夜雾起时船骨泛起碧绿磷火，海盗王盟相传其舱底仍藏着失落的四海银票。',
+      en: 'The tilted ribs of a seven-masted ancient treasure galleon glowing with emerald sea-fire in the mist; Blacktide corsairs swear lost imperial bullion still rests beneath her keel.',
+    },
+    x: -5600,
+    z: 4800,
+    discoveryRadius: 185,
+    rewardSilver: 200,
+    rewardNotoriety: 36,
+    accentColor: 0x3ef5a8,
+  },
+  {
+    id: 'wonder_coral_atoll',
+    kind: 'coral_atoll',
+    name: {
+      'zh-TW': '春雨珊瑚琉璃礁',
+      'zh-CN': '春雨珊瑚琉璃礁',
+      en: 'Luminous Coral Atoll',
+    },
+    region: {
+      'zh-TW': '長峰民國・東南春雨暖海',
+      'zh-CN': '长峰民国・东南春雨暖海',
+      en: 'Changfeng Republic — Southeast Warm Current',
+    },
+    lore: {
+      'zh-TW': '由萬年緋紅珊瑚與夜光貝藻織就的環狀琉璃礁群，海水澄澈如鏡，盛產珍稀南珠與入藥靈藻，被譽為南洋最美奇景。',
+      'zh-CN': '由万年绯红珊瑚与夜光贝藻织就的环状琉璃礁群，海水澄澈如镜，盛产珍稀南珠与入药灵藻，被誉为南洋最美奇景。',
+      en: 'A ring of rose-crimson coral and bioluminescent reefs bathed in Changfeng’s warm current—famed across the southern seas for translucent waters and rare medicinal pearls.',
+    },
+    x: 5200,
+    z: 5200,
+    discoveryRadius: 185,
+    rewardSilver: 180,
+    rewardNotoriety: 32,
+    accentColor: 0xff7eb6,
+  },
+  {
+    id: 'wonder_sword_pillar',
+    kind: 'sword_pillar',
+    name: {
+      'zh-TW': '劍潮古劍塚',
+      'zh-CN': '剑潮古剑冢',
+      en: 'Ancient Sword-Tide Stele',
+    },
+    region: {
+      'zh-TW': '西海極潮・古劍海域',
+      'zh-CN': '西海极潮・古剑海域',
+      en: 'Western Myriad Sea — Sword-Tide Expanse',
+    },
+    lore: {
+      'zh-TW': '孤立於狂濤之中的巨型石劍碑林，碑身插滿百年前四海劍修遺留的玄鐵名劍，每逢風浪便齊聲龍吟震徹海天。',
+      'zh-CN': '孤立于狂涛之中的巨型石剑碑林，碑身插满百年前四海剑修遗留的玄铁名剑，每逢风浪便齐声龙吟震彻海天。',
+      en: 'A sea-carved monolith bristling with black-iron blades left by wandering sword-masters of a bygone era; whenever gales rise, the stone stele rings like a chorus of drawn steel.',
+    },
+    x: -7400,
+    z: -1600,
+    discoveryRadius: 185,
+    rewardSilver: 210,
+    rewardNotoriety: 38,
+    accentColor: 0xffe07a,
+  },
+  {
+    id: 'wonder_abyssal_arch',
+    kind: 'abyssal_arch',
+    name: {
+      'zh-TW': '滄海玄龍骨門',
+      'zh-CN': '沧海玄龙骨门',
+      en: 'Leviathan Rib-Arch',
+    },
+    region: {
+      'zh-TW': '西南深海・玄蛟海溝',
+      'zh-CN': '西南深海・玄蛟海沟',
+      en: 'Southwest Abyssal Trench — Serpent Waters',
+    },
+    lore: {
+      'zh-TW': '由太古滄海巨龍遺骸化成的拱形巨骨海門，深青靈霧繚繞其間，據說唯有跨越此骨門的船長方能窺見萬洋極淵之秘。',
+      'zh-CN': '由太古沧海巨龙遗骸化成的拱形巨骨海门，深青灵雾缭绕其间，据说唯有跨越此骨门的船长方能窥见万洋极渊之秘。',
+      en: 'An immense sea-arch formed from the fossilized ribs of a primordial leviathan, wreathed in teal abyssal mist—crossing beneath it is a rite of passage for true sea-legends.',
+    },
+    x: -1800,
+    z: 6400,
+    discoveryRadius: 190,
+    rewardSilver: 240,
+    rewardNotoriety: 45,
+    rewardDemonCores: 1,
+    accentColor: 0x38f5d8,
+  },
+];
+
+export const SEA_WONDER_BY_ID: Record<string, SeaWonderDef> = Object.fromEntries(
+  SEA_WONDERS.map((wonder) => [wonder.id, wonder]),
+);
+
 
