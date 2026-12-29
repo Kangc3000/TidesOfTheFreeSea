@@ -1388,6 +1388,60 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '未任命副官',
     en: 'No First Mate',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 16 (v1.6): Port Investment & Maritime Dividends
+  // -------------------------------------------------------------------------
+  investTitle: {
+    'zh-TW': '🏛️ 港埠商會投資',
+    'zh-CN': '🏛️ 港埠商会投资',
+    en: '🏛️ Port Guild Investment',
+  },
+  investSubtitle: {
+    'zh-TW': '投資銀兩提升港埠繁榮度，永久享有進貨折扣、賣價加成與每分鐘商棧分紅！',
+    'zh-CN': '投资银两提升港埠繁荣度，永久享有进货折扣、卖价加成与每分钟商栈分红！',
+    en: 'Invest silver to grow port prosperity—unlock permanent trade perks and periodic guild dividends!',
+  },
+  investBtn: {
+    'zh-TW': '💰 投資繁榮',
+    'zh-CN': '💰 投资繁荣',
+    en: '💰 Invest',
+  },
+  investMaxed: {
+    'zh-TW': '👑 已達最高繁榮（港埠商主）',
+    'zh-CN': '👑 已达最高繁荣（港埠商主）',
+    en: '👑 Max Prosperity (Port Patron)',
+  },
+  investPatronBadge: {
+    'zh-TW': '👑 港埠商主 · 免費搶修',
+    'zh-CN': '👑 港埠商主 · 免费抢修',
+    en: '👑 Port Patron · Free Repair',
+  },
+  investBuyDisc: {
+    'zh-TW': '進貨折扣',
+    'zh-CN': '进货折扣',
+    en: 'Buy Discount',
+  },
+  investSellBonus: {
+    'zh-TW': '賣價加成',
+    'zh-CN': '卖价加成',
+    en: 'Sell Bonus',
+  },
+  investDividendRate: {
+    'zh-TW': '全洋商棧分紅',
+    'zh-CN': '全洋商栈分红',
+    en: 'Guild Dividend',
+  },
+  investPerMin: {
+    'zh-TW': '兩／分鐘',
+    'zh-CN': '两／分钟',
+    en: 'silver / min',
+  },
+  chartLegendPatron: {
+    'zh-TW': '👑 商主港埠',
+    'zh-CN': '👑 商主港埠',
+    en: '👑 Patron Port',
+  },
 };
 
 export function t(

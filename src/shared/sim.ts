@@ -32,8 +32,12 @@ import {
   ESCORT_DEFS,
   MARKET_EVENT_POOL,
   MAX_ESCORTS,
+  MAX_PORT_INVEST_LEVEL,
   OFFICER_DEFS,
   PORT_BY_ID,
+  PORT_INVEST_DIVIDEND_PER_LV,
+  PORT_INVEST_NOTORIETY_REWARD,
+  PORT_INVEST_REP_REWARD,
   PORT_RUMORS,
   PORTS,
   QUEST_BY_ID,
@@ -49,8 +53,10 @@ import {
   WORLD_HALF_Z,
   createDefaultKingdomRep,
   getKingdomRank,
+  getNextPortInvestCost,
   getPortBuyPrice,
   getPortSellPrice,
+  getTotalInvestLevels,
   portHasShipyard,
 } from './worldData';
 import {
@@ -195,6 +201,7 @@ export interface CreateShipOptions {
   demonCores?: number;
   kingdomRep?: Partial<Record<KingdomId, number>>;
   storyProgress?: Record<string, number>;
+  portInvestments?: Record<string, number>;
 }
 
 // ---------------------------------------------------------------------------
@@ -616,6 +623,16 @@ export function createShip(opts: CreateShipOptions): ShipState {
       }
     }
   }
+  const portInvestments: Record<string, number> = {};
+  if (opts.portInvestments) {
+    for (const [portId, rawLv] of Object.entries(opts.portInvestments)) {
+      if (!PORT_BY_ID[portId]) continue;
+      const lv = Math.floor(Number(rawLv));
+      if (Number.isFinite(lv) && lv > 0) {
+        portInvestments[portId] = clampNumber(lv, 0, MAX_PORT_INVEST_LEVEL);
+      }
+    }
+  }
 
   return {
     id: opts.id,
@@ -679,6 +696,8 @@ export function createShip(opts: CreateShipOptions): ShipState {
         : 'line',
     kingdomRep,
     storyProgress,
+    portInvestments,
+    dividendTimer: 60,
     input: createEmptyInput(),
   };
 }
@@ -1544,7 +1563,8 @@ export function applyPortAction(
         return { ok: false, error: 'Insufficient cargo hold space.' };
       }
       const portRep = ship.kingdomRep[port.kingdom] ?? 0;
-      const total = getPortBuyPrice(port, goodId, portRep) * qty;
+      const portInvestLv = ship.portInvestments[port.id] ?? 0;
+      const total = getPortBuyPrice(port, goodId, portRep, portInvestLv) * qty;
       if (ship.treasuryGold < total) {
         return { ok: false, error: `Need ${total} taels silver.` };
       }
@@ -1574,6 +1594,7 @@ export function applyPortAction(
       const hasWealthAura = ship.learnedSkills.includes('wealth_aura');
       const portRep = ship.kingdomRep[port.kingdom] ?? 0;
       const officerSellBonus = getActiveOfficer(ship)?.tradeSellBonus ?? 0;
+      const portInvestLv = ship.portInvestments[port.id] ?? 0;
       const total =
         getPortSellPrice(
           port,
@@ -1582,6 +1603,7 @@ export function applyPortAction(
           world.marketEvent,
           portRep,
           officerSellBonus,
+          portInvestLv,
         ) * sellQty;
       const renownGain = Math.floor(total / 25);
       const repGain = Math.max(1, Math.min(8, sellQty));
@@ -1701,7 +1723,9 @@ export function applyPortAction(
       if (ship.hp >= ship.maxHp) {
         return { ok: false, error: 'Hull is already at full integrity.' };
       }
-      const freeRepair = getKingdomRank(ship.kingdomRep[port.kingdom] ?? 0).freeRepair;
+      const freeRepair =
+        getKingdomRank(ship.kingdomRep[port.kingdom] ?? 0).freeRepair ||
+        (ship.portInvestments[port.id] ?? 0) >= MAX_PORT_INVEST_LEVEL;
       const cost = repairHullCost(ship, freeRepair);
       if (ship.treasuryGold < cost) {
         return { ok: false, error: 'Not enough silver in treasury.' };
@@ -2212,6 +2236,51 @@ export function applyPortAction(
       };
     }
 
+    case 'invest_port': {
+      if (!port) {
+        return { ok: false, error: 'Must be docked at a port to invest.' };
+      }
+      const curLv = ship.portInvestments[port.id] ?? 0;
+      if (curLv >= MAX_PORT_INVEST_LEVEL) {
+        return { ok: false, error: 'Port is already at maximum prosperity.' };
+      }
+      const cost = getNextPortInvestCost(curLv);
+      if (cost === null) {
+        return { ok: false, error: 'Port is already at maximum prosperity.' };
+      }
+      if (ship.treasuryGold < cost) {
+        return { ok: false, error: 'Not enough silver to invest in this port.' };
+      }
+      ship.treasuryGold -= cost;
+      const nextLv = curLv + 1;
+      ship.portInvestments[port.id] = nextLv;
+      if (
+        port.kingdom === 'republic' ||
+        port.kingdom === 'shuntian' ||
+        port.kingdom === 'moonrise' ||
+        port.kingdom === 'changfeng'
+      ) {
+        ship.kingdomRep[port.kingdom] =
+          (ship.kingdomRep[port.kingdom] ?? 0) + PORT_INVEST_REP_REWARD;
+      }
+      ship.notoriety += PORT_INVEST_NOTORIETY_REWARD;
+      callbacks.onCaptainStateChanged?.(ship);
+
+      const messageI18n =
+        nextLv >= MAX_PORT_INVEST_LEVEL
+          ? trilingual(
+              `👑 港埠商主加冕！於【${port.name['zh-TW']}】投資達滿級 Lv.${nextLv}（花費 ${cost} 兩）！享買貨 -20%、賣貨 +15%、免費船體修繕與每分鐘商會分紅！`,
+              `👑 港埠商主加冕！于【${port.name['zh-CN']}】投资达满级 Lv.${nextLv}（花费 ${cost} 两）！享买货 -20%、卖货 +15%、免费船体修缮与每分钟商会分红！`,
+              `👑 Port Patron Crowned! ${port.name.en} reached max Investment Lv.${nextLv} (${cost} taels)! Enjoy -20% buy, +15% sell, FREE hull repairs & periodic guild dividends!`,
+            )
+          : trilingual(
+              `🏛️ 已投資【${port.name['zh-TW']}】升至商會 Lv.${nextLv}（花費 ${cost} 兩，聲望 +${PORT_INVEST_NOTORIETY_REWARD}）！買貨折扣 -${nextLv * 4}%、賣貨溢價 +${nextLv * 3}%`,
+              `🏛️ 已投资【${port.name['zh-CN']}】升至商会 Lv.${nextLv}（花费 ${cost} 两，声望 +${PORT_INVEST_NOTORIETY_REWARD}）！买货折扣 -${nextLv * 4}%、卖货溢价 +${nextLv * 3}%`,
+              `🏛️ Invested in ${port.name.en} to Lv.${nextLv} (${cost} taels, +${PORT_INVEST_NOTORIETY_REWARD} Renown)! Buy -${nextLv * 4}%, Sell +${nextLv * 3}%`,
+            );
+      return { ok: true, messageI18n };
+    }
+
     default:
       return { ok: false, error: 'Unknown port action.' };
   }
@@ -2519,6 +2588,35 @@ export function stepSimulation(
     ship.skillCooldown = Math.max(0, ship.skillCooldown - clampedDt);
     ship.windBuffTimer = Math.max(0, ship.windBuffTimer - clampedDt);
     ship.crewFeastTimer = Math.max(0, ship.crewFeastTimer - clampedDt);
+
+    // Periodic Maritime Trade Guild Dividends for invested player captains
+    if (ship.kind === 'player') {
+      const totalInvestLv = getTotalInvestLevels(ship.portInvestments);
+      if (totalInvestLv > 0) {
+        ship.dividendTimer -= clampedDt;
+        if (ship.dividendTimer <= 0) {
+          ship.dividendTimer = 60;
+          const payout = totalInvestLv * PORT_INVEST_DIVIDEND_PER_LV;
+          ship.treasuryGold += payout;
+          const divText = trilingual(
+            `💰 萬洋商會分紅入帳！投資總級數 Lv.${totalInvestLv}，獲利 +${payout} 兩`,
+            `💰 万洋商会分红入账！投资总级数 Lv.${totalInvestLv}，获利 +${payout} 两`,
+            `💰 Maritime Guild dividend paid! Total Invest Lv.${totalInvestLv} earned +${payout} taels`,
+          );
+          world.pendingEvents.push({
+            type: 'dividend_payout',
+            x: ship.x,
+            y: 4,
+            z: ship.z,
+            shipId: ship.id,
+            amount: payout,
+            text: divText.en,
+            textI18n: divText,
+          });
+          callbacks.onCaptainStateChanged?.(ship);
+        }
+      }
+    }
 
     if (ship.kind !== 'player') {
       updateAiShip(world, ship, clampedDt);
@@ -2829,7 +2927,8 @@ export function stepSimulation(
           ship.kind === 'player' &&
           dockPort &&
           dockPort.isSafeHarbor &&
-          getKingdomRank(ship.kingdomRep[dockPort.kingdom] ?? 0).freeRepair
+          (getKingdomRank(ship.kingdomRep[dockPort.kingdom] ?? 0).freeRepair ||
+            (ship.portInvestments[dockPort.id] ?? 0) >= MAX_PORT_INVEST_LEVEL)
         ) {
           ship.hp = ship.maxHp;
         } else {
@@ -3230,6 +3329,7 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       formation: s.formation,
       kingdomRep: { ...s.kingdomRep },
       storyProgress: { ...s.storyProgress },
+      portInvestments: { ...s.portInvestments },
     };
   });
 

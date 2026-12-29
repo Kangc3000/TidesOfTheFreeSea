@@ -39,6 +39,7 @@ import {
   ESCORT_DEFS,
   MAX_ESCORTS,
   OFFICER_DEFS,
+  PORT_BY_ID,
   SECT_SKILLS,
   SHIP_CLASSES,
   STORY_CHAIN_BY_ID,
@@ -187,6 +188,24 @@ export function sanitizeActiveOfficerId(
   return recruitedOfficers.includes(raw) ? raw : null;
 }
 
+export function sanitizePortInvestments(raw: unknown): Record<string, number> {
+  const result: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return result;
+  }
+  for (const [portId, rawLevel] of Object.entries(raw as Record<string, unknown>)) {
+    if (!Object.prototype.hasOwnProperty.call(PORT_BY_ID, portId)) continue;
+    if (typeof rawLevel !== 'number' && typeof rawLevel !== 'string') continue;
+    const num = Number(rawLevel);
+    if (!Number.isFinite(num)) continue;
+    const level = clampInt(Math.floor(num), 0, 5);
+    if (level > 0) {
+      result[portId] = level;
+    }
+  }
+  return result;
+}
+
 export function defaultCaptainExtendedSave(): CaptainExtendedSave {
   return {
     shipClass: 'skiff',
@@ -197,6 +216,7 @@ export function defaultCaptainExtendedSave(): CaptainExtendedSave {
     escorts: [],
     kingdomRep: createDefaultKingdomRep(),
     storyProgress: {},
+    portInvestments: {},
     sectSkill: null,
     learnedSkills: [],
     discoveries: [],
@@ -312,6 +332,8 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
     }
   }
 
+  const portInvestments = sanitizePortInvestments(d.portInvestments);
+
   const rawCores = Math.floor(Number(d.demonCores ?? 0));
   const demonCores = Number.isFinite(rawCores) && rawCores > 0 ? rawCores : 0;
 
@@ -324,6 +346,7 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
     escorts,
     kingdomRep,
     storyProgress,
+    portInvestments,
     sectSkill,
     learnedSkills,
     discoveries,
@@ -435,11 +458,13 @@ export async function ensureCaptainProfile(
         sailLevel: 1,
         recruitedOfficers: [],
         activeOfficerId: null,
+        portInvestments: {},
       };
     }
     const d = snap.data();
     const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
     const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
+    const portInvestments = sanitizePortInvestments(d.portInvestments);
     return {
       uid: String(d.uid ?? user.uid),
       captainName: String(d.captainName ?? 'Captain'),
@@ -452,6 +477,7 @@ export async function ensureCaptainProfile(
       sailLevel: Number(d.sailLevel ?? 1),
       recruitedOfficers,
       activeOfficerId,
+      portInvestments,
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `captains/${user.uid}`);
@@ -501,6 +527,7 @@ export function subscribeLeaderboard(
         const d = docSnap.data();
         const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
         const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
+        const portInvestments = sanitizePortInvestments(d.portInvestments);
         return {
           uid: String(d.uid ?? docSnap.id),
           captainName: String(d.captainName ?? 'Captain'),
@@ -513,6 +540,7 @@ export function subscribeLeaderboard(
           sailLevel: Number(d.sailLevel ?? 1),
           ...(recruitedOfficers.length > 0 ? { recruitedOfficers } : {}),
           ...(activeOfficerId ? { activeOfficerId } : {}),
+          ...(Object.keys(portInvestments).length > 0 ? { portInvestments } : {}),
         };
       });
       onUpdate(rows);

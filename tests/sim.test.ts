@@ -36,9 +36,16 @@ import {
   ESCORT_DEFS,
   MARKET_EVENT_POOL,
   MAX_ESCORTS,
+  MAX_PORT_INVEST_LEVEL,
   OFFICER_DEFS,
   OFFICER_LIST,
   PORT_BY_ID,
+  PORT_INVEST_BUY_DISCOUNT_PER_LV,
+  PORT_INVEST_COSTS,
+  PORT_INVEST_DIVIDEND_PER_LV,
+  PORT_INVEST_NOTORIETY_REWARD,
+  PORT_INVEST_REP_REWARD,
+  PORT_INVEST_SELL_BONUS_PER_LV,
   PORTS,
   QUEST_BY_ID,
   SEA_WONDER_BY_ID,
@@ -46,8 +53,10 @@ import {
   STARTER_TREASURY,
   STORY_CHAINS,
   getKingdomRank,
+  getNextPortInvestCost,
   getPortBuyPrice,
   getPortSellPrice,
+  getTotalInvestLevels,
   portHasShipyard,
 } from '../src/shared/worldData';
 import {
@@ -2079,6 +2088,202 @@ function testOfficerAssignSwapAndCombatPerks(): void {
   assert.strictEqual(serialized.activeOfficerId, 'shen_canglan');
 }
 
+function testPortInvestmentPerksAndPatronRepair(): void {
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+  assert.strictEqual(MAX_PORT_INVEST_LEVEL, 5);
+  assert.deepStrictEqual([...PORT_INVEST_COSTS], [150, 300, 520, 800, 1200]);
+  assert.strictEqual(getNextPortInvestCost(0), 150);
+  assert.strictEqual(getNextPortInvestCost(4), 1200);
+  assert.strictEqual(getNextPortInvestCost(5), null);
+
+  const world = createWorld(0);
+  world.ships.clear();
+  world.marketEvent = null;
+
+  // 1) Fails when undocked in open sea
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const ship = createShip({
+    id: 'p-invest-patron',
+    name: 'GuildPatron',
+    color: '#c9962a',
+    x: openSea.x,
+    z: openSea.z,
+    treasuryGold: 5000,
+  });
+  world.ships.set(ship.id, ship);
+
+  const undockedRes = applyPortAction(world, ship, { action: 'invest_port' });
+  assert.strictEqual(undockedRes.ok, false, 'invest_port must fail when not docked');
+  assert.strictEqual(ship.portInvestments.jinding ?? 0, 0);
+
+  // 2) Fails when docked at jinding with insufficient silver (< 150)
+  const jdDock = findNearestWater(jinding.x + 100, jinding.z);
+  ship.x = jdDock.x;
+  ship.z = jdDock.z;
+  ship.treasuryGold = 149;
+
+  const poorRes = applyPortAction(world, ship, { action: 'invest_port' });
+  assert.strictEqual(poorRes.ok, false, 'invest_port must fail with insufficient silver');
+  assert.strictEqual(ship.treasuryGold, 149);
+  assert.strictEqual(ship.portInvestments.jinding ?? 0, 0);
+
+  // 3) Succeeds at jinding: deducts 150 -> Lv 1, +25 kingdom rep, +15 renown, fires callback
+  ship.treasuryGold = 5000;
+  let stateChanged = 0;
+  const lv1Res = applyPortAction(
+    world,
+    ship,
+    { action: 'invest_port' },
+    {
+      onCaptainStateChanged: () => {
+        stateChanged += 1;
+      },
+    },
+  );
+  assert.strictEqual(lv1Res.ok, true, `invest_port Lv 1 failed: ${lv1Res.error}`);
+  assert.strictEqual(ship.treasuryGold, 5000 - 150);
+  assert.strictEqual(ship.portInvestments.jinding, 1);
+  assert.strictEqual(ship.kingdomRep.republic, PORT_INVEST_REP_REWARD);
+  assert.strictEqual(ship.notoriety, PORT_INVEST_NOTORIETY_REWARD);
+  assert.strictEqual(stateChanged, 1);
+  assert.ok(
+    lv1Res.messageI18n?.['zh-TW'] && lv1Res.messageI18n?.['zh-CN'] && lv1Res.messageI18n?.en,
+    'invest_port must return trilingual messageI18n',
+  );
+
+  // 4) Trade price perks: Lv 1 lowers buy price by -4% and raises sell price by +3%
+  // Use silk_bolt (basePrice = 110) so rounding clearly reflects -4% and +3%
+  const baseBuy = getPortBuyPrice(jinding, 'silk_bolt', 0, 0);
+  const lv1Buy = getPortBuyPrice(jinding, 'silk_bolt', 0, 1);
+  assert.ok(
+    lv1Buy < baseBuy,
+    `Expected Lv 1 buy price (${lv1Buy}) < base buy price (${baseBuy})`,
+  );
+  assert.strictEqual(
+    lv1Buy,
+    Math.max(1, Math.round(baseBuy * (1 - PORT_INVEST_BUY_DISCOUNT_PER_LV))),
+    'Lv 1 buy price should reflect -4% discount',
+  );
+
+  const baseSell = getPortSellPrice(jinding, 'silk_bolt', false, null, 0, 0, 0);
+  const lv1Sell = getPortSellPrice(jinding, 'silk_bolt', false, null, 0, 0, 1);
+  assert.ok(
+    lv1Sell > baseSell,
+    `Expected Lv 1 sell price (${lv1Sell}) > base sell price (${baseSell})`,
+  );
+  assert.strictEqual(
+    lv1Sell,
+    Math.max(1, Math.round(baseSell * (1 + PORT_INVEST_SELL_BONUS_PER_LV))),
+    'Lv 1 sell price should reflect +3% sell bonus',
+  );
+
+  // 5) Upgrade from Lv 1 -> Lv 5, verify cap at Lv 5 and Patron celebration text
+  let lastRes = lv1Res;
+  for (let lv = 1; lv < MAX_PORT_INVEST_LEVEL; lv++) {
+    lastRes = applyPortAction(world, ship, { action: 'invest_port' });
+    assert.strictEqual(lastRes.ok, true, `invest_port to Lv ${lv + 1} failed: ${lastRes.error}`);
+    assert.strictEqual(ship.portInvestments.jinding, lv + 1);
+  }
+  assert.ok(
+    lastRes.messageI18n?.['zh-TW'].includes('港埠商主'),
+    'Lv 5 investment message must celebrate 港埠商主',
+  );
+
+  const capFail = applyPortAction(world, ship, { action: 'invest_port' });
+  assert.strictEqual(capFail.ok, false, 'invest_port must fail once port reaches Lv 5');
+  assert.strictEqual(ship.portInvestments.jinding, MAX_PORT_INVEST_LEVEL);
+
+  // 6) Lv 5 Port Patron grants FREE repair_hull even with 0 kingdom rep
+  ship.kingdomRep.republic = 0;
+  assert.strictEqual(getKingdomRank(ship.kingdomRep.republic).freeRepair, false);
+  ship.hp = ship.maxHp - 50;
+  const goldBeforeRepair = ship.treasuryGold;
+  const repairRes = applyPortAction(world, ship, { action: 'repair_hull' });
+  assert.strictEqual(repairRes.ok, true, `Lv 5 patron repair_hull failed: ${repairRes.error}`);
+  assert.strictEqual(ship.hp, ship.maxHp, 'Hull must be fully repaired');
+  assert.strictEqual(
+    ship.treasuryGold,
+    goldBeforeRepair,
+    'Lv 5 Port Patron repair_hull must cost 0 silver even at 0 kingdom rep',
+  );
+}
+
+function testPortInvestmentPeriodicDividendPayout(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const player = createShip({
+    id: 'p-dividend-tycoon',
+    name: 'DividendTycoon',
+    color: '#236ea8',
+    x: openSea.x,
+    z: openSea.z,
+    treasuryGold: 200,
+    portInvestments: {
+      jinding: 3,
+      qingzhou: 2,
+      invalid_port_id: 4,
+    },
+  });
+  world.ships.set(player.id, player);
+
+  // Sanitization strips unknown port IDs and preserves valid ones
+  assert.deepStrictEqual(player.portInvestments, { jinding: 3, qingzhou: 2 });
+  assert.strictEqual(getTotalInvestLevels(player.portInvestments), 5);
+  assert.strictEqual(player.dividendTimer, 60);
+
+  // Verify serializeWorld preserves portInvestments
+  const snap = serializeWorld(world, []);
+  const serialized = snap.ships.find((s) => s.id === player.id);
+  assert.ok(serialized, 'Serialized player must exist');
+  assert.deepStrictEqual(serialized.portInvestments, { jinding: 3, qingzhou: 2 });
+
+  // Simulate 60 seconds (600 ticks * 0.1s) and check dividend payout (+40 silver = 5 * 8)
+  const expectedPayout = 5 * PORT_INVEST_DIVIDEND_PER_LV;
+  assert.strictEqual(expectedPayout, 40);
+
+  let stateChangedCount = 0;
+  const dividendEvents: ReturnType<typeof stepSimulation> = [];
+  for (let i = 0; i < 601; i++) {
+    const evts = stepSimulation(world, 0.1, {
+      onCaptainStateChanged: (s) => {
+        if (s.id === player.id) stateChangedCount += 1;
+      },
+    });
+    for (const e of evts) {
+      if (e.type === 'dividend_payout' && e.shipId === player.id) {
+        dividendEvents.push(e);
+      }
+    }
+  }
+
+  assert.strictEqual(
+    dividendEvents.length,
+    1,
+    `Expected exactly 1 dividend_payout event over 60s, got ${dividendEvents.length}`,
+  );
+  assert.strictEqual(dividendEvents[0]!.amount, expectedPayout);
+  assert.ok(
+    dividendEvents[0]!.textI18n?.['zh-TW'] &&
+      dividendEvents[0]!.textI18n?.['zh-CN'] &&
+      dividendEvents[0]!.textI18n?.en,
+    'dividend_payout event must include trilingual textI18n',
+  );
+  assert.strictEqual(
+    player.treasuryGold,
+    200 + expectedPayout,
+    `Expected treasuryGold to increase by +${expectedPayout}, got ${player.treasuryGold}`,
+  );
+  assert.ok(stateChangedCount >= 1, 'onCaptainStateChanged must fire on dividend payout');
+  assert.ok(
+    player.dividendTimer > 59 && player.dividendTimer <= 60,
+    `Expected dividendTimer reset near 60, got ${player.dividendTimer}`,
+  );
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -2109,4 +2314,6 @@ testTavernCrewFeastMoraleBuff();
 testSeaWondersDiscoveryAndRewards();
 testOfficerRecruitAndTradePerks();
 testOfficerAssignSwapAndCombatPerks();
-console.log('ALL_SIM_TESTS_PASSED (30/30)');
+testPortInvestmentPerksAndPatronRepair();
+testPortInvestmentPeriodicDividendPayout();
+console.log('ALL_SIM_TESTS_PASSED (32/32)');

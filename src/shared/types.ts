@@ -317,6 +317,8 @@ export interface ShipState {
   formation: FleetFormation;
   kingdomRep: Record<KingdomId, number>;
   storyProgress: Record<string, number>;
+  portInvestments: Record<string, number>;
+  dividendTimer: number;
   input: ShipInput;
 }
 
@@ -364,7 +366,8 @@ export type WorldEventKind =
   | 'market_boom'
   | 'sea_encounter'
   | 'encounter_clear'
-  | 'wonder_discovered';
+  | 'wonder_discovered'
+  | 'dividend_payout';
 
 export interface WorldEvent {
   type: WorldEventKind;
@@ -463,6 +466,7 @@ export interface SerializedShip {
   formation: FleetFormation;
   kingdomRep: Record<KingdomId, number>;
   storyProgress: Record<string, number>;
+  portInvestments: Record<string, number>;
 }
 
 export interface WorldSnapshot {
@@ -493,6 +497,7 @@ export interface CaptainProfileData {
   sailLevel: number;
   recruitedOfficers?: OfficerId[];
   activeOfficerId?: OfficerId | null;
+  portInvestments?: Record<string, number>;
 }
 
 export interface CaptainExtendedSave {
@@ -504,6 +509,7 @@ export interface CaptainExtendedSave {
   escorts?: EscortKind[];
   kingdomRep?: Partial<Record<KingdomId, number>>;
   storyProgress?: Record<string, number>;
+  portInvestments?: Record<string, number>;
   sectSkill: SectSkillId | null;
   learnedSkills: SectSkillId[];
   discoveries: string[];
@@ -531,7 +537,8 @@ export interface PortActionPayload {
     | 'interact_npc'
     | 'equip_skill'
     | 'accept_quest'
-    | 'claim_quest';
+    | 'claim_quest'
+    | 'invest_port';
   goodId?: string;
   qty?: number;
   shipClass?: ShipClassId;

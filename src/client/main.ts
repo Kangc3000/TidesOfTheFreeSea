@@ -48,9 +48,13 @@ import {
   ESCORT_LIST,
   KINGDOM_NAMES,
   MAX_ESCORTS,
+  MAX_PORT_INVEST_LEVEL,
   OFFICER_DEFS,
   OFFICER_LIST,
   PORT_BY_ID,
+  PORT_INVEST_BUY_DISCOUNT_PER_LV,
+  PORT_INVEST_DIVIDEND_PER_LV,
+  PORT_INVEST_SELL_BONUS_PER_LV,
   PORTS,
   QUEST_BY_ID,
   QUESTS,
@@ -64,8 +68,10 @@ import {
   TRADE_GOODS,
   WHIRLPOOLS,
   getKingdomRank,
+  getNextPortInvestCost,
   getPortBuyPrice,
   getPortSellPrice,
+  getTotalInvestLevels,
   portHasShipyard,
 } from '../shared/worldData';
 import {
@@ -412,6 +418,12 @@ const shipyardPanel = reqEl('port-panel-shipyard');
 const repairCard = document.createElement('div');
 repairCard.className = 'repair-card';
 shipyardPanel.insertBefore(repairCard, shipyardClassList);
+
+// Phase 16 (v1.6): Port Guild Investment card at top of Town tab
+const townPanel = reqEl('port-panel-town');
+const portInvestCard = document.createElement('div');
+portInvestCard.className = 'invest-card hidden';
+townPanel.insertBefore(portInvestCard, townPanel.firstChild);
 
 // ---------------------------------------------------------------------------
 // Utility Helpers
@@ -1355,7 +1367,8 @@ function handlePortActionResult(res: PortActionResponse, actionType?: PortAction
           msg,
           resolvedAction === 'sell_good' ||
             resolvedAction === 'claim_quest' ||
-            resolvedAction === 'advance_story'
+            resolvedAction === 'advance_story' ||
+            resolvedAction === 'invest_port'
             ? 'bank'
             : 'info',
         );
@@ -2384,6 +2397,7 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     me.inSafeHarbor ? 1 : 0,
     port ? (me.kingdomRep?.[port.kingdom] ?? 0) : 0,
     JSON.stringify(me.storyProgress ?? {}),
+    JSON.stringify(me.portInvestments ?? {}),
     Math.ceil(me.crewFeastTimer ?? 0),
     lastNpcResult?.seq ?? 0,
   ].join('|');
@@ -2551,6 +2565,68 @@ function renderTownTab(me: SerializedShip, port: PortDef | null): void {
   npcGreeting.textContent = '';
   npcLore.textContent = '';
   npcChoices.innerHTML = '';
+
+  // Phase 16 (v1.6): Port Guild Investment card at top of Town tab
+  if (port && !port.isDiscoveryOnly) {
+    const investLv = Math.max(
+      0,
+      Math.min(MAX_PORT_INVEST_LEVEL, me.portInvestments?.[port.id] ?? 0),
+    );
+    const totalLv = getTotalInvestLevels(me.portInvestments);
+    const isPatron = investLv >= MAX_PORT_INVEST_LEVEL;
+    const nextCost = getNextPortInvestCost(investLv);
+    const buyDiscPct = Math.round(investLv * PORT_INVEST_BUY_DISCOUNT_PER_LV * 100);
+    const sellBonusPct = Math.round(investLv * PORT_INVEST_SELL_BONUS_PER_LV * 100);
+    const dividendPerMin = totalLv * PORT_INVEST_DIVIDEND_PER_LV;
+
+    portInvestCard.classList.remove('hidden');
+    portInvestCard.classList.toggle('is-patron', isPatron);
+
+    let starsHtml = '';
+    for (let i = 0; i < MAX_PORT_INVEST_LEVEL; i++) {
+      const lit = i < investLv;
+      starsHtml += `<span class="${lit ? 'star-on' : 'star-off'}">${lit ? '★' : '☆'}</span>`;
+    }
+
+    const actionsHtml =
+      isPatron || nextCost === null
+        ? `<span class="invest-patron-badge">${escapeHtml(t(currentLang, 'investPatronBadge'))}</span>`
+        : `<button id="btn-invest-port" class="btn btn-primary btn-sm" type="button" ${
+            me.treasuryGold < nextCost ? 'disabled' : ''
+          }>${escapeHtml(t(currentLang, 'investBtn'))} (${nextCost} ${escapeHtml(
+            t(currentLang, 'unit_tael'),
+          )})</button>`;
+
+    portInvestCard.innerHTML = `
+      <div class="invest-head">
+        <div>
+          <div class="invest-title">${escapeHtml(t(currentLang, 'investTitle'))} · Lv ${investLv} / ${MAX_PORT_INVEST_LEVEL}</div>
+          <p class="invest-subtitle">${escapeHtml(t(currentLang, 'investSubtitle'))}</p>
+        </div>
+        <div class="invest-stars" aria-label="Lv ${investLv} / ${MAX_PORT_INVEST_LEVEL}">${starsHtml}</div>
+      </div>
+      <div class="invest-metrics">
+        <div><span>${escapeHtml(t(currentLang, 'investBuyDisc'))}</span><strong>-${buyDiscPct}%</strong></div>
+        <div><span>${escapeHtml(t(currentLang, 'investSellBonus'))}</span><strong>+${sellBonusPct}%</strong></div>
+        <div><span>${escapeHtml(t(currentLang, 'investDividendRate'))}</span><strong>+${dividendPerMin} ${escapeHtml(
+          t(currentLang, 'investPerMin'),
+        )}</strong></div>
+      </div>
+      <div class="invest-actions">${actionsHtml}</div>
+    `;
+
+    const investBtn = portInvestCard.querySelector<HTMLButtonElement>('#btn-invest-port');
+    investBtn?.addEventListener('click', () => {
+      audio.unlock();
+      void sendPortAction({ action: 'invest_port' });
+      audio.playInvestChime();
+      triggerHaptic(18);
+    });
+  } else {
+    portInvestCard.classList.add('hidden');
+    portInvestCard.classList.remove('is-patron');
+    portInvestCard.innerHTML = '';
+  }
 
   if (lastNpcResult) {
     npcResultBox.classList.remove('hidden');
@@ -2819,6 +2895,7 @@ function renderMarketTab(me: SerializedShip, port: PortDef | null): void {
 
   const activeBoom = lastSnapshot?.marketEvent ?? null;
   const portRep = port ? (me.kingdomRep?.[port.kingdom] ?? 0) : 0;
+  const investLv = port ? (me.portInvestments?.[port.id] ?? 0) : 0;
   const officerSellBonus = me.activeOfficerId
     ? (OFFICER_DEFS[me.activeOfficerId]?.tradeSellBonus ?? 0)
     : 0;
@@ -2829,9 +2906,9 @@ function renderMarketTab(me: SerializedShip, port: PortDef | null): void {
     const isBoom = Boolean(
       port && activeBoom && activeBoom.portId === port.id && activeBoom.goodIds.includes(good.id),
     );
-    const buyPrice = port ? getPortBuyPrice(port, good.id, portRep) : good.basePrice;
+    const buyPrice = port ? getPortBuyPrice(port, good.id, portRep, investLv) : good.basePrice;
     const sellPrice = port
-      ? getPortSellPrice(port, good.id, hasWealthAura, activeBoom, portRep, officerSellBonus)
+      ? getPortSellPrice(port, good.id, hasWealthAura, activeBoom, portRep, officerSellBonus, investLv)
       : good.basePrice;
 
     const row = document.createElement('div');
@@ -2992,7 +3069,11 @@ function renderShipyardTab(me: SerializedShip, port: PortDef | null): void {
     repairBtn.textContent = t(currentLang, 'shipyardHullFull');
     repairBtn.disabled = true;
   } else {
-    const free = port ? getKingdomRank(me.kingdomRep?.[port.kingdom] ?? 0).freeRepair : false;
+    const investLv = port ? (me.portInvestments?.[port.id] ?? 0) : 0;
+    const free = port
+      ? getKingdomRank(me.kingdomRep?.[port.kingdom] ?? 0).freeRepair ||
+        investLv >= MAX_PORT_INVEST_LEVEL
+      : false;
     const cost = repairHullCost(me, free);
     repairBtn.textContent = free
       ? t(currentLang, 'shipyardRepairFree')
@@ -5030,6 +5111,26 @@ function processSnapshotEvents(events: WorldEvent[]): void {
         }
         break;
       }
+      case 'dividend_payout': {
+        if (ev.shipId === myPlayerId) {
+          audio.playInvestChime();
+          const amt = typeof ev.amount === 'number' ? Math.round(ev.amount) : 0;
+          if (amt > 0) {
+            spawnFloatingFx(
+              ev.x,
+              ev.y + 8,
+              ev.z,
+              `🏛️ +${amt} ${t(currentLang, 'unit_tael')}`,
+              'gold',
+            );
+          }
+          const divMsg = ev.textI18n
+            ? loc(ev.textI18n, currentLang)
+            : ev.text ?? `🏛️ +${amt} ${t(currentLang, 'unit_tael')}`;
+          pushCallout(divMsg, 'bank');
+        }
+        break;
+      }
     }
   }
 }
@@ -5173,6 +5274,7 @@ function renderSeaChartLegend(): void {
     { color: '#f87171', label: t(currentLang, 'seaChartLegendEncounter'), shape: 'ring' },
     { color: '#f59e0b', label: t(currentLang, 'seaChartLegendRelic') },
     { color: '#5ef2ff', label: t(currentLang, 'chartLegendWonder'), shape: 'diamond' },
+    { color: '#fbbf24', label: t(currentLang, 'chartLegendPatron') },
     { color: '#3b82f6', label: t(currentLang, 'seaChartLegendWhirlpool'), shape: 'ring' },
   ];
   seaChartLegend.innerHTML = items
@@ -5370,6 +5472,7 @@ function renderSeaChartInspector(): void {
   const activeBoom = snap?.marketEvent ?? null;
   const hasWealthAura = Boolean(me?.learnedSkills.includes('wealth_aura'));
   const portRep = me?.kingdomRep?.[port.kingdom] ?? 0;
+  const investLv = me?.portInvestments?.[port.id] ?? 0;
   const officerSellBonus = me?.activeOfficerId
     ? (OFFICER_DEFS[me.activeOfficerId]?.tradeSellBonus ?? 0)
     : 0;
@@ -5385,7 +5488,15 @@ function renderSeaChartInspector(): void {
       const def = TRADE_GOODS[goodId];
       if (!def) continue;
       totalRevenue +=
-        getPortSellPrice(port, goodId, hasWealthAura, activeBoom, portRep, officerSellBonus) * qty;
+        getPortSellPrice(
+          port,
+          goodId,
+          hasWealthAura,
+          activeBoom,
+          portRep,
+          officerSellBonus,
+          investLv,
+        ) * qty;
       totalBase += def.basePrice * qty;
     }
     const netProfit = totalRevenue - totalBase;
@@ -5436,7 +5547,7 @@ function renderSeaChartInspector(): void {
         const p = document.createElement('span');
         p.className = 'chart-good-pill specialty';
         p.textContent = `${g.icon} ${loc(g.name, currentLang)} · ${formatTael(
-          getPortBuyPrice(port, gid, portRep),
+          getPortBuyPrice(port, gid, portRep, investLv),
         )}`;
         pills.appendChild(p);
       }
@@ -5461,7 +5572,17 @@ function renderSeaChartInspector(): void {
         const p = document.createElement('span');
         p.className = 'chart-good-pill demand';
         p.innerHTML = `${escapeHtml(g.icon)} ${escapeHtml(loc(g.name, currentLang))} · ${escapeHtml(
-          formatTael(getPortSellPrice(port, gid, hasWealthAura, activeBoom, portRep, officerSellBonus)),
+          formatTael(
+            getPortSellPrice(
+              port,
+              gid,
+              hasWealthAura,
+              activeBoom,
+              portRep,
+              officerSellBonus,
+              investLv,
+            ),
+          ),
         )}${isBoom ? ` <span class="market-boom-badge">${escapeHtml(t(currentLang, 'marketBoomTag'))}</span>` : ''}`;
         pills.appendChild(p);
       }
@@ -5798,6 +5919,20 @@ function drawSeaChart(snap: WorldSnapshot, me: SerializedShip | null): void {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('🔥', px + coreR + 6, py - coreR - 4);
+    }
+
+    // Phase 16 (v1.6): Golden crown badge above Lv 5 Patron ports
+    const isPatronPort = (me?.portInvestments?.[port.id] ?? 0) >= MAX_PORT_INVEST_LEVEL;
+    if (isPatronPort) {
+      ctx.save();
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(251, 191, 36, 0.9)';
+      ctx.shadowBlur = 6;
+      ctx.fillStyle = '#fde047';
+      ctx.fillText('👑', px, py - coreR - 8);
+      ctx.restore();
     }
 
     // Crisp dark-ink port name label

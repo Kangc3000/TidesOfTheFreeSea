@@ -38,6 +38,7 @@ import {
   MAX_ESCORTS,
   OFFICER_DEFS,
   PORTS,
+  PORT_BY_ID,
   SECT_SKILLS,
   SHIP_CLASSES,
   STARTER_TREASURY,
@@ -122,6 +123,24 @@ function sanitizeActiveOfficerId(
   return recruitedOfficers.includes(raw) ? raw : null;
 }
 
+function sanitizePortInvestments(raw: unknown): Record<string, number> {
+  const result: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return result;
+  }
+  for (const [portId, rawLevel] of Object.entries(raw as Record<string, unknown>)) {
+    if (!Object.prototype.hasOwnProperty.call(PORT_BY_ID, portId)) continue;
+    if (typeof rawLevel !== 'number' && typeof rawLevel !== 'string') continue;
+    const num = Number(rawLevel);
+    if (!Number.isFinite(num)) continue;
+    const level = clampNumber(Math.floor(num), 0, 5);
+    if (level > 0) {
+      result[portId] = level;
+    }
+  }
+  return result;
+}
+
 async function verifyBearerToken(authHeader: unknown): Promise<DecodedIdToken | null> {
   if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
@@ -167,11 +186,13 @@ async function loadOrCreateCaptainDoc(
       sailLevel: 1,
       recruitedOfficers: [],
       activeOfficerId: null,
+      portInvestments: {},
     };
   }
   const d = snap.data() ?? {};
   const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
   const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
+  const portInvestments = sanitizePortInvestments(d.portInvestments);
   return {
     uid,
     captainName: String(d.captainName ?? fallbackName).slice(0, 32),
@@ -184,6 +205,7 @@ async function loadOrCreateCaptainDoc(
     sailLevel: clampNumber(Math.floor(Number(d.sailLevel ?? 1)), 1, 5),
     recruitedOfficers,
     activeOfficerId,
+    portInvestments,
   };
 }
 
@@ -197,6 +219,7 @@ function defaultExtendedSave(): CaptainExtendedSave {
     escorts: [],
     kingdomRep: createDefaultKingdomRep(),
     storyProgress: {},
+    portInvestments: {},
     sectSkill: null,
     learnedSkills: [],
     discoveries: [],
@@ -314,6 +337,8 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
     }
   }
 
+  const portInvestments = sanitizePortInvestments(d.portInvestments);
+
   const rawCores = Math.floor(Number(d.demonCores ?? 0));
   const demonCores = Number.isFinite(rawCores) && rawCores > 0 ? rawCores : 0;
 
@@ -326,6 +351,7 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
     escorts,
     kingdomRep,
     storyProgress,
+    portInvestments,
     sectSkill,
     learnedSkills,
     discoveries,
@@ -339,6 +365,7 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
   try {
     const recruitedOfficers = sanitizeRecruitedOfficers(ship.recruitedOfficers);
     const activeOfficerId = sanitizeActiveOfficerId(ship.activeOfficerId, recruitedOfficers);
+    const portInvestments = sanitizePortInvestments(ship.portInvestments);
     const payload: CaptainExtendedSave = {
       shipClass: ship.shipClass,
       cargoItems: { ...ship.cargoItems },
@@ -348,6 +375,7 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
       escorts: [...ship.escorts],
       kingdomRep: { ...ship.kingdomRep },
       storyProgress: { ...ship.storyProgress },
+      portInvestments,
       sectSkill: ship.sectSkill,
       learnedSkills: [...ship.learnedSkills],
       discoveries: [...ship.discoveries],
@@ -398,11 +426,13 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
       }
     }
   }
+  const portInvestments = sanitizePortInvestments(ext.portInvestments);
   ship.shipClass = cls;
   ship.escorts = escorts;
   ship.escortCooldowns = escorts.map(() => 0);
   ship.kingdomRep = kingdomRep;
   ship.storyProgress = storyProgress;
+  ship.portInvestments = portInvestments;
   ship.recruitedOfficers = recruitedOfficers;
   ship.activeOfficerId = activeOfficerId;
   ship.cargoCap = cargoCapForShip(cls, escorts, activeOfficerId);
@@ -499,6 +529,7 @@ app.post('/api/captain/sync', async (req, res) => {
         ...profile,
         recruitedOfficers: ext.recruitedOfficers ?? [],
         activeOfficerId: ext.activeOfficerId ?? null,
+        portInvestments: ext.portInvestments ?? {},
       },
       extended: ext,
     });
@@ -620,6 +651,7 @@ wss.on('connection', (ws) => {
     if (type === 'join') {
       const joinOfficers = sanitizeRecruitedOfficers(msg.recruitedOfficers);
       const joinActiveOfficer = sanitizeActiveOfficerId(msg.activeOfficerId, joinOfficers);
+      const joinPortInvestments = sanitizePortInvestments(msg.portInvestments);
       const existingId = shipIdBySocket.get(ws);
       if (existingId && world.ships.has(existingId)) {
         const ship = world.ships.get(existingId)!;
@@ -651,24 +683,35 @@ wss.on('connection', (ws) => {
           }
         } else if (
           !ship.uid &&
-          (msg.recruitedOfficers !== undefined || msg.activeOfficerId !== undefined)
+          (msg.recruitedOfficers !== undefined ||
+            msg.activeOfficerId !== undefined ||
+            msg.portInvestments !== undefined)
         ) {
-          const mergedOfficers = sanitizeRecruitedOfficers([
-            ...ship.recruitedOfficers,
-            ...joinOfficers,
-          ]);
-          ship.recruitedOfficers = mergedOfficers;
-          if (msg.activeOfficerId !== undefined) {
-            ship.activeOfficerId = sanitizeActiveOfficerId(
-              msg.activeOfficerId,
-              mergedOfficers
+          if (msg.recruitedOfficers !== undefined || msg.activeOfficerId !== undefined) {
+            const mergedOfficers = sanitizeRecruitedOfficers([
+              ...ship.recruitedOfficers,
+              ...joinOfficers,
+            ]);
+            ship.recruitedOfficers = mergedOfficers;
+            if (msg.activeOfficerId !== undefined) {
+              ship.activeOfficerId = sanitizeActiveOfficerId(
+                msg.activeOfficerId,
+                mergedOfficers
+              );
+            }
+            ship.cargoCap = cargoCapForShip(
+              ship.shipClass,
+              ship.escorts,
+              ship.activeOfficerId
             );
           }
-          ship.cargoCap = cargoCapForShip(
-            ship.shipClass,
-            ship.escorts,
-            ship.activeOfficerId
-          );
+          if (msg.portInvestments !== undefined) {
+            const mergedInvestments = sanitizePortInvestments(ship.portInvestments);
+            for (const [portId, level] of Object.entries(joinPortInvestments)) {
+              mergedInvestments[portId] = Math.max(mergedInvestments[portId] ?? 0, level);
+            }
+            ship.portInvestments = mergedInvestments;
+          }
         }
         sendJson(ws, { type: 'welcome', playerId: existingId });
         return;
@@ -728,6 +771,7 @@ wss.on('connection', (ws) => {
         sailUpgrade: stats.sail,
         recruitedOfficers: joinOfficers,
         activeOfficerId: joinActiveOfficer,
+        portInvestments: joinPortInvestments,
       });
       if (ext) {
         applyExtendedSaveToShip(ship, ext);
@@ -850,9 +894,11 @@ async function createOrRefreshPlayer(opts: {
   idToken: unknown;
   recruitedOfficers?: unknown;
   activeOfficerId?: unknown;
+  portInvestments?: unknown;
 }): Promise<ShipState> {
   const joinOfficers = sanitizeRecruitedOfficers(opts.recruitedOfficers);
   const joinActiveOfficer = sanitizeActiveOfficerId(opts.activeOfficerId, joinOfficers);
+  const joinPortInvestments = sanitizePortInvestments(opts.portInvestments);
   if (opts.existingId && world.ships.has(opts.existingId)) {
     const ship = world.ships.get(opts.existingId)!;
     ship.name = sanitizeName(opts.name);
@@ -883,24 +929,35 @@ async function createOrRefreshPlayer(opts: {
       }
     } else if (
       !ship.uid &&
-      (opts.recruitedOfficers !== undefined || opts.activeOfficerId !== undefined)
+      (opts.recruitedOfficers !== undefined ||
+        opts.activeOfficerId !== undefined ||
+        opts.portInvestments !== undefined)
     ) {
-      const mergedOfficers = sanitizeRecruitedOfficers([
-        ...ship.recruitedOfficers,
-        ...joinOfficers,
-      ]);
-      ship.recruitedOfficers = mergedOfficers;
-      if (opts.activeOfficerId !== undefined) {
-        ship.activeOfficerId = sanitizeActiveOfficerId(
-          opts.activeOfficerId,
-          mergedOfficers
+      if (opts.recruitedOfficers !== undefined || opts.activeOfficerId !== undefined) {
+        const mergedOfficers = sanitizeRecruitedOfficers([
+          ...ship.recruitedOfficers,
+          ...joinOfficers,
+        ]);
+        ship.recruitedOfficers = mergedOfficers;
+        if (opts.activeOfficerId !== undefined) {
+          ship.activeOfficerId = sanitizeActiveOfficerId(
+            opts.activeOfficerId,
+            mergedOfficers
+          );
+        }
+        ship.cargoCap = cargoCapForShip(
+          ship.shipClass,
+          ship.escorts,
+          ship.activeOfficerId
         );
       }
-      ship.cargoCap = cargoCapForShip(
-        ship.shipClass,
-        ship.escorts,
-        ship.activeOfficerId
-      );
+      if (opts.portInvestments !== undefined) {
+        const mergedInvestments = sanitizePortInvestments(ship.portInvestments);
+        for (const [portId, level] of Object.entries(joinPortInvestments)) {
+          mergedInvestments[portId] = Math.max(mergedInvestments[portId] ?? 0, level);
+        }
+        ship.portInvestments = mergedInvestments;
+      }
     }
     return ship;
   }
@@ -959,6 +1016,7 @@ async function createOrRefreshPlayer(opts: {
     sailUpgrade: stats.sail,
     recruitedOfficers: joinOfficers,
     activeOfficerId: joinActiveOfficer,
+    portInvestments: joinPortInvestments,
   });
   if (ext) {
     applyExtendedSaveToShip(ship, ext);
@@ -1007,6 +1065,7 @@ app.post('/api/mp/join', async (req, res) => {
       idToken: req.body?.idToken,
       recruitedOfficers: req.body?.recruitedOfficers,
       activeOfficerId: req.body?.activeOfficerId,
+      portInvestments: req.body?.portInvestments,
     });
     httpLastSeen.set(ship.id, Date.now());
     const snap = serializeWorld(world, []);

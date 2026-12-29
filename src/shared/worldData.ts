@@ -1077,7 +1077,40 @@ function deterministicPortGoodVariance(portId: string, goodId: string): number {
   return 0.96 + (hash / 10006) * 0.12;
 }
 
-export function getPortBuyPrice(port: PortDef, goodId: string, rep = 0): number {
+export const MAX_PORT_INVEST_LEVEL = 5;
+export const PORT_INVEST_COSTS: readonly number[] = [150, 300, 520, 800, 1200];
+export const PORT_INVEST_BUY_DISCOUNT_PER_LV = 0.04;
+export const PORT_INVEST_SELL_BONUS_PER_LV = 0.03;
+export const PORT_INVEST_DIVIDEND_PER_LV = 8;
+export const PORT_INVEST_REP_REWARD = 25;
+export const PORT_INVEST_NOTORIETY_REWARD = 15;
+
+export function getNextPortInvestCost(currentLevel: number): number | null {
+  const lv = Math.floor(currentLevel);
+  if (!Number.isFinite(lv) || lv < 0 || lv >= MAX_PORT_INVEST_LEVEL) {
+    return null;
+  }
+  return PORT_INVEST_COSTS[lv] ?? null;
+}
+
+export function getTotalInvestLevels(investments?: Record<string, number>): number {
+  if (!investments) return 0;
+  let total = 0;
+  for (const raw of Object.values(investments)) {
+    const lv = Math.floor(Number(raw));
+    if (Number.isFinite(lv) && lv > 0) {
+      total += Math.min(MAX_PORT_INVEST_LEVEL, lv);
+    }
+  }
+  return total;
+}
+
+export function getPortBuyPrice(
+  port: PortDef,
+  goodId: string,
+  rep = 0,
+  investLevel = 0,
+): number {
   const good = TRADE_GOODS[goodId];
   if (!good) return 999;
 
@@ -1090,7 +1123,9 @@ export function getPortBuyPrice(port: PortDef, goodId: string, rep = 0): number 
     const variance = deterministicPortGoodVariance(port.id, goodId);
     base = good.basePrice * variance;
   }
-  const discount = getKingdomRank(rep).discountPct / 100;
+  const safeInvest = Math.max(0, Math.min(MAX_PORT_INVEST_LEVEL, Math.floor(investLevel)));
+  const rankDiscount = getKingdomRank(rep).discountPct / 100;
+  const discount = Math.min(0.5, rankDiscount + safeInvest * PORT_INVEST_BUY_DISCOUNT_PER_LV);
   return Math.max(1, Math.round(base * (1 - discount)));
 }
 
@@ -1172,6 +1207,7 @@ export function getPortSellPrice(
   marketEvent?: MarketEventState | null,
   rep = 0,
   officerSellBonus = 0,
+  investLevel = 0,
 ): number {
   const good = TRADE_GOODS[goodId];
   if (!good) return 1;
@@ -1197,6 +1233,10 @@ export function getPortSellPrice(
   val *= 1 + bonus;
   if (officerSellBonus > 0) {
     val *= 1 + officerSellBonus;
+  }
+  const safeInvest = Math.max(0, Math.min(MAX_PORT_INVEST_LEVEL, Math.floor(investLevel)));
+  if (safeInvest > 0) {
+    val *= 1 + safeInvest * PORT_INVEST_SELL_BONUS_PER_LV;
   }
   return Math.max(1, Math.round(val));
 }

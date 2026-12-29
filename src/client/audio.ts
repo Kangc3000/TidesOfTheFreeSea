@@ -3,7 +3,8 @@
  * timber impacts, water splashes, chest pickups, harbor chimes, storm thunder,
  * Northern Demon boss war-horns, drift relic chimes, auto-sail compass bells,
  * celebratory tavern tankard toasts, magical Sea Wonder discovery fanfares,
- * and ceremonial Naval Officer recruitment gong & brass calls.
+ * ceremonial Naval Officer recruitment gong & brass calls,
+ * and Port Guild investment seal-stamps & cascading gold-coin chimes.
  */
 export class NavalAudio {
   private ctx: AudioContext | null = null;
@@ -826,6 +827,136 @@ export class NavalAudio {
       tri.start(start);
       saw.stop(start + dur + 0.03);
       tri.stop(start + dur + 0.03);
+    });
+  }
+
+  public playInvestChime(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const noiseBuf = this.ensureNoiseBuffer();
+
+    // 1. Crisp wooden seal-stamp thump
+    const stampOsc = this.ctx.createOscillator();
+    stampOsc.type = 'triangle';
+    stampOsc.frequency.setValueAtTime(168, t);
+    stampOsc.frequency.exponentialRampToValueAtTime(62, t + 0.09);
+
+    const stampGain = this.ctx.createGain();
+    stampGain.gain.setValueAtTime(0.001, t);
+    stampGain.gain.linearRampToValueAtTime(0.24, t + 0.004);
+    stampGain.gain.exponentialRampToValueAtTime(0.001, t + 0.105);
+
+    stampOsc.connect(stampGain);
+    stampGain.connect(this.masterGain);
+    stampOsc.start(t);
+    stampOsc.stop(t + 0.115);
+
+    // Subtle lacquer/brass seal strike snap
+    const snapOsc = this.ctx.createOscillator();
+    snapOsc.type = 'sine';
+    snapOsc.frequency.setValueAtTime(920, t);
+    snapOsc.frequency.exponentialRampToValueAtTime(640, t + 0.045);
+
+    const snapGain = this.ctx.createGain();
+    snapGain.gain.setValueAtTime(0.001, t);
+    snapGain.gain.linearRampToValueAtTime(0.065, t + 0.002);
+    snapGain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+
+    snapOsc.connect(snapGain);
+    snapGain.connect(this.masterGain);
+    snapOsc.start(t);
+    snapOsc.stop(t + 0.065);
+
+    if (noiseBuf) {
+      const tap = this.ctx.createBufferSource();
+      tap.buffer = noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1060, t);
+      bp.Q.value = 2.2;
+      const tapGain = this.ctx.createGain();
+      tapGain.gain.setValueAtTime(0.16, t);
+      tapGain.gain.exponentialRampToValueAtTime(0.001, t + 0.042);
+      tap.connect(bp);
+      bp.connect(tapGain);
+      tapGain.connect(this.masterGain);
+      tap.start(t);
+      tap.stop(t + 0.048);
+    }
+
+    // 2. Sparkling cascading gold-coin arpeggio (E5 -> G#5 -> B5 -> E6)
+    const coinNotes = [659.25, 830.61, 987.77, 1318.51];
+
+    const delay1 = this.ctx.createDelay(0.4);
+    delay1.delayTime.value = 0.12;
+    const delay2 = this.ctx.createDelay(0.5);
+    delay2.delayTime.value = 0.16;
+    const shimmerLp = this.ctx.createBiquadFilter();
+    shimmerLp.type = 'lowpass';
+    shimmerLp.frequency.value = 3800;
+    const wet1 = this.ctx.createGain();
+    wet1.gain.value = 0.2;
+    const wet2 = this.ctx.createGain();
+    wet2.gain.value = 0.09;
+
+    delay1.connect(shimmerLp);
+    shimmerLp.connect(wet1);
+    wet1.connect(this.masterGain);
+    shimmerLp.connect(delay2);
+    delay2.connect(wet2);
+    wet2.connect(this.masterGain);
+
+    coinNotes.forEach((freq, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + 0.075 + i * 0.068;
+      const isCrown = i === coinNotes.length - 1;
+      const dur = isCrown ? 0.58 : 0.36;
+
+      // Metallic chime body (triangle) + bright octave shimmer (sine 2x) + crisp coin clink partial (sine 3.01x)
+      const bodyOsc = this.ctx.createOscillator();
+      bodyOsc.type = 'triangle';
+      bodyOsc.frequency.value = freq;
+
+      const overtoneOsc = this.ctx.createOscillator();
+      overtoneOsc.type = 'sine';
+      overtoneOsc.frequency.value = freq * 2;
+
+      const clinkOsc = this.ctx.createOscillator();
+      clinkOsc.type = 'sine';
+      clinkOsc.frequency.value = freq * 3.01;
+
+      const bodyGain = this.ctx.createGain();
+      bodyGain.gain.setValueAtTime(0.001, start);
+      bodyGain.gain.linearRampToValueAtTime(isCrown ? 0.145 : 0.125, start + 0.006);
+      bodyGain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+      const overtoneGain = this.ctx.createGain();
+      overtoneGain.gain.setValueAtTime(0.001, start);
+      overtoneGain.gain.linearRampToValueAtTime(isCrown ? 0.085 : 0.07, start + 0.004);
+      overtoneGain.gain.exponentialRampToValueAtTime(0.001, start + dur * 0.72);
+
+      const clinkGain = this.ctx.createGain();
+      clinkGain.gain.setValueAtTime(0.001, start);
+      clinkGain.gain.linearRampToValueAtTime(0.028, start + 0.003);
+      clinkGain.gain.exponentialRampToValueAtTime(0.001, start + 0.11);
+
+      bodyOsc.connect(bodyGain);
+      overtoneOsc.connect(overtoneGain);
+      clinkOsc.connect(clinkGain);
+
+      bodyGain.connect(this.masterGain);
+      overtoneGain.connect(this.masterGain);
+      clinkGain.connect(this.masterGain);
+
+      bodyGain.connect(delay1);
+      overtoneGain.connect(delay1);
+
+      bodyOsc.start(start);
+      overtoneOsc.start(start);
+      clinkOsc.start(start);
+      bodyOsc.stop(start + dur + 0.03);
+      overtoneOsc.stop(start + dur * 0.75);
+      clinkOsc.stop(start + 0.12);
     });
   }
 
