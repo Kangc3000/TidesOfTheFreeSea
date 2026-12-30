@@ -182,12 +182,30 @@ export class NavalAudio {
     this.ambientGain.gain.setTargetAtTime(effectiveGain, t, 0.25);
   }
 
-  public playCannon(distanceFactor = 1): void {
+  public playCannon(distanceFactor?: number, ammoType?: 'round' | 'chain' | 'fire'): void;
+  public playCannon(ammoType: 'round' | 'chain' | 'fire', distanceFactor?: number): void;
+  public playCannon(
+    arg1: number | 'round' | 'chain' | 'fire' = 1,
+    arg2?: number | 'round' | 'chain' | 'fire',
+  ): void {
     if (!this.ctx || !this.masterGain || !this.noiseBuffer || this.muted) return;
+    let distanceFactor = 1;
+    let ammoType: 'round' | 'chain' | 'fire' = 'round';
+    if (typeof arg1 === 'number') {
+      distanceFactor = arg1;
+      if (arg2 === 'round' || arg2 === 'chain' || arg2 === 'fire') {
+        ammoType = arg2;
+      }
+    } else if (arg1 === 'round' || arg1 === 'chain' || arg1 === 'fire') {
+      ammoType = arg1;
+      if (typeof arg2 === 'number') {
+        distanceFactor = arg2;
+      }
+    }
     const gainScale = Math.max(0.08, Math.min(1, distanceFactor));
     const t = this.ctx.currentTime;
 
-    // Boom thump
+    // Boom thump ('round' base shared by all broadside ammo)
     const osc = this.ctx.createOscillator();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(118 + Math.random() * 14, t);
@@ -215,6 +233,65 @@ export class NavalAudio {
     nGain.connect(this.masterGain);
     noise.start(t);
     noise.stop(t + 0.65);
+
+    // 'chain': crisp high-metallic whistling whip-clank overtone (1200 -> 680 Hz bandpass triangle)
+    if (ammoType === 'chain') {
+      const chainOsc = this.ctx.createOscillator();
+      chainOsc.type = 'triangle';
+      chainOsc.frequency.setValueAtTime(1200 + Math.random() * 55, t);
+      chainOsc.frequency.exponentialRampToValueAtTime(680, t + 0.34);
+
+      const chainBp = this.ctx.createBiquadFilter();
+      chainBp.type = 'bandpass';
+      chainBp.frequency.setValueAtTime(1200, t);
+      chainBp.frequency.exponentialRampToValueAtTime(680, t + 0.34);
+      chainBp.Q.value = 3.2;
+
+      const chainGain = this.ctx.createGain();
+      chainGain.gain.setValueAtTime(0.001, t);
+      chainGain.gain.linearRampToValueAtTime(0.24 * gainScale, t + 0.014);
+      chainGain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+
+      chainOsc.connect(chainBp);
+      chainBp.connect(chainGain);
+      chainGain.connect(this.masterGain);
+      chainOsc.start(t);
+      chainOsc.stop(t + 0.38);
+
+      const clankOsc = this.ctx.createOscillator();
+      clankOsc.type = 'sine';
+      clankOsc.frequency.setValueAtTime(1780 + Math.random() * 90, t + 0.018);
+      clankOsc.frequency.exponentialRampToValueAtTime(1120, t + 0.11);
+      const clankGain = this.ctx.createGain();
+      clankGain.gain.setValueAtTime(0.001, t + 0.018);
+      clankGain.gain.linearRampToValueAtTime(0.095 * gainScale, t + 0.023);
+      clankGain.gain.exponentialRampToValueAtTime(0.001, t + 0.125);
+      clankOsc.connect(clankGain);
+      clankGain.connect(this.masterGain);
+      clankOsc.start(t + 0.018);
+      clankOsc.stop(t + 0.14);
+    } else if (ammoType === 'fire') {
+      // 'fire': roaring incendiary flame-whoosh burst (bandpass 450 Hz noise tail)
+      const fireNoise = this.ctx.createBufferSource();
+      fireNoise.buffer = this.noiseBuffer;
+
+      const fireBp = this.ctx.createBiquadFilter();
+      fireBp.type = 'bandpass';
+      fireBp.frequency.setValueAtTime(450 + Math.random() * 35, t);
+      fireBp.frequency.exponentialRampToValueAtTime(310, t + 0.72);
+      fireBp.Q.value = 1.05;
+
+      const fireGain = this.ctx.createGain();
+      fireGain.gain.setValueAtTime(0.001, t);
+      fireGain.gain.linearRampToValueAtTime(0.36 * gainScale, t + 0.045);
+      fireGain.gain.exponentialRampToValueAtTime(0.001, t + 0.75);
+
+      fireNoise.connect(fireBp);
+      fireBp.connect(fireGain);
+      fireGain.connect(this.masterGain);
+      fireNoise.start(t);
+      fireNoise.stop(t + 0.78);
+    }
   }
 
   public playHit(distanceFactor = 1): void {

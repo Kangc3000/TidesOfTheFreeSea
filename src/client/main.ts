@@ -21,6 +21,7 @@ import {
 import {
   DEFAULT_SHIP_COLORS,
   UPGRADE_LABELS,
+  type AmmoType,
   type CaptainProfileData,
   type CrewId,
   type FleetFormation,
@@ -265,6 +266,12 @@ const respawnTitle = reqEl('respawn-title');
 const respawnTimerEl = reqEl('respawn-timer');
 const hudCombatLock = reqEl('hud-combat-lock');
 
+const ammoBtnRound = reqEl<HTMLButtonElement>('ammo-btn-round');
+const lblAmmoRound = reqEl('lbl-ammo-round');
+const ammoBtnChain = reqEl<HTMLButtonElement>('ammo-btn-chain');
+const lblAmmoChain = reqEl('lbl-ammo-chain');
+const ammoBtnFire = reqEl<HTMLButtonElement>('ammo-btn-fire');
+const lblAmmoFire = reqEl('lbl-ammo-fire');
 const btnPort = reqEl<HTMLButtonElement>('btn-port');
 const lblBtnPort = reqEl('lbl-btn-port');
 const cdPortFill = reqEl('cd-port-fill');
@@ -289,6 +296,7 @@ const touchCdBraceFill = reqEl('touch-cd-brace-fill');
 const touchSkill = reqEl<HTMLButtonElement>('touch-skill');
 const lblTouchSkill = reqEl('lbl-touch-skill');
 const touchCdSkillFill = reqEl('touch-cd-skill-fill');
+const touchAmmoBtn = reqEl<HTMLButtonElement>('touch-ammo-btn');
 const touchChart = reqEl<HTMLButtonElement>('touch-chart');
 const touchFire = reqEl<HTMLButtonElement>('touch-fire');
 const lblTouchFire = reqEl('lbl-touch-fire');
@@ -599,10 +607,64 @@ let inputMode: InputMode =
     : 'keyboard';
 document.body.dataset.inputMode = inputMode;
 
+const AMMO_CYCLE: readonly AmmoType[] = ['round', 'chain', 'fire'];
+const AMMO_ICONS: Record<AmmoType, string> = {
+  round: '💣',
+  chain: '⛓️',
+  fire: '🔥',
+};
+const AMMO_LABEL_KEYS: Record<AmmoType, string> = {
+  round: 'ammoRound',
+  chain: 'ammoChain',
+  fire: 'ammoFire',
+};
+const AMMO_DESC_KEYS: Record<AmmoType, string> = {
+  round: 'ammoRoundDesc',
+  chain: 'ammoChainDesc',
+  fire: 'ammoFireDesc',
+};
+
+let selectedAmmo: AmmoType = 'round';
 let pendingUseSkill = false;
 let lastHttpRudderSent = 0;
 let lastHttpInputAt = 0;
 let lastSkillToastAt = 0;
+
+function syncAmmoButtons(): void {
+  lblAmmoRound.textContent = t(currentLang, 'ammoRound');
+  lblAmmoChain.textContent = t(currentLang, 'ammoChain');
+  lblAmmoFire.textContent = t(currentLang, 'ammoFire');
+  ammoBtnRound.title = `${t(currentLang, 'ammoRoundDesc')} (1)`;
+  ammoBtnChain.title = `${t(currentLang, 'ammoChainDesc')} (2)`;
+  ammoBtnFire.title = `${t(currentLang, 'ammoFireDesc')} (3)`;
+
+  ammoBtnRound.classList.toggle('active', selectedAmmo === 'round');
+  ammoBtnChain.classList.toggle('active', selectedAmmo === 'chain');
+  ammoBtnFire.classList.toggle('active', selectedAmmo === 'fire');
+  ammoBtnRound.setAttribute('aria-checked', String(selectedAmmo === 'round'));
+  ammoBtnChain.setAttribute('aria-checked', String(selectedAmmo === 'chain'));
+  ammoBtnFire.setAttribute('aria-checked', String(selectedAmmo === 'fire'));
+
+  touchAmmoBtn.classList.remove('ammo-round', 'ammo-chain', 'ammo-fire');
+  touchAmmoBtn.classList.add(`ammo-${selectedAmmo}`);
+  touchAmmoBtn.dataset.ammo = selectedAmmo;
+  touchAmmoBtn.textContent = `${AMMO_ICONS[selectedAmmo]} ${t(currentLang, AMMO_LABEL_KEYS[selectedAmmo])}`;
+  touchAmmoBtn.title = t(currentLang, AMMO_DESC_KEYS[selectedAmmo]);
+}
+
+function setAmmoType(next: AmmoType, announce = true): void {
+  selectedAmmo = next;
+  syncAmmoButtons();
+  sendInput({ ammoType: next });
+  if (announce) {
+    pushCallout(`${AMMO_ICONS[next]} ${t(currentLang, AMMO_DESC_KEYS[next])}`, 'info');
+  }
+}
+
+function cycleAmmoType(): void {
+  const nextIdx = (AMMO_CYCLE.indexOf(selectedAmmo) + 1) % AMMO_CYCLE.length;
+  setAmmoType(AMMO_CYCLE[nextIdx], true);
+}
 
 function triggerHaptic(ms = 12): void {
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -945,6 +1007,7 @@ function applyLanguage(): void {
   touchChart.textContent = `🗺️ ${t(currentLang, 'touchChart')}`;
   lblTouchFire.textContent = `💥 ${lt('齊射', '齐射', 'Fire')}`;
   lblTouchSkill.textContent = `⚡ ${lt('絕學', '绝学', 'Skill')}`;
+  syncAmmoButtons();
 
   // Port modal tabs & headers
   leavePortBtn.textContent = `⚓ ${t(currentLang, 'btn_leave_port')}`;
@@ -1821,6 +1884,7 @@ function sendInput(extra: Record<string, unknown> = {}): void {
   const payload: Record<string, unknown> = {
     rudder,
     useSkill,
+    ammoType: selectedAmmo,
     ...autoExtra,
     ...extra,
   };
@@ -1945,6 +2009,19 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'Space') sendInput({ fireAuto: true });
     else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') sendInput({ brace: true });
     else if (e.code === 'KeyF') triggerSectSkillInput();
+    else if (e.code === 'Digit1') {
+      audio.unlock();
+      setAmmoType('round');
+    } else if (e.code === 'Digit2') {
+      audio.unlock();
+      setAmmoType('chain');
+    } else if (e.code === 'Digit3') {
+      audio.unlock();
+      setAmmoType('fire');
+    } else if (e.code === 'KeyC') {
+      audio.unlock();
+      cycleAmmoType();
+    }
   }
 });
 
@@ -1996,6 +2073,23 @@ touchSailDown.addEventListener('click', () => btnSailDown.click());
 touchBrace.addEventListener('click', () => {
   triggerHaptic(10);
   btnBrace.click();
+});
+ammoBtnRound.addEventListener('click', () => {
+  audio.unlock();
+  setAmmoType('round');
+});
+ammoBtnChain.addEventListener('click', () => {
+  audio.unlock();
+  setAmmoType('chain');
+});
+ammoBtnFire.addEventListener('click', () => {
+  audio.unlock();
+  setAmmoType('fire');
+});
+touchAmmoBtn.addEventListener('click', () => {
+  audio.unlock();
+  triggerHaptic(10);
+  cycleAmmoType();
 });
 touchChart.addEventListener('click', () => {
   audio.unlock();

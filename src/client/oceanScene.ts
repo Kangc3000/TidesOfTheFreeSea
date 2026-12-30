@@ -91,6 +91,8 @@ interface ShipRig {
   windBuffTimer: number;
   wakeTimer: number;
   damageSmokeTimer: number;
+  burnVfxTimer: number;
+  crippleVfxTimer: number;
 }
 
 interface PortBannerRecord {
@@ -180,9 +182,15 @@ interface SpriteParticle {
   drag: number;
 }
 
+type TacticalAmmoKind = 'round' | 'chain' | 'fire';
+
 interface ProjectileVisual {
   group: THREE.Group;
+  ball: THREE.Mesh;
+  glow: THREE.Sprite;
   tail: THREE.Mesh;
+  ammoType: TacticalAmmoKind;
+  emberTimer: number;
 }
 
 interface WakeRing {
@@ -764,9 +772,27 @@ export class OceanScene {
   // Shared reusable particle & projectile assets
   private readonly ballGeo = new THREE.SphereGeometry(0.95, 10, 8);
   private readonly ballMat = new THREE.MeshStandardMaterial({ color: 0x1d2329, roughness: 0.38, metalness: 0.72 });
+  private readonly chainBallMat = new THREE.MeshStandardMaterial({
+    color: 0xa8f2ff,
+    emissive: 0x3ec8ff,
+    emissiveIntensity: 0.75,
+    roughness: 0.24,
+    metalness: 0.86,
+  });
+  private readonly fireBallMat = new THREE.MeshStandardMaterial({
+    color: 0xff5a1a,
+    emissive: 0xff4d1a,
+    emissiveIntensity: 1.5,
+    roughness: 0.42,
+    metalness: 0.12,
+  });
   private readonly projGlowMat: THREE.SpriteMaterial;
+  private readonly projChainGlowMat: THREE.SpriteMaterial;
+  private readonly projFireGlowMat: THREE.SpriteMaterial;
   private readonly projTailGeo: THREE.ConeGeometry;
   private readonly projTailMat: THREE.MeshBasicMaterial;
+  private readonly projChainTailMat: THREE.MeshBasicMaterial;
+  private readonly projFireTailMat: THREE.MeshBasicMaterial;
   private readonly unitZ = new THREE.Vector3(0, 0, 1);
   private readonly particleGeo = new THREE.DodecahedronGeometry(0.9, 0);
   private readonly wakeGeo = new THREE.RingGeometry(1.4, 2.6, 20);
@@ -933,12 +959,28 @@ export class OceanScene {
     this.sunHaloSprite.position.copy(this.sunDisc.position);
     this.scene.add(this.sunHaloSprite);
 
-    // Reusable glowing cannonball tracer sprite & elongated amber tail geometry
+    // Reusable glowing cannonball tracer sprites & elongated tail materials (round / chain / fire)
     this.projGlowMat = new THREE.SpriteMaterial({
       map: this.texPack.softGlowMap,
-      color: 0xffaa44,
+      color: 0xffc864,
       transparent: true,
       opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.projChainGlowMat = new THREE.SpriteMaterial({
+      map: this.texPack.softGlowMap,
+      color: 0x7ce8ff,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.projFireGlowMat = new THREE.SpriteMaterial({
+      map: this.texPack.softGlowMap,
+      color: 0xff4d1a,
+      transparent: true,
+      opacity: 0.98,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -946,9 +988,25 @@ export class OceanScene {
     this.projTailGeo.rotateX(-Math.PI / 2);
     this.projTailGeo.translate(0, 0, -3.2);
     this.projTailMat = new THREE.MeshBasicMaterial({
-      color: 0xffb84d,
+      color: 0xffc864,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.52,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.projChainTailMat = new THREE.MeshBasicMaterial({
+      color: 0x7ce8ff,
+      transparent: true,
+      opacity: 0.62,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.projFireTailMat = new THREE.MeshBasicMaterial({
+      color: 0xff4d1a,
+      transparent: true,
+      opacity: 0.72,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
@@ -2027,8 +2085,28 @@ export class OceanScene {
 
     switch (evt.type) {
       case 'fire': {
-        // Warm muzzle flash + 5 billowing wind-drifting light-grey cannon smoke puffs + ember sparks
-        this.spawnSoftPuff(evt.x, evt.y, evt.z, 0, 1.2, 0, 0.2, 4.6, 1.4, 0.92, 0xffcc66, 0, 0, 0, true);
+        const ammoType = (evt as WorldEvent & { ammoType?: TacticalAmmoKind }).ammoType ?? 'round';
+        const muzzleColor = ammoType === 'chain' ? 0x7ce8ff : ammoType === 'fire' ? 0xff4d1a : 0xffcc66;
+        const flashColor = ammoType === 'chain' ? 0x6ce2ff : ammoType === 'fire' ? 0xff4818 : 0xff9a3c;
+        const sparkMat = ammoType === 'chain' ? this.cyanBurstMat : this.emberMat;
+        // Color-coded muzzle flash + 5 billowing wind-drifting cannon smoke puffs + sparks
+        this.spawnSoftPuff(
+          evt.x,
+          evt.y,
+          evt.z,
+          0,
+          1.2,
+          0,
+          ammoType === 'fire' ? 0.26 : 0.2,
+          ammoType === 'fire' ? 5.4 : 4.6,
+          1.4,
+          0.95,
+          muzzleColor,
+          0,
+          0,
+          0,
+          true
+        );
         const windDx = Math.sin(this.windAngle) * 5.8;
         const windDz = Math.cos(this.windAngle) * 5.8;
         for (let s = 0; s < 5; s++) {
@@ -2052,16 +2130,28 @@ export class OceanScene {
             false
           );
         }
-        this.spawnBurst(evt.x, evt.y, evt.z, 5, this.emberMat, 17, 0.7, 0.1, 10);
-        this.triggerCombatFlash(evt.x, evt.y + 2.5, evt.z, 0xff9a3c, 36);
+        this.spawnBurst(evt.x, evt.y, evt.z, ammoType === 'fire' ? 8 : 5, sparkMat, 17, 0.7, 0.1, 10);
+        this.triggerCombatFlash(evt.x, evt.y + 2.5, evt.z, flashColor, ammoType === 'fire' ? 42 : 36);
         this.audio?.playCannon(isMe ? 1.0 : falloff);
         if (isMe) this.addTrauma(0.3);
         break;
       }
       case 'hit': {
+        const ammoType = (evt as WorldEvent & { ammoType?: TacticalAmmoKind }).ammoType ?? 'round';
         this.spawnBurst(evt.x, evt.y, evt.z, 12, this.woodMat, 22, 0.95, 0.2, 24);
-        this.spawnBurst(evt.x, evt.y, evt.z, 7, this.emberMat, 19, 0.85, 0.1, 14);
-        this.triggerCombatFlash(evt.x, evt.y + 2.0, evt.z, 0xff7a28, 34);
+        if (ammoType === 'chain') {
+          this.spawnBurst(evt.x, evt.y, evt.z, 9, this.cyanBurstMat, 21, 0.85, 0.12, 12);
+          this.spawnSoftPuff(evt.x, evt.y + 1.2, evt.z, 0, 2.2, 0, 0.35, 2.2, 5.8, 0.85, 0x8beeff, 0, 2.2, 0.5, true);
+          this.triggerCombatFlash(evt.x, evt.y + 2.0, evt.z, 0x7ce8ff, 38);
+        } else if (ammoType === 'fire') {
+          this.spawnBurst(evt.x, evt.y, evt.z, 11, this.emberMat, 22, 0.95, 0.12, 12);
+          this.spawnSoftPuff(evt.x, evt.y + 1.0, evt.z, 0, 3.6, 0, 0.45, 2.8, 6.8, 0.95, 0xff5a1f, -1.2, 1.4, 0.4, true);
+          this.spawnSoftPuff(evt.x, evt.y + 1.6, evt.z, 0, 5.0, 0, 0.35, 1.6, 4.2, 0.95, 0xffb84d, -1.6, -1.8, 0.4, true);
+          this.triggerCombatFlash(evt.x, evt.y + 2.2, evt.z, 0xff4d1a, 44);
+        } else {
+          this.spawnBurst(evt.x, evt.y, evt.z, 7, this.emberMat, 19, 0.85, 0.1, 14);
+          this.triggerCombatFlash(evt.x, evt.y + 2.0, evt.z, 0xff7a28, 34);
+        }
         this.audio?.playHit(isMe || hitMe ? 1.0 : falloff);
         if (hitMe) {
           this.addTrauma(0.45);
@@ -2655,10 +2745,34 @@ export class OceanScene {
     }
   }
 
+  private applyProjectileAmmoStyle(vis: ProjectileVisual, ammoType: TacticalAmmoKind): void {
+    vis.ammoType = ammoType;
+    if (ammoType === 'chain') {
+      vis.ball.material = this.chainBallMat;
+      vis.glow.material = this.projChainGlowMat;
+      vis.tail.material = this.projChainTailMat;
+      vis.group.scale.set(1.35, 0.9, 1.35);
+      vis.glow.scale.setScalar(4.6);
+    } else if (ammoType === 'fire') {
+      vis.ball.material = this.fireBallMat;
+      vis.glow.material = this.projFireGlowMat;
+      vis.tail.material = this.projFireTailMat;
+      vis.group.scale.set(1.25, 1.25, 1.55);
+      vis.glow.scale.setScalar(5.4);
+    } else {
+      vis.ball.material = this.ballMat;
+      vis.glow.material = this.projGlowMat;
+      vis.tail.material = this.projTailMat;
+      vis.group.scale.set(1, 1, 1);
+      vis.glow.scale.setScalar(4.2);
+    }
+  }
+
   private syncProjectiles(projectiles: WorldSnapshot['projectiles']): void {
     const seenProj = new Set<number>();
     for (let i = 0; i < projectiles.length; i++) {
       const p = projectiles[i];
+      const ammoType: TacticalAmmoKind = (p as { ammoType?: TacticalAmmoKind }).ammoType ?? 'round';
       seenProj.add(p.id);
       let vis = this.projectileMeshes.get(p.id);
       if (!vis) {
@@ -2674,9 +2788,12 @@ export class OceanScene {
         const tail = new THREE.Mesh(this.projTailGeo, this.projTailMat);
         group.add(tail);
 
-        vis = { group, tail };
+        vis = { group, ball, glow, tail, ammoType, emberTimer: 0 };
+        this.applyProjectileAmmoStyle(vis, ammoType);
         this.projectileMeshes.set(p.id, vis);
         this.scene.add(group);
+      } else if (vis.ammoType !== ammoType) {
+        this.applyProjectileAmmoStyle(vis, ammoType);
       }
       vis.group.position.set(p.x, p.y, p.z);
       this.scratchVecA.set(p.vx, p.vy, p.vz);
@@ -4537,6 +4654,8 @@ export class OceanScene {
       windBuffTimer: ship.windBuffTimer,
       wakeTimer: 0,
       damageSmokeTimer: 0,
+      burnVfxTimer: 0,
+      crippleVfxTimer: 0,
     };
 
     this.rebuildShipRigGeometry(rig, ship);
@@ -7102,61 +7221,201 @@ export class OceanScene {
       }
     }
 
-    // 5d. Ship Damage Smoke & Critical Fire Sparks on crippled non-serpent vessels (zero allocations)
+    // 5d. Ship Damage Smoke, Active Deck Fire (burnTimer) & Crippled Sails (sailCrippleTimer) VFX (zero allocations)
     if (this.latestSnapshot) {
       const snapShips = this.latestSnapshot.ships;
       const dmgWindDx = Math.sin(this.windAngle) * 3.6;
       const dmgWindDz = Math.cos(this.windAngle) * 3.6;
+      const lowQ = this.graphicsQuality === 'low';
       for (let i = 0; i < snapShips.length; i++) {
         const s = snapShips[i];
-        if (!s.alive || s.isSeaSerpent) continue;
+        if (!s.alive) continue;
+        const statusShip = s as SerializedShip & { burnTimer?: number; sailCrippleTimer?: number };
+        const burnTimer = statusShip.burnTimer ?? 0;
+        const sailCrippleTimer = statusShip.sailCrippleTimer ?? 0;
         const hpRatio = s.hp / Math.max(1, s.maxHp);
-        if (hpRatio >= 0.5) continue;
-        const rig = this.shipRigs.get(s.id);
-        if (!rig || !rig.root.visible || rig.isSeaSerpent) continue;
+        const needsDamageSmoke = !s.isSeaSerpent && hpRatio < 0.5;
+        const needsBurnVfx = burnTimer > 0;
+        const needsCrippleVfx = !s.isSeaSerpent && sailCrippleTimer > 0;
+        if (!needsDamageSmoke && !needsBurnVfx && !needsCrippleVfx) continue;
 
-        rig.damageSmokeTimer -= dt;
-        if (rig.damageSmokeTimer <= 0) {
-          rig.damageSmokeTimer = hpRatio < 0.25 ? 0.22 : 0.48;
-          const baseX = rig.root.position.x + (Math.random() - 0.5) * rig.halfBeam * 1.1;
-          const baseY = rig.root.position.y + 3.8 + Math.random() * 1.4;
-          const baseZ = rig.root.position.z + (Math.random() - 0.5) * rig.halfBeam * 1.6;
-          this.spawnSoftPuff(
-            baseX,
-            baseY,
-            baseZ,
-            dmgWindDx + (Math.random() - 0.5) * 1.4,
-            3.8 + Math.random() * 1.6,
-            dmgWindDz + (Math.random() - 0.5) * 1.4,
-            1.35,
-            1.8,
-            6.8,
-            hpRatio < 0.25 ? 0.68 : 0.52,
-            0x3b424c,
-            -0.9,
-            (Math.random() - 0.5) * 1.2,
-            0.45,
-            false
-          );
-          if (hpRatio < 0.25) {
+        const rig = this.shipRigs.get(s.id);
+        if (!rig || !rig.root.visible) continue;
+
+        if (needsDamageSmoke && !rig.isSeaSerpent) {
+          rig.damageSmokeTimer -= dt;
+          if (rig.damageSmokeTimer <= 0) {
+            rig.damageSmokeTimer = hpRatio < 0.25 ? 0.22 : 0.48;
+            const baseX = rig.root.position.x + (Math.random() - 0.5) * rig.halfBeam * 1.1;
+            const baseY = rig.root.position.y + 3.8 + Math.random() * 1.4;
+            const baseZ = rig.root.position.z + (Math.random() - 0.5) * rig.halfBeam * 1.6;
             this.spawnSoftPuff(
-              baseX + (Math.random() - 0.5) * 1.8,
-              baseY + 0.4,
-              baseZ + (Math.random() - 0.5) * 1.8,
-              dmgWindDx * 0.75 + (Math.random() - 0.5) * 2.8,
-              5.6 + Math.random() * 2.8,
-              dmgWindDz * 0.75 + (Math.random() - 0.5) * 2.8,
+              baseX,
+              baseY,
+              baseZ,
+              dmgWindDx + (Math.random() - 0.5) * 1.4,
+              3.8 + Math.random() * 1.6,
+              dmgWindDz + (Math.random() - 0.5) * 1.4,
+              1.35,
+              1.8,
+              6.8,
+              hpRatio < 0.25 ? 0.68 : 0.52,
+              0x3b424c,
+              -0.9,
+              (Math.random() - 0.5) * 1.2,
+              0.45,
+              false
+            );
+            if (hpRatio < 0.25) {
+              this.spawnSoftPuff(
+                baseX + (Math.random() - 0.5) * 1.8,
+                baseY + 0.4,
+                baseZ + (Math.random() - 0.5) * 1.8,
+                dmgWindDx * 0.75 + (Math.random() - 0.5) * 2.8,
+                5.6 + Math.random() * 2.8,
+                dmgWindDz * 0.75 + (Math.random() - 0.5) * 2.8,
+                0.72,
+                1.1,
+                2.6,
+                0.92,
+                0xff7b29,
+                -1.6,
+                (Math.random() - 0.5) * 2.4,
+                0.6,
+                true
+              );
+            }
+          }
+        }
+
+        if (needsBurnVfx) {
+          rig.burnVfxTimer -= dt;
+          if (rig.burnVfxTimer <= 0) {
+            rig.burnVfxTimer = lowQ ? 0.22 : 0.12 + Math.random() * 0.06;
+            const spreadBeam = Math.max(2.6, rig.halfBeam);
+            const fx = rig.root.position.x + (Math.random() - 0.5) * spreadBeam * 1.45;
+            const fy = rig.root.position.y + 3.4 + Math.random() * 1.7;
+            const fz = rig.root.position.z + (Math.random() - 0.5) * spreadBeam * 2.2;
+            const flameOpacity = Math.min(1.0, 0.9 + this.currentNightFactor * 0.1);
+            // Blazing orange-red deck flame
+            this.spawnSoftPuff(
+              fx,
+              fy,
+              fz,
+              dmgWindDx * 0.65 + (Math.random() - 0.5) * 2.4,
+              5.4 + Math.random() * 2.8,
+              dmgWindDz * 0.65 + (Math.random() - 0.5) * 2.4,
+              0.52 + Math.random() * 0.24,
+              2.2 + Math.random() * 0.9,
+              4.8 + Math.random() * 1.4,
+              flameOpacity,
+              0xff5a1f,
+              -1.8,
+              (Math.random() - 0.5) * 2.6,
+              0.5,
+              true
+            );
+            // Bright golden-amber rising ember core
+            this.spawnSoftPuff(
+              fx + (Math.random() - 0.5) * 1.4,
+              fy + 0.5,
+              fz + (Math.random() - 0.5) * 1.4,
+              dmgWindDx * 0.5 + (Math.random() - 0.5) * 3.2,
+              7.6 + Math.random() * 3.4,
+              dmgWindDz * 0.5 + (Math.random() - 0.5) * 3.2,
+              0.44 + Math.random() * 0.22,
+              1.1 + Math.random() * 0.4,
+              2.5 + Math.random() * 0.6,
+              0.96,
+              0xffb84d,
+              -2.2,
+              (Math.random() - 0.5) * 3.4,
+              0.55,
+              true
+            );
+            // Dark curling fire smoke rising off the deck
+            if (!lowQ || Math.random() < 0.6) {
+              this.spawnSoftPuff(
+                fx + (Math.random() - 0.5) * 1.2,
+                fy + 1.4,
+                fz + (Math.random() - 0.5) * 1.2,
+                dmgWindDx * 1.15 + (Math.random() - 0.5) * 1.6,
+                4.2 + Math.random() * 1.8,
+                dmgWindDz * 1.15 + (Math.random() - 0.5) * 1.6,
+                1.35 + Math.random() * 0.35,
+                2.2,
+                7.6,
+                0.64,
+                0x282d35,
+                -0.8,
+                (Math.random() - 0.5) * 1.6,
+                0.42,
+                false
+              );
+            }
+          }
+        }
+
+        if (needsCrippleVfx && !rig.isSeaSerpent) {
+          rig.crippleVfxTimer -= dt;
+          if (rig.crippleVfxTimer <= 0) {
+            rig.crippleVfxTimer = lowQ ? 0.28 : 0.16 + Math.random() * 0.08;
+            const mastBaseY = rig.lastIsBoss ? 11.5 : 8.2;
+            const mastSpanY = rig.lastIsBoss ? 8.5 : 6.2;
+            const sx = rig.root.position.x + (Math.random() - 0.5) * rig.halfBeam * 1.2;
+            const sy = rig.root.position.y + mastBaseY + Math.random() * mastSpanY;
+            const sz = rig.root.position.z + (Math.random() - 0.5) * rig.halfBeam * 1.8;
+            this.spawnSoftPuff(
+              sx,
+              sy,
+              sz,
+              dmgWindDx * 2.1 + (Math.random() - 0.5) * 3.0,
+              -0.5 + Math.random() * 2.0,
+              dmgWindDz * 2.1 + (Math.random() - 0.5) * 3.0,
+              0.62 + Math.random() * 0.24,
+              1.4,
+              4.2,
               0.72,
-              1.1,
-              2.6,
-              0.92,
-              0xff7b29,
-              -1.6,
-              (Math.random() - 0.5) * 2.4,
-              0.6,
+              0x8beeff,
+              1.2,
+              (Math.random() - 0.5) * 4.5,
+              0.7,
               true
             );
           }
+        }
+      }
+    }
+
+    // 5e. Tactical Projectile In-Flight VFX (chain shot spin + fire shot ember trails, zero allocations)
+    for (const vis of this.projectileMeshes.values()) {
+      if (vis.ammoType === 'chain') {
+        vis.ball.rotation.y += dt * 16;
+        vis.ball.rotation.x += dt * 11;
+      } else if (vis.ammoType === 'fire') {
+        vis.emberTimer -= dt;
+        if (vis.emberTimer <= 0) {
+          vis.emberTimer = this.graphicsQuality === 'low' ? 0.08 : 0.042 + Math.random() * 0.025;
+          const px = vis.group.position.x + (Math.random() - 0.5) * 0.9;
+          const py = vis.group.position.y + (Math.random() - 0.5) * 0.9;
+          const pz = vis.group.position.z + (Math.random() - 0.5) * 0.9;
+          this.spawnSoftPuff(
+            px,
+            py,
+            pz,
+            (Math.random() - 0.5) * 2.6,
+            1.8 + Math.random() * 2.4,
+            (Math.random() - 0.5) * 2.6,
+            0.34 + Math.random() * 0.18,
+            1.4,
+            3.1,
+            0.92,
+            Math.random() < 0.55 ? 0xff4d1a : 0xffb84d,
+            -1.4,
+            (Math.random() - 0.5) * 3.0,
+            0.65,
+            true
+          );
         }
       }
     }
@@ -7474,10 +7733,16 @@ export class OceanScene {
     this.sunDisc.geometry.dispose();
     this.sunDiscMat.dispose();
     this.projGlowMat.dispose();
+    this.projChainGlowMat.dispose();
+    this.projFireGlowMat.dispose();
     this.projTailGeo.dispose();
     this.projTailMat.dispose();
+    this.projChainTailMat.dispose();
+    this.projFireTailMat.dispose();
     this.ballGeo.dispose();
     this.ballMat.dispose();
+    this.chainBallMat.dispose();
+    this.fireBallMat.dispose();
     this.particleGeo.dispose();
     this.wakeGeo.dispose();
     this.vortexTexOuter?.dispose();

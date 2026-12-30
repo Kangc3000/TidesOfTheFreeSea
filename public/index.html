@@ -213,6 +213,17 @@
 
     <!-- Bottom Center: Broadside Weapons, Sails, Sect Skill & Touch Helm -->
     <div class="hud-bottom">
+      <div id="ammo-switcher" class="ammo-switcher" role="radiogroup" aria-label="砲彈切換">
+        <button id="ammo-btn-round" class="ammo-btn ammo-round active" data-ammo="round" type="button" title="實心鐵彈 (1)">
+          <kbd>1</kbd> 💣 <span id="lbl-ammo-round">鐵彈</span>
+        </button>
+        <button id="ammo-btn-chain" class="ammo-btn ammo-chain" data-ammo="chain" type="button" title="破帆鏈彈 (2)">
+          <kbd>2</kbd> ⛓️ <span id="lbl-ammo-chain">鏈彈</span>
+        </button>
+        <button id="ammo-btn-fire" class="ammo-btn ammo-fire" data-ammo="fire" type="button" title="春雨火油彈 (3)">
+          <kbd>3</kbd> 🔥 <span id="lbl-ammo-fire">火油</span>
+        </button>
+      </div>
       <div class="action-bar">
         <button id="btn-port" class="action-btn" type="button" title="左舷齊射 (Q)">
           <span class="action-key">Q</span>
@@ -254,6 +265,7 @@
           <div class="touch-sub-row">
             <button id="touch-brace" class="touch-btn touch-sm" type="button" aria-label="護舷"><span id="lbl-touch-brace" class="touch-btn-label">🛡️ 護舷</span><span class="cd-bar"><span id="touch-cd-brace-fill"></span></span></button>
             <button id="touch-skill" class="touch-btn touch-sm touch-skill" type="button" aria-label="施展絕學"><span id="lbl-touch-skill" class="touch-btn-label">⚡ 絕學</span><span class="cd-bar"><span id="touch-cd-skill-fill"></span></span></button>
+            <button id="touch-ammo-btn" class="touch-btn touch-sm touch-ammo-btn ammo-round" data-ammo="round" type="button" aria-label="切換砲彈">💣 鐵彈</button>
             <button id="touch-chart" class="touch-btn touch-sm" type="button" aria-label="萬洋海圖">🗺️ 海圖</button>
           </div>
           <button id="touch-fire" class="touch-btn touch-fire-main" type="button" aria-label="齊射開砲"><span id="lbl-touch-fire" class="touch-btn-label">💥 齊射</span><span class="cd-bar"><span id="touch-cd-fire-fill"></span></span></button>

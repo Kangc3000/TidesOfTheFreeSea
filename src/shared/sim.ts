@@ -1,5 +1,6 @@
 import type {
   ActiveTreasureMap,
+  AmmoType,
   BroadsideSide,
   ChestState,
   CrewId,
@@ -94,6 +95,13 @@ export const RELOAD_STEP = 0.22;
 export const RELOAD_MIN = 2.1;
 export const BALL_SPEED = 155;
 export const BALL_GRAVITY = 42;
+
+export const CHAIN_SHOT_DAMAGE_MULT = 0.78;
+export const CHAIN_SHOT_CRIPPLE_SEC = 4.5;
+export const CHAIN_SHOT_SLOW_MULT = 0.6;
+export const FIRE_SHOT_DAMAGE_MULT = 0.88;
+export const FIRE_SHOT_BURN_SEC = 5.0;
+export const FIRE_SHOT_DPS = 8;
 
 export const BRACE_COOLDOWN = 10.0;
 export const BRACE_DURATION = 2.5;
@@ -318,6 +326,27 @@ export function createEmptyInput(): ShipInput {
     brace: false,
     useSkill: false,
   };
+}
+
+export function applyShipInput(ship: ShipState, input: Partial<ShipInput>): void {
+  if (typeof input.rudder === 'number' && Number.isFinite(input.rudder)) {
+    ship.input.rudder = clampNumber(input.rudder, -1, 1);
+  }
+  if (typeof input.sailStepDelta === 'number' && input.sailStepDelta !== 0) {
+    ship.input.sailStepDelta = input.sailStepDelta > 0 ? 1 : -1;
+  }
+  if (input.sailLevelTarget === 0 || input.sailLevelTarget === 1 || input.sailLevelTarget === 2) {
+    ship.input.sailLevelTarget = input.sailLevelTarget;
+  }
+  if (input.firePort === true) ship.input.firePort = true;
+  if (input.fireStarboard === true) ship.input.fireStarboard = true;
+  if (input.fireAuto === true) ship.input.fireAuto = true;
+  if (input.brace === true) ship.input.brace = true;
+  if (input.useSkill === true) ship.input.useSkill = true;
+  if (input.ammoType === 'round' || input.ammoType === 'chain' || input.ammoType === 'fire') {
+    ship.ammoType = input.ammoType;
+    ship.input.ammoType = input.ammoType;
+  }
 }
 
 export function cargoUsedCount(cargoItems: Record<string, number>): number {
@@ -708,6 +737,9 @@ export function createShip(opts: CreateShipOptions): ShipState {
     starboardCooldown: 0,
     braceCooldown: 0,
     braceTimer: 0,
+    ammoType: 'round',
+    burnTimer: 0,
+    sailCrippleTimer: 0,
     inSafeHarbor: isInsideSafeHarbor(spawn.x, spawn.z, PORTS),
     dockedPortId: findNearestDockablePort(spawn.x, spawn.z, PORTS)?.id ?? null,
     discoveries,
@@ -1101,6 +1133,8 @@ function handleShipSunk(
   victim.respawnTimer = victim.kind === 'player' ? HUMAN_RESPAWN_TIME : AI_RESPAWN_TIME;
   victim.speed = 0;
   victim.turnVel = 0;
+  victim.burnTimer = 0;
+  victim.sailCrippleTimer = 0;
 
   const dropped = Math.floor(victim.cargoGold * 0.5);
   const baseDrop = dropped + (victim.kind === 'demon' ? 90 : 40);
@@ -1373,8 +1407,16 @@ export function fireBroadside(world: WorldState, ship: ShipState, side: Broadsid
 
   const dir = side === 'port' ? portVector(ship.heading) : starboardVector(ship.heading);
   const fwd = forwardVector(ship.heading);
-  const dmg = Math.round(
-    cannonDamageForShip(ship) * getFormationModifiers(ship.formation).dmgMult,
+  const ammo: AmmoType = ship.ammoType ?? 'round';
+  const ammoDmgMult =
+    ammo === 'chain'
+      ? CHAIN_SHOT_DAMAGE_MULT
+      : ammo === 'fire'
+        ? FIRE_SHOT_DAMAGE_MULT
+        : 1;
+  const dmg = Math.max(
+    1,
+    Math.round(cannonDamageForShip(ship) * getFormationModifiers(ship.formation).dmgMult * ammoDmgMult),
   );
   const cannons = Math.max(1, SHIP_CLASSES[ship.shipClass].cannonsPerSide);
 
@@ -1396,6 +1438,7 @@ export function fireBroadside(world: WorldState, ship: ShipState, side: Broadsid
       vz: dz * BALL_SPEED + fwd.z * ship.speed * 0.35,
       damage: dmg,
       life: 2.2,
+      ammoType: ammo,
     });
   }
 
@@ -2665,6 +2708,8 @@ export function stepSimulation(
         ship.skillCooldown = 0;
         ship.windBuffTimer = 0;
         ship.crewFeastTimer = 0;
+        ship.burnTimer = 0;
+        ship.sailCrippleTimer = 0;
         ship.escortCooldowns = ship.escorts.map(() => 0);
         ship.inSafeHarbor = isInsideSafeHarbor(ship.x, ship.z, world.ports);
         ship.dockedPortId = findNearestDockablePort(ship.x, ship.z, world.ports)?.id ?? null;
@@ -2679,6 +2724,31 @@ export function stepSimulation(
     ship.skillCooldown = Math.max(0, ship.skillCooldown - clampedDt);
     ship.windBuffTimer = Math.max(0, ship.windBuffTimer - clampedDt);
     ship.crewFeastTimer = Math.max(0, ship.crewFeastTimer - clampedDt);
+    ship.sailCrippleTimer = Math.max(0, ship.sailCrippleTimer - clampedDt);
+
+    if (ship.inSafeHarbor) {
+      ship.burnTimer = 0;
+    } else if (ship.burnTimer > 0) {
+      const activeBurnDt = Math.min(ship.burnTimer, clampedDt);
+      ship.burnTimer = Math.max(0, ship.burnTimer - clampedDt);
+      const burnDps = ship.isBoss || ship.kind === 'demon' ? 12 : FIRE_SHOT_DPS;
+      const burnDmg = burnDps * activeBurnDt;
+      ship.hp = Math.max(0, ship.hp - burnDmg);
+      const burnAttacker = ship.lastAttackerId
+        ? (world.ships.get(ship.lastAttackerId) ?? null)
+        : null;
+      if (ship.isSeaSerpent && burnAttacker) {
+        world.serpentDamageByShip[burnAttacker.id] =
+          (world.serpentDamageByShip[burnAttacker.id] ?? 0) + burnDmg;
+      } else if (ship.isBoss && burnAttacker) {
+        world.bossDamageByShip[burnAttacker.id] =
+          (world.bossDamageByShip[burnAttacker.id] ?? 0) + burnDmg;
+      }
+      if (ship.hp <= 0) {
+        handleShipSunk(world, burnAttacker, ship, callbacks);
+        continue;
+      }
+    }
 
     // Periodic Maritime Trade Guild Dividends for invested player captains
     if (ship.kind === 'player') {
@@ -2761,6 +2831,9 @@ export function stepSimulation(
     }
 
     const input = ship.input;
+    if (input.ammoType === 'round' || input.ammoType === 'chain' || input.ammoType === 'fire') {
+      ship.ammoType = input.ammoType;
+    }
     if (input.sailLevelTarget !== undefined) {
       ship.sailLevel = input.sailLevelTarget;
       input.sailLevelTarget = undefined;
@@ -2822,6 +2895,7 @@ export function stepSimulation(
     const formationMod = getFormationModifiers(ship.formation);
     const moraleSpeedMult = ship.crewFeastTimer > 0 ? 1.12 : 1;
     const officerSpeedMult = 1 + (getActiveOfficer(ship)?.speedBonus ?? 0);
+    const sailCrippleMult = ship.sailCrippleTimer > 0 ? CHAIN_SHOT_SLOW_MULT : 1;
     const targetSpeed =
       baseMax *
       throttle *
@@ -2829,7 +2903,8 @@ export function stepSimulation(
       sailorSpeedMultiplier(ship) *
       formationMod.speedMult *
       moraleSpeedMult *
-      officerSpeedMult;
+      officerSpeedMult *
+      sailCrippleMult;
 
     const accelRate = targetSpeed > ship.speed ? 1.15 : 1.45;
     ship.speed += (targetSpeed - ship.speed) * (1 - Math.exp(-accelRate * clampedDt));
@@ -3050,6 +3125,7 @@ export function stepSimulation(
     ship.dockedPortId = dockPort?.id ?? null;
 
     if (ship.inSafeHarbor) {
+      ship.burnTimer = 0;
       if (ship.hp < ship.maxHp) {
         if (
           ship.kind === 'player' &&
@@ -3356,6 +3432,11 @@ export function stepSimulation(
           const finalDmg = Math.max(1, Math.round(p.damage * bossMult * (1 - totalRed)));
           ship.hp = Math.max(0, ship.hp - finalDmg);
           ship.lastAttackerId = p.ownerId;
+          if (p.ammoType === 'chain') {
+            ship.sailCrippleTimer = Math.max(ship.sailCrippleTimer, CHAIN_SHOT_CRIPPLE_SEC);
+          } else if (p.ammoType === 'fire') {
+            ship.burnTimer = Math.max(ship.burnTimer, FIRE_SHOT_BURN_SEC);
+          }
           if (ship.isSeaSerpent && attacker) {
             world.serpentDamageByShip[attacker.id] =
               (world.serpentDamageByShip[attacker.id] ?? 0) + finalDmg;
@@ -3441,6 +3522,9 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       starboardCooldown: Math.round(s.starboardCooldown * 100) / 100,
       braceCooldown: Math.round(s.braceCooldown * 100) / 100,
       braceTimer: Math.round(s.braceTimer * 100) / 100,
+      ammoType: s.ammoType,
+      burnTimer: Number(s.burnTimer.toFixed(1)),
+      sailCrippleTimer: Number(s.sailCrippleTimer.toFixed(1)),
       inSafeHarbor: s.inSafeHarbor,
       dockedPortId: s.dockedPortId,
       discoveries: [...s.discoveries],
@@ -3487,6 +3571,7 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       vx: Math.round(p.vx * 10) / 10,
       vy: Math.round(p.vy * 10) / 10,
       vz: Math.round(p.vz * 10) / 10,
+      ammoType: p.ammoType ?? 'round',
     })),
     chests: world.chests.map((c) => ({ ...c })),
     events,

@@ -29,6 +29,7 @@ export type EscortKind = 'trade_escort' | 'war_escort';
 export type FleetFormation = 'line' | 'wedge' | 'crane';
 export type UpgradeKind = 'hull' | 'cannon' | 'sail';
 export type BroadsideSide = 'port' | 'starboard';
+export type AmmoType = 'round' | 'chain' | 'fire';
 export type BuildingType = 'market' | 'sect' | 'hall' | 'tavern' | 'shipyard' | 'shrine';
 
 export interface EscortDef {
@@ -279,6 +280,7 @@ export interface ShipInput {
   fireAuto: boolean;
   brace: boolean;
   useSkill: boolean;
+  ammoType?: AmmoType;
 }
 
 export interface ShipState {
@@ -320,6 +322,9 @@ export interface ShipState {
   starboardCooldown: number;
   braceCooldown: number;
   braceTimer: number;
+  ammoType: AmmoType;
+  burnTimer: number;
+  sailCrippleTimer: number;
   inSafeHarbor: boolean;
   dockedPortId: string | null;
   discoveries: string[];
@@ -361,6 +366,7 @@ export interface ProjectileState {
   vz: number;
   damage: number;
   life: number;
+  ammoType?: AmmoType;
 }
 
 export interface ChestState {
@@ -479,6 +485,9 @@ export interface SerializedShip {
   starboardCooldown: number;
   braceCooldown: number;
   braceTimer: number;
+  ammoType: AmmoType;
+  burnTimer: number;
+  sailCrippleTimer: number;
   inSafeHarbor: boolean;
   dockedPortId: string | null;
   discoveries: string[];
@@ -500,6 +509,17 @@ export interface SerializedShip {
   treasuresFound: number;
 }
 
+export interface SerializedProjectile {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  ammoType?: AmmoType;
+}
+
 export interface WorldSnapshot {
   tick: number;
   time: number;
@@ -511,7 +531,7 @@ export interface WorldSnapshot {
   seaEncounter: SeaEncounterState | null;
   onlineCaptains: number;
   ships: SerializedShip[];
-  projectiles: { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number }[];
+  projectiles: SerializedProjectile[];
   chests: ChestState[];
   events: WorldEvent[];
 }

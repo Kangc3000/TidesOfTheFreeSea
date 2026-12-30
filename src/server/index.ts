@@ -818,6 +818,9 @@ wss.on('connection', (ws) => {
       if (msg.fireAuto === true) ship.input.fireAuto = true;
       if (msg.brace === true) ship.input.brace = true;
       if (msg.useSkill === true) ship.input.useSkill = true;
+      if (msg.ammoType === 'round' || msg.ammoType === 'chain' || msg.ammoType === 'fire') {
+        ship.input.ammoType = msg.ammoType;
+      }
     } else if (type === 'update_look') {
       ship.name = sanitizeName(msg.name);
       ship.color = sanitizeColor(msg.color);
@@ -1054,6 +1057,9 @@ function applyShipInputMessage(ship: ShipState, msg: Record<string, unknown>): v
   if (msg.fireAuto === true) ship.input.fireAuto = true;
   if (msg.brace === true) ship.input.brace = true;
   if (msg.useSkill === true) ship.input.useSkill = true;
+  if (msg.ammoType === 'round' || msg.ammoType === 'chain' || msg.ammoType === 'fire') {
+    ship.input.ammoType = msg.ammoType;
+  }
 }
 
 app.post('/api/mp/join', async (req, res) => {

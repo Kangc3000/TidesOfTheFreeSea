@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import {
+  CHAIN_SHOT_CRIPPLE_SEC,
+  CHAIN_SHOT_DAMAGE_MULT,
+  CHAIN_SHOT_SLOW_MULT,
   DEMON_BOSS_ID,
+  FIRE_SHOT_BURN_SEC,
+  FIRE_SHOT_DAMAGE_MULT,
+  FIRE_SHOT_DPS,
   SEA_SERPENT_ID,
   TAVERN_FEAST_COST,
   TAVERN_FEAST_DURATION_SEC,
@@ -9,6 +15,7 @@ import {
   WORLD_HALF_Z,
   activateSectSkill,
   applyPortAction,
+  applyShipInput,
   applyUpgrade,
   cannonDamageForShip,
   cargoUsedCount,
@@ -2433,6 +2440,212 @@ function testTreasureMapPurchaseAndSalvage(): void {
   assert.ok(stateChanged >= 2, 'onCaptainStateChanged must fire on treasure salvage');
 }
 
+function testTacticalAmmoChainShotSlowsTarget(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const shooter = createShip({
+    id: 'p-ammo-chain-shooter',
+    name: 'ChainGunner',
+    color: '#236ea8',
+    x: openSea.x,
+    z: openSea.z,
+    heading: 0,
+    shipClass: 'sloop',
+  });
+  // Place target directly to port (+X when heading === 0)
+  const crippledTarget = createShip({
+    id: 'p-ammo-chain-target',
+    name: 'CrippledTarget',
+    color: '#c83e32',
+    x: openSea.x + 34,
+    z: openSea.z,
+    heading: 0,
+    shipClass: 'sloop',
+  });
+  const controlTarget = createShip({
+    id: 'p-ammo-chain-control',
+    name: 'ControlTarget',
+    color: '#248a6b',
+    x: openSea.x - 160,
+    z: openSea.z,
+    heading: 0,
+    shipClass: 'sloop',
+  });
+
+  crippledTarget.sailLevel = 2;
+  controlTarget.sailLevel = 2;
+  world.ships.set(shooter.id, shooter);
+  world.ships.set(crippledTarget.id, crippledTarget);
+  world.ships.set(controlTarget.id, controlTarget);
+
+  assert.strictEqual(shooter.ammoType, 'round', 'Ships must default to round shot');
+
+  applyShipInput(shooter, { ammoType: 'chain', firePort: true });
+  assert.strictEqual(shooter.ammoType, 'chain', 'applyShipInput must switch ship ammoType to chain');
+
+  // Step 1 tick to spawn the chain-shot broadside
+  stepSimulation(world, 0.05);
+  assert.ok(world.projectiles.length > 0, 'Chain-shot broadside must spawn projectiles');
+  const expectedChainDmg = Math.max(1, Math.round(cannonDamageForShip(shooter) * CHAIN_SHOT_DAMAGE_MULT));
+  for (const p of world.projectiles) {
+    assert.strictEqual(p.ammoType, 'chain', 'Spawned projectiles must carry ammoType === "chain"');
+    assert.strictEqual(p.damage, expectedChainDmg, 'Chain shot damage must scale by CHAIN_SHOT_DAMAGE_MULT');
+  }
+
+  // Verify snapshot serialization of ammoType on ship & projectiles
+  const midSnap = serializeWorld(world, []);
+  const serializedShooter = midSnap.ships.find((s) => s.id === shooter.id);
+  assert.strictEqual(serializedShooter?.ammoType, 'chain', 'serializeWorld must include ship ammoType');
+  assert.ok(
+    midSnap.projectiles.length > 0 && midSnap.projectiles.every((p) => p.ammoType === 'chain'),
+    'serializeWorld must include projectile ammoType',
+  );
+
+  // Step until chain shot impacts crippledTarget
+  for (let i = 0; i < 15 && crippledTarget.sailCrippleTimer <= 0; i++) {
+    stepSimulation(world, 0.05);
+  }
+  assert.ok(
+    crippledTarget.sailCrippleTimer > 0 && crippledTarget.sailCrippleTimer <= CHAIN_SHOT_CRIPPLE_SEC,
+    `Chain shot hit must apply sailCrippleTimer (got ${crippledTarget.sailCrippleTimer})`,
+  );
+
+  const hitSnap = serializeWorld(world, []);
+  const serializedTarget = hitSnap.ships.find((s) => s.id === crippledTarget.id);
+  assert.ok(
+    (serializedTarget?.sailCrippleTimer ?? 0) > 0,
+    'serializeWorld must include positive sailCrippleTimer on crippled target',
+  );
+
+  // Let both targets accelerate to cruise speed while crippledTarget is still slowed
+  for (let i = 0; i < 30; i++) {
+    stepSimulation(world, 0.05);
+  }
+  assert.ok(crippledTarget.sailCrippleTimer > 0, 'Target should still be crippled during speed comparison');
+  assert.ok(controlTarget.speed > 5, 'Control ship must be moving at full sail');
+
+  const speedRatio = crippledTarget.speed / controlTarget.speed;
+  assert.ok(
+    speedRatio <= CHAIN_SHOT_SLOW_MULT + 0.06 && speedRatio >= CHAIN_SHOT_SLOW_MULT - 0.06,
+    `Crippled ship speed ratio (${speedRatio.toFixed(3)}) must be ~${CHAIN_SHOT_SLOW_MULT} (-40% speed)`,
+  );
+}
+
+function testTacticalAmmoFireShotIgnitesBurnDoT(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const shooter = createShip({
+    id: 'p-ammo-fire-shooter',
+    name: 'FireGunner',
+    color: '#c83e32',
+    x: openSea.x,
+    z: openSea.z,
+    heading: 0,
+    shipClass: 'sloop',
+  });
+  const normalTarget = createShip({
+    id: 'p-ammo-fire-target',
+    name: 'WoodenVessel',
+    color: '#c9962a',
+    x: openSea.x + 34,
+    z: openSea.z,
+    heading: 0,
+    shipClass: 'treasure',
+  });
+  world.ships.set(shooter.id, shooter);
+  world.ships.set(normalTarget.id, normalTarget);
+
+  applyShipInput(shooter, { ammoType: 'fire', firePort: true });
+  assert.strictEqual(shooter.ammoType, 'fire', 'applyShipInput must switch ship ammoType to fire');
+
+  stepSimulation(world, 0.05);
+  assert.ok(world.projectiles.length > 0, 'Fire-shot broadside must spawn projectiles');
+  const expectedFireDmg = Math.max(1, Math.round(cannonDamageForShip(shooter) * FIRE_SHOT_DAMAGE_MULT));
+  for (const p of world.projectiles) {
+    assert.strictEqual(p.ammoType, 'fire', 'Spawned projectiles must carry ammoType === "fire"');
+    assert.strictEqual(p.damage, expectedFireDmg, 'Fire shot damage must scale by FIRE_SHOT_DAMAGE_MULT');
+  }
+
+  for (let i = 0; i < 15 && normalTarget.burnTimer <= 0; i++) {
+    stepSimulation(world, 0.05);
+  }
+  assert.ok(
+    normalTarget.burnTimer > 0 && normalTarget.burnTimer <= FIRE_SHOT_BURN_SEC,
+    `Fire shot hit must ignite burnTimer (got ${normalTarget.burnTimer})`,
+  );
+  assert.strictEqual(normalTarget.lastAttackerId, shooter.id, 'Fire shot hit must record lastAttackerId');
+
+  // Clear any remaining in-flight projectiles before measuring pure burn DoT
+  world.projectiles.length = 0;
+
+  const snapBurning = serializeWorld(world, []);
+  const serNormal = snapBurning.ships.find((s) => s.id === normalTarget.id);
+  assert.ok((serNormal?.burnTimer ?? 0) > 0, 'serializeWorld must include positive burnTimer');
+
+  // Compare 2.0s of burn DoT on a normal ship vs a Demon Boss ship
+  const demonTarget = createShip({
+    id: 'ai-ammo-fire-demon',
+    name: 'DemonTarget',
+    kind: 'demon',
+    color: '#4de8ff',
+    x: openSea.x + 260,
+    z: openSea.z,
+    heading: 0,
+    shipClass: 'treasure',
+  });
+  demonTarget.isBoss = true;
+  demonTarget.maxHp = 600;
+  demonTarget.hp = 600;
+  demonTarget.burnTimer = 2.0;
+  demonTarget.lastAttackerId = shooter.id;
+  demonTarget.inSafeHarbor = false;
+  demonTarget.sailLevel = 0;
+  world.ships.set(demonTarget.id, demonTarget);
+
+  normalTarget.hp = 600;
+  normalTarget.maxHp = 600;
+  normalTarget.burnTimer = 2.0;
+  normalTarget.inSafeHarbor = false;
+
+  for (let i = 0; i < 20; i++) {
+    stepSimulation(world, 0.1);
+  }
+
+  const normalBurnLoss = 600 - normalTarget.hp;
+  const demonBurnLoss = 600 - demonTarget.hp;
+  assert.ok(
+    Math.abs(normalBurnLoss - FIRE_SHOT_DPS * 2.0) < 0.5,
+    `Normal ship should take ~${FIRE_SHOT_DPS * 2.0} burn damage over 2s (got ${normalBurnLoss.toFixed(2)})`,
+  );
+  assert.ok(
+    Math.abs(demonBurnLoss - 12 * 2.0) < 0.5,
+    `Demon/Boss ship should take ~24 burn damage over 2s (got ${demonBurnLoss.toFixed(2)})`,
+  );
+  assert.ok(
+    demonBurnLoss > normalBurnLoss,
+    `Demon/Boss burn DoT (${demonBurnLoss.toFixed(1)}) must exceed normal burn DoT (${normalBurnLoss.toFixed(1)})`,
+  );
+  assert.strictEqual(normalTarget.burnTimer, 0, 'burnTimer must expire cleanly to 0');
+  assert.strictEqual(demonTarget.burnTimer, 0, 'Demon burnTimer must expire cleanly to 0');
+
+  // Verify entering safe harbor extinguishes burnTimer cleanly
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+  const safePos = findNearestWater(jinding.x + 100, jinding.z);
+  normalTarget.x = safePos.x;
+  normalTarget.z = safePos.z;
+  normalTarget.burnTimer = FIRE_SHOT_BURN_SEC;
+  stepSimulation(world, 0.05);
+  assert.strictEqual(normalTarget.inSafeHarbor, true, 'Ship at Jinding harbor must be in safe harbor');
+  assert.strictEqual(normalTarget.burnTimer, 0, 'Safe harbor must extinguish burnTimer cleanly');
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -2466,4 +2679,6 @@ testOfficerAssignSwapAndCombatPerks();
 testPortInvestmentPerksAndPatronRepair();
 testPortInvestmentPeriodicDividendPayout();
 testTreasureMapPurchaseAndSalvage();
-console.log('ALL_SIM_TESTS_PASSED (33/33)');
+testTacticalAmmoChainShotSlowsTarget();
+testTacticalAmmoFireShotIgnitesBurnDoT();
+console.log('ALL_SIM_TESTS_PASSED (35/35)');

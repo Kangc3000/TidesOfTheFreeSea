@@ -1481,6 +1481,40 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '✖ 藏宝坐标',
     en: '✖ Treasure X',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 18 (v1.8): Tactical Broadside Ammo Types
+  // -------------------------------------------------------------------------
+  ammoRound: {
+    'zh-TW': '鐵彈',
+    'zh-CN': '铁弹',
+    en: 'Round',
+  },
+  ammoChain: {
+    'zh-TW': '鏈彈',
+    'zh-CN': '链弹',
+    en: 'Chain',
+  },
+  ammoFire: {
+    'zh-TW': '火油',
+    'zh-CN': '火油',
+    en: 'Fire',
+  },
+  ammoRoundDesc: {
+    'zh-TW': '實心鐵彈（均衡破甲傷害）',
+    'zh-CN': '实心铁弹（均衡破甲伤害）',
+    en: 'Iron Round Shot (Balanced Hull Damage)',
+  },
+  ammoChainDesc: {
+    'zh-TW': '破帆鏈彈（命中緩速 -40%）',
+    'zh-CN': '破帆链弹（命中减速 -40%）',
+    en: 'Chain Shot (-40% Enemy Speed)',
+  },
+  ammoFireDesc: {
+    'zh-TW': '春雨火油彈（點燃船艙持續灼燒）',
+    'zh-CN': '春雨火油弹（点燃船舱持续灼烧）',
+    en: 'Fire Shot (Ignites Hull Burn DoT)',
+  },
 };
 
 export function t(
