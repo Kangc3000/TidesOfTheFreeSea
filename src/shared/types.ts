@@ -18,13 +18,20 @@ export type SectSkillId =
   | 'blacktide_fury';
 
 export type CrewId = 'sailor' | 'guard' | 'veteran' | 'pcrew';
-export type OfficerId =
-  | 'lin_qingshan'
-  | 'shen_canglan'
-  | 'kuroda_ren'
-  | 'su_wanqing'
-  | 'tie_xuanming'
-  | 'hong_shaniang';
+export type OfficerId = string;
+export type OfficerRarity = 'regular' | 'rare' | 'super' | 'legendary';
+
+export type OfficerUnlockReq =
+  | { kind: 'quest_done'; questId: string; label: LocalizedText }
+  | { kind: 'story_done'; storyId: string; label: LocalizedText }
+  | { kind: 'sunk_min'; count: number; label: LocalizedText }
+  | { kind: 'wonders_min'; count: number; label: LocalizedText }
+  | { kind: 'treasures_min'; count: number; label: LocalizedText }
+  | { kind: 'kingdom_rep'; kingdom: KingdomId; minRep: number; label: LocalizedText }
+  | { kind: 'port_invest'; portId: string; minLevel: number; label: LocalizedText }
+  | { kind: 'total_invest'; minLevels: number; label: LocalizedText }
+  | { kind: 'demon_cores_min'; count: number; label: LocalizedText }
+  | { kind: 'notoriety_min'; count: number; label: LocalizedText };
 export type FigureheadId =
   | 'golden_tripod'
   | 'azure_dragon'
@@ -114,10 +121,12 @@ export interface CrewDef {
 
 export interface OfficerDef {
   id: OfficerId;
+  rarity: OfficerRarity;
   icon: string;
   homePortId: string;
   kingdom: KingdomId;
   cost: number;
+  unlockReq?: OfficerUnlockReq;
   name: LocalizedText;
   title: LocalizedText;
   role: LocalizedText;
@@ -359,6 +368,7 @@ export interface ShipState {
   discoveries: string[];
   activeQuestId: string | null;
   questProgress: number;
+  completedQuests: string[];
   visitedEvents: string[];
   demonCores: number;
   alive: boolean;
@@ -524,6 +534,7 @@ export interface SerializedShip {
   discoveries: string[];
   activeQuestId: string | null;
   questProgress: number;
+  completedQuests: string[];
   visitedEvents: string[];
   demonCores: number;
   alive: boolean;
@@ -599,6 +610,7 @@ export interface CaptainExtendedSave {
   sectSkill: SectSkillId | null;
   learnedSkills: SectSkillId[];
   discoveries: string[];
+  completedQuests?: string[];
   visitedEvents: string[];
   demonCores: number;
 }

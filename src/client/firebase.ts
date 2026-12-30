@@ -42,6 +42,7 @@ import {
   MAX_ESCORTS,
   OFFICER_DEFS,
   PORT_BY_ID,
+  QUEST_BY_ID,
   SECT_SKILLS,
   SHIP_CLASSES,
   STORY_CHAIN_BY_ID,
@@ -228,6 +229,18 @@ export function sanitizePortInvestments(raw: unknown): Record<string, number> {
   return result;
 }
 
+export function sanitizeCompletedQuests(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(
+      raw.filter(
+        (id): id is string =>
+          typeof id === 'string' && Object.prototype.hasOwnProperty.call(QUEST_BY_ID, id)
+      )
+    )
+  );
+}
+
 export function defaultCaptainExtendedSave(): CaptainExtendedSave {
   return {
     shipClass: 'skiff',
@@ -244,6 +257,7 @@ export function defaultCaptainExtendedSave(): CaptainExtendedSave {
     sectSkill: null,
     learnedSkills: [],
     discoveries: [],
+    completedQuests: [],
     visitedEvents: [],
     demonCores: 0,
   };
@@ -316,6 +330,8 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
       )
     : [];
 
+  const completedQuests = sanitizeCompletedQuests(d.completedQuests);
+
   const visitedEvents: string[] = Array.isArray(d.visitedEvents)
     ? Array.from(
         new Set(
@@ -378,6 +394,7 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
     sectSkill,
     learnedSkills,
     discoveries,
+    completedQuests,
     visitedEvents,
     demonCores,
   };

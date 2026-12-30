@@ -19,6 +19,7 @@ import {
   applyUpgrade,
   cannonDamageForShip,
   cargoUsedCount,
+  checkOfficerUnlock,
   computeWindMultiplier,
   createShip,
   createWorld,
@@ -60,6 +61,7 @@ import {
   SEA_WONDER_BY_ID,
   SEA_WONDERS,
   STARTER_TREASURY,
+  STORY_CHAIN_BY_ID,
   STORY_CHAINS,
   TREASURE_MAP_COST,
   TREASURE_MAP_POOL,
@@ -1863,7 +1865,7 @@ function testSeaWondersDiscoveryAndRewards(): void {
 }
 
 function testOfficerRecruitAndTradePerks(): void {
-  assert.strictEqual(OFFICER_LIST.length, 6, 'Expected exactly 6 canonical Fantatopia naval officers');
+  assert.strictEqual(OFFICER_LIST.length, 60, 'Expected exactly 60 canonical Fantatopia naval officers');
   for (const officer of OFFICER_LIST) {
     assert.ok(
       PORT_BY_ID[officer.homePortId],
@@ -2891,6 +2893,175 @@ function testFigureheadTradeAndSpeedPerks(): void {
   assert.strictEqual(serPlain?.activeFigureheadId, null);
 }
 
+function testSixtyOfficerRosterIntegrityAndQuestGating(): void {
+  assert.strictEqual(OFFICER_LIST.length, 60, 'Expected exactly 60 officers in OFFICER_LIST');
+
+  const rarityCounts = { regular: 0, rare: 0, super: 0, legendary: 0 };
+  for (const officer of OFFICER_LIST) {
+    rarityCounts[officer.rarity] += 1;
+    assert.ok(
+      PORT_BY_ID[officer.homePortId],
+      `Officer ${officer.id} homePortId (${officer.homePortId}) must exist`,
+    );
+
+    if (officer.rarity === 'regular' || officer.rarity === 'rare') {
+      assert.strictEqual(
+        officer.unlockReq,
+        undefined,
+        `${officer.rarity} officer ${officer.id} must not have an unlockReq`,
+      );
+    } else {
+      assert.ok(
+        officer.unlockReq,
+        `${officer.rarity} officer ${officer.id} must have a valid unlockReq`,
+      );
+      const req = officer.unlockReq;
+      assert.ok(
+        req.label['zh-TW'] && req.label['zh-CN'] && req.label.en,
+        `Officer ${officer.id} unlockReq must have trilingual label`,
+      );
+      if (req.kind === 'quest_done') {
+        assert.ok(
+          QUEST_BY_ID[req.questId],
+          `Officer ${officer.id} quest_done references unknown questId: ${req.questId}`,
+        );
+      } else if (req.kind === 'story_done') {
+        assert.ok(
+          STORY_CHAIN_BY_ID[req.storyId],
+          `Officer ${officer.id} story_done references unknown storyId: ${req.storyId}`,
+        );
+      } else if (req.kind === 'port_invest') {
+        assert.ok(
+          PORT_BY_ID[req.portId],
+          `Officer ${officer.id} port_invest references unknown portId: ${req.portId}`,
+        );
+      }
+    }
+  }
+
+  assert.strictEqual(rarityCounts.regular, 20, `Expected 20 regular officers, got ${rarityCounts.regular}`);
+  assert.strictEqual(rarityCounts.rare, 20, `Expected 20 rare officers, got ${rarityCounts.rare}`);
+  assert.strictEqual(rarityCounts.super, 10, `Expected 10 super officers, got ${rarityCounts.super}`);
+  assert.strictEqual(
+    rarityCounts.legendary,
+    10,
+    `Expected 10 legendary officers, got ${rarityCounts.legendary}`,
+  );
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  // 1) Super officer with quest_done requirement: must fail before quest completion even with 1000 silver
+  const superQuestOfficer = OFFICER_LIST.find(
+    (o) => o.rarity === 'super' && o.unlockReq?.kind === 'quest_done',
+  );
+  assert.ok(
+    superQuestOfficer && superQuestOfficer.unlockReq?.kind === 'quest_done',
+    'Expected at least one super officer with a quest_done unlockReq',
+  );
+  const superPort = PORT_BY_ID[superQuestOfficer.homePortId];
+  assert.ok(superPort, `Home port ${superQuestOfficer.homePortId} must exist`);
+  const superDock = findNearestWater(superPort.x + 100, superPort.z);
+
+  const captain = createShip({
+    id: 'p-officer-gating',
+    name: 'TrialCaptain',
+    color: '#c9962a',
+    x: superDock.x,
+    z: superDock.z,
+    treasuryGold: 2000,
+  });
+  world.ships.set(captain.id, captain);
+
+  assert.strictEqual(checkOfficerUnlock(captain, superQuestOfficer).unlocked, false);
+  const lockedSuperRes = applyPortAction(world, captain, {
+    action: 'recruit_officer',
+    officerId: superQuestOfficer.id,
+  });
+  assert.strictEqual(
+    lockedSuperRes.ok,
+    false,
+    `Recruiting ${superQuestOfficer.id} must fail before completing quest ${superQuestOfficer.unlockReq.questId}`,
+  );
+  assert.ok(lockedSuperRes.messageI18n?.['zh-TW'].includes('🔒'));
+  assert.strictEqual(captain.treasuryGold, 2000, 'Failed unlock check must not deduct silver');
+
+  // Complete the required quest through accept_quest + claim_quest so completedQuests is recorded
+  const reqQuestId = superQuestOfficer.unlockReq.questId;
+  const reqQuest = QUEST_BY_ID[reqQuestId];
+  assert.ok(reqQuest, `Required quest ${reqQuestId} must exist`);
+  const acceptRes = applyPortAction(world, captain, { action: 'accept_quest', questId: reqQuestId });
+  assert.strictEqual(acceptRes.ok, true, `accept_quest failed: ${acceptRes.error}`);
+  captain.questProgress =
+    reqQuest.kind === 'trade'
+      ? (reqQuest.goodQty ?? 1)
+      : reqQuest.kind === 'bounty'
+        ? (reqQuest.targetCount ?? 1)
+        : 1;
+  const claimRes = applyPortAction(world, captain, { action: 'claim_quest', questId: reqQuestId });
+  assert.strictEqual(claimRes.ok, true, `claim_quest failed: ${claimRes.error}`);
+  assert.ok(
+    captain.completedQuests.includes(reqQuestId),
+    `completedQuests must record ${reqQuestId} after claim_quest`,
+  );
+  assert.strictEqual(checkOfficerUnlock(captain, superQuestOfficer).unlocked, true);
+
+  const unlockedSuperRes = applyPortAction(world, captain, {
+    action: 'recruit_officer',
+    officerId: superQuestOfficer.id,
+  });
+  assert.strictEqual(
+    unlockedSuperRes.ok,
+    true,
+    `Recruiting ${superQuestOfficer.id} must succeed once quest is completed: ${unlockedSuperRes.error}`,
+  );
+  assert.ok(captain.recruitedOfficers.includes(superQuestOfficer.id));
+
+  // Verify serializeWorld preserves completedQuests
+  const snap = serializeWorld(world, []);
+  const serialized = snap.ships.find((s) => s.id === captain.id);
+  assert.ok(serialized?.completedQuests.includes(reqQuestId), 'serializeWorld must include completedQuests');
+
+  // 2) Legendary officer with story_done requirement: must fail at stage 0, succeed once stage >= 3
+  const legStoryOfficer = OFFICER_LIST.find(
+    (o) => o.rarity === 'legendary' && o.unlockReq?.kind === 'story_done',
+  );
+  assert.ok(
+    legStoryOfficer && legStoryOfficer.unlockReq?.kind === 'story_done',
+    'Expected at least one legendary officer with a story_done unlockReq',
+  );
+  const legPort = PORT_BY_ID[legStoryOfficer.homePortId];
+  assert.ok(legPort, `Home port ${legStoryOfficer.homePortId} must exist`);
+  const legDock = findNearestWater(legPort.x + 100, legPort.z);
+  captain.x = legDock.x;
+  captain.z = legDock.z;
+  captain.treasuryGold = 2000;
+
+  assert.strictEqual(checkOfficerUnlock(captain, legStoryOfficer).unlocked, false);
+  const lockedLegRes = applyPortAction(world, captain, {
+    action: 'recruit_officer',
+    officerId: legStoryOfficer.id,
+  });
+  assert.strictEqual(
+    lockedLegRes.ok,
+    false,
+    `Recruiting ${legStoryOfficer.id} must fail at story stage 0`,
+  );
+
+  captain.storyProgress[legStoryOfficer.unlockReq.storyId] = 3;
+  assert.strictEqual(checkOfficerUnlock(captain, legStoryOfficer).unlocked, true);
+  const unlockedLegRes = applyPortAction(world, captain, {
+    action: 'recruit_officer',
+    officerId: legStoryOfficer.id,
+  });
+  assert.strictEqual(
+    unlockedLegRes.ok,
+    true,
+    `Recruiting ${legStoryOfficer.id} must succeed once storyProgress >= 3: ${unlockedLegRes.error}`,
+  );
+  assert.ok(captain.recruitedOfficers.includes(legStoryOfficer.id));
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -2928,4 +3099,5 @@ testTacticalAmmoChainShotSlowsTarget();
 testTacticalAmmoFireShotIgnitesBurnDoT();
 testFigureheadBuyEquipAndMaxHpRegen();
 testFigureheadTradeAndSpeedPerks();
-console.log('ALL_SIM_TESTS_PASSED (37/37)');
+testSixtyOfficerRosterIntegrityAndQuestGating();
+console.log('ALL_SIM_TESTS_PASSED (38/38)');

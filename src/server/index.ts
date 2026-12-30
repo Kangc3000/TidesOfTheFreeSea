@@ -41,6 +41,7 @@ import {
   OFFICER_DEFS,
   PORTS,
   PORT_BY_ID,
+  QUEST_BY_ID,
   SECT_SKILLS,
   SHIP_CLASSES,
   STARTER_TREASURY,
@@ -163,6 +164,18 @@ function sanitizePortInvestments(raw: unknown): Record<string, number> {
   return result;
 }
 
+function sanitizeCompletedQuests(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(
+      raw.filter(
+        (id): id is string =>
+          typeof id === 'string' && Object.prototype.hasOwnProperty.call(QUEST_BY_ID, id)
+      )
+    )
+  );
+}
+
 async function verifyBearerToken(authHeader: unknown): Promise<DecodedIdToken | null> {
   if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
@@ -253,6 +266,7 @@ function defaultExtendedSave(): CaptainExtendedSave {
     sectSkill: null,
     learnedSkills: [],
     discoveries: [],
+    completedQuests: [],
     visitedEvents: [],
     demonCores: 0,
   };
@@ -327,6 +341,8 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
       )
     : [];
 
+  const completedQuests = sanitizeCompletedQuests(d.completedQuests);
+
   const visitedEvents: string[] = Array.isArray(d.visitedEvents)
     ? Array.from(
         new Set(
@@ -389,6 +405,7 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
     sectSkill,
     learnedSkills,
     discoveries,
+    completedQuests,
     visitedEvents,
     demonCores,
   };
@@ -402,6 +419,7 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
     const ownedFigureheads = sanitizeOwnedFigureheads(ship.ownedFigureheads);
     const activeFigureheadId = sanitizeActiveFigureheadId(ship.activeFigureheadId, ownedFigureheads);
     const portInvestments = sanitizePortInvestments(ship.portInvestments);
+    const completedQuests = sanitizeCompletedQuests(ship.completedQuests);
     const payload: CaptainExtendedSave = {
       shipClass: ship.shipClass,
       cargoItems: { ...ship.cargoItems },
@@ -417,6 +435,7 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
       sectSkill: ship.sectSkill,
       learnedSkills: [...ship.learnedSkills],
       discoveries: [...ship.discoveries],
+      completedQuests,
       visitedEvents: [...ship.visitedEvents],
       demonCores: ship.demonCores,
     };
@@ -484,6 +503,7 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
   ship.sectSkill = ext.sectSkill;
   ship.learnedSkills = [...ext.learnedSkills];
   ship.discoveries = [...ext.discoveries];
+  ship.completedQuests = sanitizeCompletedQuests(ext.completedQuests);
   ship.visitedEvents = [...ext.visitedEvents];
   ship.demonCores = ext.demonCores;
   ship.maxHp = maxHpForShip(cls, ship.hullUpgrade, activeFigureheadId);
@@ -701,6 +721,7 @@ wss.on('connection', (ws) => {
         joinFigureheads
       );
       const joinPortInvestments = sanitizePortInvestments(msg.portInvestments);
+      const joinCompletedQuests = sanitizeCompletedQuests(msg.completedQuests);
       const existingId = shipIdBySocket.get(ws);
       if (existingId && world.ships.has(existingId)) {
         const ship = world.ships.get(existingId)!;
@@ -736,7 +757,8 @@ wss.on('connection', (ws) => {
             msg.activeOfficerId !== undefined ||
             msg.ownedFigureheads !== undefined ||
             msg.activeFigureheadId !== undefined ||
-            msg.portInvestments !== undefined)
+            msg.portInvestments !== undefined ||
+            msg.completedQuests !== undefined)
         ) {
           if (msg.recruitedOfficers !== undefined || msg.activeOfficerId !== undefined) {
             const mergedOfficers = sanitizeRecruitedOfficers([
@@ -781,6 +803,12 @@ wss.on('connection', (ws) => {
               mergedInvestments[portId] = Math.max(mergedInvestments[portId] ?? 0, level);
             }
             ship.portInvestments = mergedInvestments;
+          }
+          if (msg.completedQuests !== undefined) {
+            ship.completedQuests = sanitizeCompletedQuests([
+              ...ship.completedQuests,
+              ...joinCompletedQuests,
+            ]);
           }
         }
         sendJson(ws, { type: 'welcome', playerId: existingId });
@@ -844,6 +872,7 @@ wss.on('connection', (ws) => {
         ownedFigureheads: joinFigureheads,
         activeFigureheadId: joinActiveFigurehead,
         portInvestments: joinPortInvestments,
+        completedQuests: joinCompletedQuests,
       });
       if (ext) {
         applyExtendedSaveToShip(ship, ext);
@@ -986,6 +1015,7 @@ async function createOrRefreshPlayer(opts: {
   ownedFigureheads?: unknown;
   activeFigureheadId?: unknown;
   portInvestments?: unknown;
+  completedQuests?: unknown;
 }): Promise<ShipState> {
   const joinOfficers = sanitizeRecruitedOfficers(opts.recruitedOfficers);
   const joinActiveOfficer = sanitizeActiveOfficerId(opts.activeOfficerId, joinOfficers);
@@ -995,6 +1025,7 @@ async function createOrRefreshPlayer(opts: {
     joinFigureheads
   );
   const joinPortInvestments = sanitizePortInvestments(opts.portInvestments);
+  const joinCompletedQuests = sanitizeCompletedQuests(opts.completedQuests);
   if (opts.existingId && world.ships.has(opts.existingId)) {
     const ship = world.ships.get(opts.existingId)!;
     ship.name = sanitizeName(opts.name);
@@ -1029,7 +1060,8 @@ async function createOrRefreshPlayer(opts: {
         opts.activeOfficerId !== undefined ||
         opts.ownedFigureheads !== undefined ||
         opts.activeFigureheadId !== undefined ||
-        opts.portInvestments !== undefined)
+        opts.portInvestments !== undefined ||
+        opts.completedQuests !== undefined)
     ) {
       if (opts.recruitedOfficers !== undefined || opts.activeOfficerId !== undefined) {
         const mergedOfficers = sanitizeRecruitedOfficers([
@@ -1074,6 +1106,12 @@ async function createOrRefreshPlayer(opts: {
           mergedInvestments[portId] = Math.max(mergedInvestments[portId] ?? 0, level);
         }
         ship.portInvestments = mergedInvestments;
+      }
+      if (opts.completedQuests !== undefined) {
+        ship.completedQuests = sanitizeCompletedQuests([
+          ...ship.completedQuests,
+          ...joinCompletedQuests,
+        ]);
       }
     }
     return ship;
@@ -1136,6 +1174,7 @@ async function createOrRefreshPlayer(opts: {
     ownedFigureheads: joinFigureheads,
     activeFigureheadId: joinActiveFigurehead,
     portInvestments: joinPortInvestments,
+    completedQuests: joinCompletedQuests,
   });
   if (ext) {
     applyExtendedSaveToShip(ship, ext);
@@ -1190,6 +1229,7 @@ app.post('/api/mp/join', async (req, res) => {
       ownedFigureheads: req.body?.ownedFigureheads,
       activeFigureheadId: req.body?.activeFigureheadId,
       portInvestments: req.body?.portInvestments,
+      completedQuests: req.body?.completedQuests,
     });
     httpLastSeen.set(ship.id, Date.now());
     const snap = serializeWorld(world, []);

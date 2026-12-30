@@ -4652,9 +4652,9 @@ kbd {
 /* Rarity Badges */
 .treasure-rarity-badge,
 .rarity-badge,
-:not(.treasure-map-card).rarity-rare,
-:not(.treasure-map-card).rarity-epic,
-:not(.treasure-map-card).rarity-legendary {
+:not(.treasure-map-card):not(.officer-card):not(.officer-rarity-badge).rarity-rare,
+:not(.treasure-map-card):not(.officer-card):not(.officer-rarity-badge).rarity-epic,
+:not(.treasure-map-card):not(.officer-card):not(.officer-rarity-badge).rarity-legendary {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -4666,7 +4666,7 @@ kbd {
   white-space: nowrap;
 }
 
-:not(.treasure-map-card).rarity-rare,
+:not(.treasure-map-card):not(.officer-card):not(.officer-rarity-badge).rarity-rare,
 .rarity-badge.rarity-rare,
 .treasure-rarity-badge.rarity-rare {
   background: linear-gradient(135deg, rgba(14, 116, 144, 0.62), rgba(30, 58, 138, 0.72));
@@ -4675,7 +4675,7 @@ kbd {
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.26);
 }
 
-:not(.treasure-map-card).rarity-epic,
+:not(.treasure-map-card):not(.officer-card):not(.officer-rarity-badge).rarity-epic,
 .rarity-badge.rarity-epic,
 .treasure-rarity-badge.rarity-epic {
   background: linear-gradient(135deg, rgba(107, 33, 168, 0.64), rgba(76, 29, 149, 0.76));
@@ -4684,7 +4684,7 @@ kbd {
   box-shadow: 0 0 12px rgba(168, 85, 247, 0.3);
 }
 
-:not(.treasure-map-card).rarity-legendary,
+:not(.treasure-map-card):not(.officer-card):not(.officer-rarity-badge).rarity-legendary,
 .rarity-badge.rarity-legendary,
 .treasure-rarity-badge.rarity-legendary {
   background: linear-gradient(135deg, rgba(185, 28, 28, 0.72), rgba(180, 83, 9, 0.82));
@@ -5203,6 +5203,348 @@ kbd {
 
   .figureheads-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   Phase 20 (v2.0): 60-Officer Roster — Filter Bar, Rarity Tiers & Unlock Quests
+   ========================================================================== */
+.officers-filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 7px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 2px 6px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(200, 159, 84, 0.48) rgba(4, 13, 23, 0.45);
+}
+
+.officers-filter-bar::-webkit-scrollbar {
+  height: 5px;
+}
+
+.officers-filter-bar::-webkit-scrollbar-track {
+  background: rgba(4, 13, 23, 0.45);
+  border-radius: 999px;
+}
+
+.officers-filter-bar::-webkit-scrollbar-thumb {
+  background: rgba(200, 159, 84, 0.48);
+  border-radius: 999px;
+}
+
+.officer-filter-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(200, 159, 84, 0.4);
+  background: rgba(7, 20, 34, 0.78);
+  color: var(--parchment-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 90ms ease;
+}
+
+.officer-filter-btn:hover:not(.active) {
+  color: var(--parchment);
+  border-color: rgba(230, 200, 122, 0.74);
+  background: rgba(16, 40, 64, 0.88);
+}
+
+.officer-filter-btn:active {
+  transform: translateY(1px);
+}
+
+.officer-filter-btn.active {
+  color: #fff8eb;
+  background: linear-gradient(180deg, rgba(215, 74, 61, 0.94), rgba(146, 36, 28, 0.96));
+  border-color: var(--brass-bright);
+  box-shadow:
+    0 0 12px rgba(230, 200, 122, 0.34),
+    inset 0 1px 0 rgba(255, 244, 214, 0.28);
+}
+
+/* Officer Rarity Badges */
+.officer-rarity-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1.35;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.officer-rarity-badge.rarity-regular {
+  color: #dbe4ef;
+  background: linear-gradient(135deg, rgba(71, 85, 105, 0.56), rgba(30, 41, 59, 0.84));
+  border: 1px solid rgba(148, 163, 184, 0.58);
+  box-shadow: inset 0 1px 0 rgba(226, 232, 240, 0.16);
+}
+
+.officer-rarity-badge.rarity-rare {
+  color: #e0f2fe;
+  background: linear-gradient(135deg, rgba(14, 116, 184, 0.68), rgba(12, 64, 112, 0.88));
+  border: 1px solid rgba(56, 189, 248, 0.84);
+  box-shadow:
+    0 0 10px rgba(56, 189, 248, 0.28),
+    inset 0 1px 0 rgba(186, 230, 253, 0.3);
+}
+
+.officer-rarity-badge.rarity-super {
+  color: #f3e8ff;
+  background: linear-gradient(135deg, rgba(147, 51, 234, 0.68), rgba(88, 28, 135, 0.9));
+  border: 1px solid rgba(192, 132, 252, 0.9);
+  box-shadow:
+    0 0 14px rgba(192, 132, 252, 0.44),
+    0 0 5px rgba(216, 180, 254, 0.3),
+    inset 0 1px 0 rgba(243, 232, 255, 0.34);
+}
+
+.officer-rarity-badge.rarity-legendary {
+  position: relative;
+  overflow: hidden;
+  color: #fef08a;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.72), 0 1px 1px rgba(0, 0, 0, 0.65);
+  background: linear-gradient(
+    115deg,
+    rgba(138, 78, 10, 0.92) 0%,
+    rgba(217, 146, 24, 0.92) 32%,
+    rgba(254, 240, 138, 0.56) 50%,
+    rgba(180, 108, 16, 0.92) 68%,
+    rgba(116, 64, 10, 0.94) 100%
+  );
+  background-size: 220% 100%;
+  border: 1px solid #fde68a;
+  box-shadow:
+    0 0 16px rgba(251, 191, 36, 0.52),
+    0 0 6px rgba(254, 240, 138, 0.42),
+    inset 0 1px 0 rgba(255, 251, 235, 0.56);
+  animation: officerLegendaryShimmer 2.8s linear infinite;
+}
+
+@keyframes officerLegendaryShimmer {
+  0% {
+    background-position: 180% 0;
+    border-color: #fbbf24;
+    box-shadow:
+      0 0 14px rgba(251, 191, 36, 0.44),
+      0 0 5px rgba(254, 240, 138, 0.32),
+      inset 0 1px 0 rgba(255, 251, 235, 0.48);
+  }
+  50% {
+    background-position: 0% 0;
+    border-color: #fef3c7;
+    box-shadow:
+      0 0 20px rgba(251, 191, 36, 0.68),
+      0 0 9px rgba(254, 240, 138, 0.54),
+      inset 0 1px 0 rgba(255, 251, 235, 0.72);
+  }
+  100% {
+    background-position: -180% 0;
+    border-color: #fbbf24;
+    box-shadow:
+      0 0 14px rgba(251, 191, 36, 0.44),
+      0 0 5px rgba(254, 240, 138, 0.32),
+      inset 0 1px 0 rgba(255, 251, 235, 0.48);
+  }
+}
+
+/* Rarity Card Accents */
+.officer-card.rarity-super::before,
+.officer-card.rarity-legendary::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.officer-card.rarity-super::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(192, 132, 252, 0.92) 30%,
+    rgba(232, 121, 249, 0.88) 50%,
+    rgba(192, 132, 252, 0.92) 70%,
+    transparent 100%
+  );
+}
+
+.officer-card.rarity-super:not(.is-active) {
+  border-color: rgba(192, 132, 252, 0.58);
+  background: linear-gradient(
+    155deg,
+    rgba(59, 28, 88, 0.32) 0%,
+    rgba(11, 26, 44, 0.9) 56%,
+    rgba(12, 18, 32, 0.94) 100%
+  );
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.36),
+    0 0 16px rgba(168, 85, 247, 0.16),
+    inset 0 1px 0 rgba(216, 180, 254, 0.28);
+}
+
+.officer-card.rarity-super:not(.is-active):hover {
+  border-color: rgba(216, 180, 254, 0.86);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.42),
+    0 0 22px rgba(168, 85, 247, 0.28),
+    inset 0 1px 0 rgba(233, 213, 255, 0.38);
+}
+
+.officer-card.rarity-super.is-locked {
+  opacity: 0.94;
+}
+
+.officer-card.rarity-legendary::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    #f59e0b 24%,
+    #fef08a 50%,
+    #f59e0b 76%,
+    transparent 100%
+  );
+}
+
+.officer-card.rarity-legendary:not(.is-active) {
+  border-color: rgba(251, 191, 36, 0.78);
+  background: linear-gradient(
+    155deg,
+    rgba(108, 68, 16, 0.4) 0%,
+    rgba(20, 32, 50, 0.91) 52%,
+    rgba(10, 19, 32, 0.95) 100%
+  );
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.42),
+    0 0 20px rgba(251, 191, 36, 0.24),
+    0 0 8px rgba(253, 230, 138, 0.16),
+    inset 0 1px 0 rgba(254, 243, 199, 0.36);
+}
+
+.officer-card.rarity-legendary:not(.is-active):hover {
+  border-color: #fde68a;
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.48),
+    0 0 28px rgba(251, 191, 36, 0.38),
+    0 0 12px rgba(254, 240, 138, 0.26),
+    inset 0 1px 0 rgba(254, 243, 199, 0.48);
+}
+
+.officer-card.rarity-legendary.is-locked {
+  opacity: 0.96;
+}
+
+/* Unlock Quest Status Box */
+.officer-quest-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  font-size: 11.5px;
+  line-height: 1.42;
+  border: 1px solid rgba(200, 159, 84, 0.36);
+  background: rgba(6, 18, 30, 0.68);
+}
+
+.officer-quest-box.is-cleared {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #a7f3d0;
+  background: linear-gradient(135deg, rgba(16, 86, 62, 0.56), rgba(8, 44, 34, 0.8));
+  border-color: rgba(52, 211, 153, 0.72);
+  box-shadow:
+    0 0 10px rgba(52, 211, 153, 0.18),
+    inset 0 1px 0 rgba(167, 243, 208, 0.24);
+}
+
+.officer-quest-box.is-locked {
+  width: 100%;
+  color: #fde68a;
+  background: linear-gradient(
+    145deg,
+    rgba(136, 32, 28, 0.44) 0%,
+    rgba(92, 46, 12, 0.48) 55%,
+    rgba(16, 20, 32, 0.88) 100%
+  );
+  border-color: rgba(245, 158, 11, 0.58);
+  border-left: 3px solid #ef4444;
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(251, 191, 36, 0.18);
+}
+
+.officer-quest-box.is-locked strong,
+.officer-quest-box.is-locked .officer-quest-title {
+  color: #fef3c7;
+  font-weight: 800;
+}
+
+.officer-quest-box.is-locked .officer-quest-progress {
+  color: #fed7aa;
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.officer-quest-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(5, 12, 22, 0.78);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.officer-quest-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ef4444, #f59e0b, #fde047);
+  transition: width 180ms ease-out;
+}
+
+.officers-empty,
+.officer-empty-filter {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 20px 14px;
+  border-radius: 12px;
+  border: 1px dashed rgba(200, 159, 84, 0.4);
+  background: rgba(6, 18, 30, 0.55);
+  color: var(--parchment-muted);
+  font-size: 12.5px;
+}
+
+@media (max-width: 768px) {
+  .officer-filter-btn {
+    padding: 5px 10px;
+    font-size: 11.5px;
   }
 }
 

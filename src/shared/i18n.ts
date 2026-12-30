@@ -1544,6 +1544,65 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '★ 已实装船首',
     en: '★ Mounted',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 20 (v2.0): 60-Officer Roster — Filters, Rarity & Unlock Quests
+  // -------------------------------------------------------------------------
+  officerFilterHere: {
+    'zh-TW': '📍 本港可募',
+    'zh-CN': '📍 本港可募',
+    en: '📍 This Port',
+  },
+  officerFilterAll: {
+    'zh-TW': '全部',
+    'zh-CN': '全部',
+    en: 'All',
+  },
+  officerFilterRecruited: {
+    'zh-TW': '已招募',
+    'zh-CN': '已招募',
+    en: 'Recruited',
+  },
+  officerRarityRegular: {
+    'zh-TW': '普通',
+    'zh-CN': '普通',
+    en: 'Regular',
+  },
+  officerRarityRare: {
+    'zh-TW': '稀有',
+    'zh-CN': '稀有',
+    en: 'Rare',
+  },
+  officerRaritySuper: {
+    'zh-TW': '超稀有',
+    'zh-CN': '超稀有',
+    en: 'Super',
+  },
+  officerRarityLegendary: {
+    'zh-TW': '傳說',
+    'zh-CN': '传说',
+    en: 'Legendary',
+  },
+  officerQuestLocked: {
+    'zh-TW': '🔒 解鎖試煉',
+    'zh-CN': '🔒 解锁试炼',
+    en: '🔒 Unlock Quest',
+  },
+  officerQuestCleared: {
+    'zh-TW': '✅ 試煉已通過',
+    'zh-CN': '✅ 试炼已通过',
+    en: '✅ Quest Cleared',
+  },
+  officerNeedQuestBtn: {
+    'zh-TW': '🔒 需先完成試煉',
+    'zh-CN': '🔒 需先完成试炼',
+    en: '🔒 Solve Quest First',
+  },
+  officerEmptyFilter: {
+    'zh-TW': '此篩選條件下尚無副官。',
+    'zh-CN': '此筛选条件下尚无副官。',
+    en: 'No officers match this filter.',
+  },
 };
 
 export function t(

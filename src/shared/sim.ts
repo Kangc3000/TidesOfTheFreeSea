@@ -213,6 +213,7 @@ export interface CreateShipOptions {
   discoveries?: string[];
   activeQuestId?: string | null;
   questProgress?: number;
+  completedQuests?: string[];
   visitedEvents?: string[];
   demonCores?: number;
   kingdomRep?: Partial<Record<KingdomId, number>>;
@@ -369,6 +370,79 @@ export function getActiveOfficer(
 ): OfficerDef | null {
   if (!ship.activeOfficerId) return null;
   return OFFICER_DEFS[ship.activeOfficerId] ?? null;
+}
+
+export interface OfficerUnlockStatus {
+  unlocked: boolean;
+  current: number;
+  target: number;
+}
+
+const SEA_WONDER_ID_SET = new Set(SEA_WONDERS.map((w) => w.id));
+
+export function checkOfficerUnlock(
+  ship: Pick<
+    ShipState | SerializedShip,
+    | 'completedQuests'
+    | 'storyProgress'
+    | 'shipsSunk'
+    | 'discoveries'
+    | 'treasuresFound'
+    | 'kingdomRep'
+    | 'portInvestments'
+    | 'demonCores'
+    | 'notoriety'
+  >,
+  officer: OfficerDef,
+): OfficerUnlockStatus {
+  const req = officer.unlockReq;
+  if (!req) {
+    return { unlocked: true, current: 1, target: 1 };
+  }
+  switch (req.kind) {
+    case 'quest_done': {
+      const done = (ship.completedQuests ?? []).includes(req.questId);
+      return { unlocked: done, current: done ? 1 : 0, target: 1 };
+    }
+    case 'story_done': {
+      const chain = STORY_CHAIN_BY_ID[req.storyId];
+      const stage = ship.storyProgress?.[req.storyId] ?? 0;
+      const target = chain?.chapters.length ?? 3;
+      return { unlocked: stage >= target, current: stage, target };
+    }
+    case 'sunk_min': {
+      const current = Math.max(0, Math.floor(ship.shipsSunk ?? 0));
+      return { unlocked: current >= req.count, current, target: req.count };
+    }
+    case 'wonders_min': {
+      const current = (ship.discoveries ?? []).filter((id) => SEA_WONDER_ID_SET.has(id)).length;
+      return { unlocked: current >= req.count, current, target: req.count };
+    }
+    case 'treasures_min': {
+      const current = Math.max(0, Math.floor(ship.treasuresFound ?? 0));
+      return { unlocked: current >= req.count, current, target: req.count };
+    }
+    case 'kingdom_rep': {
+      const current = Math.floor(ship.kingdomRep?.[req.kingdom] ?? 0);
+      return { unlocked: current >= req.minRep, current, target: req.minRep };
+    }
+    case 'port_invest': {
+      const current = Math.max(0, Math.floor(ship.portInvestments?.[req.portId] ?? 0));
+      return { unlocked: current >= req.minLevel, current, target: req.minLevel };
+    }
+    case 'total_invest': {
+      const current = getTotalInvestLevels(ship.portInvestments);
+      return { unlocked: current >= req.minLevels, current, target: req.minLevels };
+    }
+    case 'demon_cores_min': {
+      const current = Math.max(0, Math.floor(ship.demonCores ?? 0));
+      return { unlocked: current >= req.count, current, target: req.count };
+    }
+    case 'notoriety_min': {
+      const current = Math.floor(ship.notoriety ?? 0);
+      return { unlocked: current >= req.count, current, target: req.count };
+    }
+  }
 }
 
 export function getActiveFigurehead(
@@ -711,6 +785,7 @@ export function createShip(opts: CreateShipOptions): ShipState {
   const escortCooldowns: number[] = escorts.map(() => 0);
   const learnedSkills: SectSkillId[] = [...new Set(opts.learnedSkills ?? [])];
   const discoveries: string[] = [...new Set(opts.discoveries ?? [])];
+  const completedQuests: string[] = [...new Set(opts.completedQuests ?? [])];
   const visitedEvents: string[] = [...new Set(opts.visitedEvents ?? [])];
   const defaultTreasury = kind === 'player' ? STARTER_TREASURY : 0;
   const kingdomRep = createDefaultKingdomRep();
@@ -793,6 +868,7 @@ export function createShip(opts: CreateShipOptions): ShipState {
     discoveries,
     activeQuestId: opts.activeQuestId ?? null,
     questProgress: Math.max(0, Math.floor(opts.questProgress ?? 0)),
+    completedQuests,
     visitedEvents,
     demonCores: Math.max(0, Math.floor(opts.demonCores ?? 0)),
     alive: true,
@@ -1968,6 +2044,18 @@ export function applyPortAction(
       if (ship.recruitedOfficers.includes(officer.id)) {
         return { ok: false, error: 'This naval officer has already been recruited.' };
       }
+      const unlockStatus = checkOfficerUnlock(ship, officer);
+      if (!unlockStatus.unlocked) {
+        return {
+          ok: false,
+          error: 'You must complete this officer’s unlock trial first.',
+          messageI18n: {
+            'zh-TW': '🔒 尚未通過此名將的解鎖試煉，無法招募！',
+            'zh-CN': '🔒 尚未通过此名将的解锁试炼，无法招募！',
+            en: '🔒 Complete this officer’s unlock quest before recruiting!',
+          },
+        };
+      }
       if (ship.treasuryGold < officer.cost) {
         return { ok: false, error: `Need ${officer.cost} taels silver.` };
       }
@@ -2355,8 +2443,12 @@ export function applyPortAction(
       ship.notoriety += quest.rewardRenown;
       const repKingdom: KingdomId = port?.kingdom ?? PORT_BY_ID[quest.originPortId]?.kingdom ?? 'republic';
       ship.kingdomRep[repKingdom] = (ship.kingdomRep[repKingdom] ?? 0) + 12;
+      if (!ship.completedQuests.includes(quest.id)) {
+        ship.completedQuests.push(quest.id);
+      }
       ship.activeQuestId = null;
       ship.questProgress = 0;
+      callbacks.onCaptainStateChanged?.(ship);
       return {
         ok: true,
         messageI18n: trilingual(
@@ -3679,6 +3771,7 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       discoveries: [...s.discoveries],
       activeQuestId: s.activeQuestId,
       questProgress: s.questProgress,
+      completedQuests: [...s.completedQuests],
       visitedEvents: [...s.visitedEvents],
       demonCores: s.demonCores,
       alive: s.alive,
