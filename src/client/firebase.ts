@@ -29,6 +29,7 @@ import type {
   CaptainProfileData,
   CrewId,
   EscortKind,
+  FigureheadId,
   KingdomId,
   OfficerId,
   SectSkillId,
@@ -37,6 +38,7 @@ import type {
 import {
   CREW_DEFS,
   ESCORT_DEFS,
+  FIGUREHEAD_DEFS,
   MAX_ESCORTS,
   OFFICER_DEFS,
   PORT_BY_ID,
@@ -188,6 +190,26 @@ export function sanitizeActiveOfficerId(
   return recruitedOfficers.includes(raw) ? raw : null;
 }
 
+export function isFigureheadId(raw: unknown): raw is FigureheadId {
+  return (
+    typeof raw === 'string' &&
+    Object.prototype.hasOwnProperty.call(FIGUREHEAD_DEFS, raw)
+  );
+}
+
+export function sanitizeOwnedFigureheads(raw: unknown): FigureheadId[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(new Set(raw.filter(isFigureheadId)));
+}
+
+export function sanitizeActiveFigureheadId(
+  raw: unknown,
+  owned: FigureheadId[]
+): FigureheadId | null {
+  if (!isFigureheadId(raw)) return null;
+  return owned.includes(raw) ? raw : null;
+}
+
 export function sanitizePortInvestments(raw: unknown): Record<string, number> {
   const result: Record<string, number> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -213,6 +235,8 @@ export function defaultCaptainExtendedSave(): CaptainExtendedSave {
     crew: [],
     recruitedOfficers: [],
     activeOfficerId: null,
+    ownedFigureheads: [],
+    activeFigureheadId: null,
     escorts: [],
     kingdomRep: createDefaultKingdomRep(),
     storyProgress: {},
@@ -260,6 +284,8 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
 
   const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
   const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
+  const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
+  const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
 
   const learnedSkills: SectSkillId[] = Array.isArray(d.learnedSkills)
     ? Array.from(
@@ -343,6 +369,8 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
     crew,
     recruitedOfficers,
     activeOfficerId,
+    ownedFigureheads,
+    activeFigureheadId,
     escorts,
     kingdomRep,
     storyProgress,
@@ -458,12 +486,16 @@ export async function ensureCaptainProfile(
         sailLevel: 1,
         recruitedOfficers: [],
         activeOfficerId: null,
+        ownedFigureheads: [],
+        activeFigureheadId: null,
         portInvestments: {},
       };
     }
     const d = snap.data();
     const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
     const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
+    const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
+    const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
     const portInvestments = sanitizePortInvestments(d.portInvestments);
     return {
       uid: String(d.uid ?? user.uid),
@@ -477,6 +509,8 @@ export async function ensureCaptainProfile(
       sailLevel: Number(d.sailLevel ?? 1),
       recruitedOfficers,
       activeOfficerId,
+      ownedFigureheads,
+      activeFigureheadId,
       portInvestments,
     };
   } catch (err) {
@@ -527,6 +561,8 @@ export function subscribeLeaderboard(
         const d = docSnap.data();
         const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
         const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
+        const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
+        const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
         const portInvestments = sanitizePortInvestments(d.portInvestments);
         return {
           uid: String(d.uid ?? docSnap.id),
@@ -540,6 +576,8 @@ export function subscribeLeaderboard(
           sailLevel: Number(d.sailLevel ?? 1),
           ...(recruitedOfficers.length > 0 ? { recruitedOfficers } : {}),
           ...(activeOfficerId ? { activeOfficerId } : {}),
+          ...(ownedFigureheads.length > 0 ? { ownedFigureheads } : {}),
+          ...(activeFigureheadId ? { activeFigureheadId } : {}),
           ...(Object.keys(portInvestments).length > 0 ? { portInvestments } : {}),
         };
       });

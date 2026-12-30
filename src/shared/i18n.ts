@@ -1515,6 +1515,35 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '春雨火油弹（点燃船舱持续灼烧）',
     en: 'Fire Shot (Ignites Hull Burn DoT)',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 19 (v1.9): Legendary Bow Figureheads
+  // -------------------------------------------------------------------------
+  figureheadsTitle: {
+    'zh-TW': '🐉 傳奇船首像鍛造',
+    'zh-CN': '🐉 传奇船首像锻造',
+    en: '🐉 Legendary Bow Figureheads',
+  },
+  figureheadsSubtitle: {
+    'zh-TW': '為座艦船頭鑄造四國神獸與御用尊像，3D 實裝於船首並賦予全艦永久光環！',
+    'zh-CN': '为座舰船头铸造四国神兽与御用尊像，3D 实装于船首并赋予全舰永久光环！',
+    en: "Forge mythical figureheads mounted in 3D on your ship's bow for permanent fleet auras!",
+  },
+  figureheadForgeBtn: {
+    'zh-TW': '🔨 鑄造裝備',
+    'zh-CN': '🔨 铸造装备',
+    en: '🔨 Forge & Mount',
+  },
+  figureheadEquipBtn: {
+    'zh-TW': '⚓ 裝備船首',
+    'zh-CN': '⚓ 装备船首',
+    en: '⚓ Mount',
+  },
+  figureheadActiveBadge: {
+    'zh-TW': '★ 已實裝船首',
+    'zh-CN': '★ 已实装船首',
+    en: '★ Mounted',
+  },
 };
 
 export function t(

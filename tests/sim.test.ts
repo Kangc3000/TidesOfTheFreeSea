@@ -41,6 +41,8 @@ import {
 import type { WeatherKind } from '../src/shared/types';
 import {
   ESCORT_DEFS,
+  FIGUREHEAD_DEFS,
+  FIGUREHEAD_LIST,
   MARKET_EVENT_POOL,
   MAX_ESCORTS,
   MAX_PORT_INVEST_LEVEL,
@@ -2646,6 +2648,249 @@ function testTacticalAmmoFireShotIgnitesBurnDoT(): void {
   assert.strictEqual(normalTarget.burnTimer, 0, 'Safe harbor must extinguish burnTimer cleanly');
 }
 
+function testFigureheadBuyEquipAndMaxHpRegen(): void {
+  assert.strictEqual(FIGUREHEAD_LIST.length, 5, 'Must define all 5 Legendary Ship Figureheads');
+  for (const fh of FIGUREHEAD_LIST) {
+    assert.ok(
+      fh.name['zh-TW'] && fh.name['zh-CN'] && fh.name.en,
+      `Figurehead ${fh.id} must have trilingual name`,
+    );
+    assert.ok(
+      fh.desc['zh-TW'] && fh.desc['zh-CN'] && fh.desc.en,
+      `Figurehead ${fh.id} must have trilingual desc`,
+    );
+    assert.ok(
+      fh.perkLabel['zh-TW'] && fh.perkLabel['zh-CN'] && fh.perkLabel.en,
+      `Figurehead ${fh.id} must have trilingual perkLabel`,
+    );
+  }
+
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  const dockPos = findNearestWater(jinding.x + 100, jinding.z);
+  const ship = createShip({
+    id: 'p-fh-qilin',
+    name: 'QilinCaptain',
+    color: '#5ef2d6',
+    x: dockPos.x,
+    z: dockPos.z,
+    shipClass: 'sloop',
+    treasuryGold: 200,
+    demonCores: 0,
+  });
+  world.ships.set(ship.id, ship);
+  stepSimulation(world, 0.05);
+  assert.strictEqual(ship.dockedPortId, 'jinding');
+  const baseMaxHp = ship.maxHp;
+
+  // 1) Fails without sufficient silver
+  const poorRes = applyPortAction(world, ship, {
+    action: 'buy_figurehead',
+    figureheadId: 'jade_qilin',
+  });
+  assert.strictEqual(poorRes.ok, false, 'Buying jade_qilin without enough silver must fail');
+
+  // 2) Fails with enough silver (480) but 0 demonCores
+  ship.treasuryGold = FIGUREHEAD_DEFS.jade_qilin.costSilver;
+  const noCoreRes = applyPortAction(world, ship, {
+    action: 'buy_figurehead',
+    figureheadId: 'jade_qilin',
+  });
+  assert.strictEqual(noCoreRes.ok, false, 'Buying jade_qilin without 1 Demon Core must fail');
+  assert.strictEqual(ship.ownedFigureheads.length, 0);
+
+  // 3) Succeeds with 480 silver + 1 Demon Core
+  ship.demonCores = 1;
+  ship.hp = baseMaxHp - 20;
+  let stateChanged = 0;
+  const buyRes = applyPortAction(
+    world,
+    ship,
+    { action: 'buy_figurehead', figureheadId: 'jade_qilin' },
+    {
+      onCaptainStateChanged: () => {
+        stateChanged += 1;
+      },
+    },
+  );
+  assert.strictEqual(buyRes.ok, true, `buy_figurehead jade_qilin failed: ${buyRes.error}`);
+  assert.strictEqual(ship.treasuryGold, 0, 'Should deduct 480 silver');
+  assert.strictEqual(ship.demonCores, 0, 'Should deduct 1 Demon Core');
+  assert.deepStrictEqual(ship.ownedFigureheads, ['jade_qilin']);
+  assert.strictEqual(ship.activeFigureheadId, 'jade_qilin');
+  assert.strictEqual(ship.maxHp, baseMaxHp + 45, 'jade_qilin must increase maxHp by +45');
+  assert.strictEqual(ship.hp, baseMaxHp - 20 + 45, 'Buying jade_qilin must cleanly heal gained maxHp delta');
+  assert.strictEqual(stateChanged, 1);
+  assert.ok(
+    buyRes.messageI18n?.['zh-TW'] && buyRes.messageI18n?.['zh-CN'] && buyRes.messageI18n?.en,
+    'buy_figurehead must return trilingual messageI18n',
+  );
+
+  // Duplicate purchase must fail
+  ship.treasuryGold = 1000;
+  ship.demonCores = 2;
+  const dupRes = applyPortAction(world, ship, {
+    action: 'buy_figurehead',
+    figureheadId: 'jade_qilin',
+  });
+  assert.strictEqual(dupRes.ok, false, 'Buying already-owned figurehead must fail');
+
+  // 4) Move to open sea & verify passive HP regen (+3 HP/sec when not burning)
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  ship.x = openSea.x;
+  ship.z = openSea.z;
+  ship.inSafeHarbor = false;
+  ship.dockedPortId = null;
+  ship.burnTimer = 0;
+  ship.hp = ship.maxHp - 40;
+  const hpBeforeRegen = ship.hp;
+
+  for (let i = 0; i < 20; i++) {
+    stepSimulation(world, 0.1); // 2.0s total -> +6 HP
+  }
+  const gained = ship.hp - hpBeforeRegen;
+  assert.ok(
+    Math.abs(gained - 6) < 0.25,
+    `jade_qilin should passively regen ~6 HP over 2s (got +${gained.toFixed(2)})`,
+  );
+
+  // 5) Return to port, unequip and re-equip via equip_figurehead
+  ship.x = dockPos.x;
+  ship.z = dockPos.z;
+  ship.hp = ship.maxHp;
+  const unequipRes = applyPortAction(world, ship, {
+    action: 'equip_figurehead',
+    figureheadId: null,
+  });
+  assert.strictEqual(unequipRes.ok, true, `Unequip figurehead failed: ${unequipRes.error}`);
+  assert.strictEqual(ship.activeFigureheadId, null);
+  assert.strictEqual(ship.maxHp, baseMaxHp, 'Unequipping jade_qilin must restore base maxHp');
+  assert.strictEqual(ship.hp, baseMaxHp, 'HP must be clamped to new maxHp on unequip');
+
+  const reequipRes = applyPortAction(world, ship, {
+    action: 'equip_figurehead',
+    figureheadId: 'jade_qilin',
+  });
+  assert.strictEqual(reequipRes.ok, true, `Re-equip figurehead failed: ${reequipRes.error}`);
+  assert.strictEqual(ship.activeFigureheadId, 'jade_qilin');
+  assert.strictEqual(ship.maxHp, baseMaxHp + 45, 'Re-equipping jade_qilin must restore +45 maxHp');
+}
+
+function testFigureheadTradeAndSpeedPerks(): void {
+  const qingzhou = PORT_BY_ID.qingzhou;
+  assert.ok(qingzhou, 'qingzhou port must exist');
+
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+  world.marketEvent = null;
+
+  const qzDock = findNearestWater(qingzhou.x + 100, qingzhou.z);
+
+  // 1) golden_tripod: +12% trade sell price
+  const plainTrader = createShip({
+    id: 'p-fh-plain-trader',
+    name: 'PlainTrader',
+    color: '#236ea8',
+    x: qzDock.x,
+    z: qzDock.z,
+    treasuryGold: 100,
+    cargoItems: { sea_salt: 5 },
+  });
+  const tripodTrader = createShip({
+    id: 'p-fh-tripod-trader',
+    name: 'TripodTrader',
+    color: '#ffd25a',
+    x: qzDock.x,
+    z: qzDock.z,
+    treasuryGold: 100,
+    cargoItems: { sea_salt: 5 },
+    ownedFigureheads: ['golden_tripod'],
+    activeFigureheadId: 'golden_tripod',
+  });
+  world.ships.set(plainTrader.id, plainTrader);
+  world.ships.set(tripodTrader.id, tripodTrader);
+
+  const sellPlain = applyPortAction(world, plainTrader, {
+    action: 'sell_good',
+    goodId: 'sea_salt',
+    qty: 5,
+  });
+  const sellTripod = applyPortAction(world, tripodTrader, {
+    action: 'sell_good',
+    goodId: 'sea_salt',
+    qty: 5,
+  });
+  assert.strictEqual(sellPlain.ok, true);
+  assert.strictEqual(sellTripod.ok, true);
+
+  const plainEarned = plainTrader.treasuryGold - 100;
+  const tripodEarned = tripodTrader.treasuryGold - 100;
+  const expectedTripodEarned = getPortSellPrice(qingzhou, 'sea_salt', false, null, 0, 0.12, 0) * 5;
+  assert.strictEqual(
+    tripodEarned,
+    expectedTripodEarned,
+    `golden_tripod sell revenue (${tripodEarned}) must equal +12% sell price (${expectedTripodEarned})`,
+  );
+  assert.ok(
+    tripodEarned > plainEarned,
+    `golden_tripod revenue (${tripodEarned}) must exceed plain revenue (${plainEarned})`,
+  );
+
+  // 2) azure_dragon: +12% sailing speed
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const plainSailor = createShip({
+    id: 'p-fh-plain-sailor',
+    name: 'PlainSailor',
+    color: '#236ea8',
+    x: openSea.x,
+    z: openSea.z,
+    heading: 0,
+    shipClass: 'sloop',
+  });
+  const dragonSailor = createShip({
+    id: 'p-fh-dragon-sailor',
+    name: 'DragonSailor',
+    color: '#34d399',
+    x: openSea.x + 120,
+    z: openSea.z,
+    heading: 0,
+    shipClass: 'sloop',
+    ownedFigureheads: ['azure_dragon'],
+    activeFigureheadId: 'azure_dragon',
+  });
+  plainSailor.sailLevel = 2;
+  dragonSailor.sailLevel = 2;
+  world.ships.set(plainSailor.id, plainSailor);
+  world.ships.set(dragonSailor.id, dragonSailor);
+
+  for (let i = 0; i < 40; i++) {
+    stepSimulation(world, 0.05);
+  }
+  const speedRatio = dragonSailor.speed / plainSailor.speed;
+  assert.ok(
+    Math.abs(speedRatio - 1.12) < 0.02,
+    `azure_dragon speed ratio (${speedRatio.toFixed(3)}) must be ~1.12 (+12% speed)`,
+  );
+
+  // 3) Verify serializeWorld cleanly includes ownedFigureheads & activeFigureheadId
+  const snap = serializeWorld(world, []);
+  const serTripod = snap.ships.find((s) => s.id === tripodTrader.id);
+  const serDragon = snap.ships.find((s) => s.id === dragonSailor.id);
+  const serPlain = snap.ships.find((s) => s.id === plainSailor.id);
+  assert.deepStrictEqual(serTripod?.ownedFigureheads, ['golden_tripod']);
+  assert.strictEqual(serTripod?.activeFigureheadId, 'golden_tripod');
+  assert.deepStrictEqual(serDragon?.ownedFigureheads, ['azure_dragon']);
+  assert.strictEqual(serDragon?.activeFigureheadId, 'azure_dragon');
+  assert.deepStrictEqual(serPlain?.ownedFigureheads, []);
+  assert.strictEqual(serPlain?.activeFigureheadId, null);
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -2681,4 +2926,6 @@ testPortInvestmentPeriodicDividendPayout();
 testTreasureMapPurchaseAndSalvage();
 testTacticalAmmoChainShotSlowsTarget();
 testTacticalAmmoFireShotIgnitesBurnDoT();
-console.log('ALL_SIM_TESTS_PASSED (35/35)');
+testFigureheadBuyEquipAndMaxHpRegen();
+testFigureheadTradeAndSpeedPerks();
+console.log('ALL_SIM_TESTS_PASSED (37/37)');

@@ -5,6 +5,8 @@ import type {
   ChestState,
   CrewId,
   EscortKind,
+  FigureheadDef,
+  FigureheadId,
   FleetFormation,
   KingdomId,
   LocalizedText,
@@ -32,6 +34,7 @@ import {
   type CanonAiShipDef,
   CREW_DEFS,
   ESCORT_DEFS,
+  FIGUREHEAD_DEFS,
   MARKET_EVENT_POOL,
   MAX_ESCORTS,
   MAX_PORT_INVEST_LEVEL,
@@ -201,6 +204,8 @@ export interface CreateShipOptions {
   crew?: CrewId[];
   recruitedOfficers?: OfficerId[];
   activeOfficerId?: OfficerId | null;
+  ownedFigureheads?: FigureheadId[];
+  activeFigureheadId?: FigureheadId | null;
   escorts?: EscortKind[];
   formation?: FleetFormation;
   sectSkill?: SectSkillId | null;
@@ -366,6 +371,13 @@ export function getActiveOfficer(
   return OFFICER_DEFS[ship.activeOfficerId] ?? null;
 }
 
+export function getActiveFigurehead(
+  ship: Pick<ShipState, 'activeFigureheadId'>,
+): FigureheadDef | null {
+  if (!ship.activeFigureheadId) return null;
+  return FIGUREHEAD_DEFS[ship.activeFigureheadId] ?? null;
+}
+
 export function cargoCapForShip(
   shipClass: ShipClassId,
   escorts: EscortKind[] = [],
@@ -390,8 +402,15 @@ export function getShipCargoCapacity(
   return cargoCapForShip(ship.shipClass, ship.escorts, ship.activeOfficerId);
 }
 
-export function maxHpForShip(shipClass: ShipClassId, hullUpgrade: number): number {
-  return SHIP_CLASSES[shipClass].maxHp + (Math.max(1, hullUpgrade) - 1) * HP_PER_HULL_LVL;
+export function maxHpForShip(
+  shipClass: ShipClassId,
+  hullUpgrade: number,
+  activeFigureheadId: FigureheadId | null = null,
+): number {
+  const fhBonus = activeFigureheadId
+    ? (FIGUREHEAD_DEFS[activeFigureheadId]?.maxHpBonus ?? 0)
+    : 0;
+  return SHIP_CLASSES[shipClass].maxHp + (Math.max(1, hullUpgrade) - 1) * HP_PER_HULL_LVL + fhBonus;
 }
 
 export function maxHpForLevel(hullUpgrade: number, shipClass: ShipClassId = 'skiff'): number {
@@ -399,12 +418,18 @@ export function maxHpForLevel(hullUpgrade: number, shipClass: ShipClassId = 'ski
 }
 
 export function cannonDamageForShip(
-  ship: Pick<ShipState, 'cannonUpgrade' | 'crew'> & { activeOfficerId?: OfficerId | null },
+  ship: Pick<ShipState, 'cannonUpgrade' | 'crew'> & {
+    activeOfficerId?: OfficerId | null;
+    activeFigureheadId?: FigureheadId | null;
+  },
 ): number {
   const base = BASE_CANNON_DMG + (Math.max(1, ship.cannonUpgrade) - 1) * DMG_PER_CANNON_LVL;
   const veteranCount = ship.crew.filter((c) => c === 'veteran').length;
   const officer = ship.activeOfficerId ? OFFICER_DEFS[ship.activeOfficerId] : undefined;
-  const cannonBonus = officer?.cannonDmgBonus ?? 0;
+  const figurehead = ship.activeFigureheadId
+    ? FIGUREHEAD_DEFS[ship.activeFigureheadId]
+    : undefined;
+  const cannonBonus = (officer?.cannonDmgBonus ?? 0) + (figurehead?.cannonDmgBonus ?? 0);
   return Math.round(base * (1 + veteranCount * 0.18 + cannonBonus));
 }
 
@@ -427,11 +452,16 @@ function veteranMultiplier(ship: Pick<ShipState, 'crew'>): number {
 }
 
 function plunderMultiplier(
-  ship: Pick<ShipState, 'crew'> & { activeOfficerId?: OfficerId | null },
+  ship: Pick<ShipState, 'crew'> & {
+    activeOfficerId?: OfficerId | null;
+    activeFigureheadId?: FigureheadId | null;
+  },
 ): number {
   const officerPlunder =
     (ship.activeOfficerId ? OFFICER_DEFS[ship.activeOfficerId]?.plunderBonus : 0) ?? 0;
-  return 1 + ship.crew.filter((c) => c === 'pcrew').length * 0.25 + officerPlunder;
+  const figureheadPlunder =
+    (ship.activeFigureheadId ? FIGUREHEAD_DEFS[ship.activeFigureheadId]?.plunderBonus : 0) ?? 0;
+  return 1 + ship.crew.filter((c) => c === 'pcrew').length * 0.25 + officerPlunder + figureheadPlunder;
 }
 
 function sailorSpeedMultiplier(ship: Pick<ShipState, 'crew'>): number {
@@ -457,6 +487,7 @@ export function getFormationModifiers(formation: FleetFormation): {
 function damageReductionForShip(
   ship: Pick<ShipState, 'shipClass' | 'crew' | 'braceTimer' | 'formation'> & {
     activeOfficerId?: OfficerId | null;
+    activeFigureheadId?: FigureheadId | null;
   },
 ): number {
   const classRed = SHIP_CLASSES[ship.shipClass].dmgReduction;
@@ -464,8 +495,10 @@ function damageReductionForShip(
   const guardRed = ship.crew.filter((c) => c === 'guard').length * 0.12;
   const officerRed =
     (ship.activeOfficerId ? OFFICER_DEFS[ship.activeOfficerId]?.dmgReduction : 0) ?? 0;
+  const figureheadRed =
+    (ship.activeFigureheadId ? FIGUREHEAD_DEFS[ship.activeFigureheadId]?.dmgReduction : 0) ?? 0;
   const braceRed = ship.braceTimer > 0 ? 0.35 : 0;
-  return Math.min(0.6, classRed + formRed + guardRed + officerRed + braceRed);
+  return Math.min(0.6, classRed + formRed + guardRed + officerRed + figureheadRed + braceRed);
 }
 
 function isClearOfPorts(x: number, z: number, pad: number, ports: PortDef[]): boolean {
@@ -636,7 +669,6 @@ export function createShip(opts: CreateShipOptions): ShipState {
   const sailUpgrade = clampNumber(Math.floor(opts.sailUpgrade ?? 1), 1, UPGRADE_MAX_LEVEL);
 
   const classDef = SHIP_CLASSES[shipClass];
-  const maxHp = maxHpForShip(shipClass, hullUpgrade);
   const cargoItems: Record<string, number> = {};
   if (opts.cargoItems) {
     for (const [goodId, qty] of Object.entries(opts.cargoItems)) {
@@ -659,6 +691,20 @@ export function createShip(opts: CreateShipOptions): ShipState {
     recruitedOfficers.includes(opts.activeOfficerId)
       ? opts.activeOfficerId
       : null;
+  const ownedFigureheads: FigureheadId[] = [
+    ...new Set(
+      (opts.ownedFigureheads ?? []).filter((id): id is FigureheadId =>
+        Boolean(id && FIGUREHEAD_DEFS[id]),
+      ),
+    ),
+  ];
+  const activeFigureheadId: FigureheadId | null =
+    opts.activeFigureheadId &&
+    FIGUREHEAD_DEFS[opts.activeFigureheadId] &&
+    ownedFigureheads.includes(opts.activeFigureheadId)
+      ? opts.activeFigureheadId
+      : null;
+  const maxHp = maxHpForShip(shipClass, hullUpgrade, activeFigureheadId);
   const escorts: EscortKind[] = [...(opts.escorts ?? [])]
     .filter((e): e is EscortKind => e === 'trade_escort' || e === 'war_escort')
     .slice(0, MAX_ESCORTS);
@@ -723,6 +769,8 @@ export function createShip(opts: CreateShipOptions): ShipState {
     crewCap,
     recruitedOfficers,
     activeOfficerId,
+    ownedFigureheads,
+    activeFigureheadId,
     sectSkill: opts.sectSkill ?? null,
     learnedSkills,
     skillCooldown: 0,
@@ -1344,9 +1392,12 @@ function applyDirectDamage(
   callbacks: SimCallbacks,
 ): number {
   const attackerOfficer = getActiveOfficer(attacker);
+  const attackerFigurehead = getActiveFigurehead(attacker);
+  const totalBossBonus =
+    (attackerOfficer?.bossDmgBonus ?? 0) + (attackerFigurehead?.bossDmgBonus ?? 0);
   const bossMult =
-    (target.isBoss || target.kind === 'demon') && attackerOfficer?.bossDmgBonus
-      ? 1 + attackerOfficer.bossDmgBonus
+    (target.isBoss || target.kind === 'demon') && totalBossBonus > 0
+      ? 1 + totalBossBonus
       : 1;
   const red = damageReductionForShip(target);
   const dmg = Math.max(1, Math.round(rawDamage * bossMult * (1 - red)));
@@ -1399,9 +1450,11 @@ export function fireBroadside(world: WorldState, ship: ShipState, side: Broadsid
 
   const baseReload = reloadTimeForLevel(ship.cannonUpgrade);
   const officer = getActiveOfficer(ship);
+  const figurehead = getActiveFigurehead(ship);
   const officerReloadMult = 1 + (officer?.reloadBonus ?? 0);
+  const figureheadReloadMult = 1 + (figurehead?.reloadBonus ?? 0);
   const feastReloadMult = ship.crewFeastTimer > 0 ? 1.15 : 1;
-  const reload = baseReload / (officerReloadMult * feastReloadMult);
+  const reload = baseReload / (officerReloadMult * figureheadReloadMult * feastReloadMult);
   if (side === 'port') ship.portCooldown = reload;
   else ship.starboardCooldown = reload;
 
@@ -1601,7 +1654,7 @@ export function applyUpgrade(
   const next = current + 1;
   if (kind === 'hull') {
     ship.hullUpgrade = next;
-    ship.maxHp = maxHpForShip(ship.shipClass, next);
+    ship.maxHp = maxHpForShip(ship.shipClass, next, ship.activeFigureheadId);
     ship.hp = Math.min(ship.maxHp, ship.hp + HP_PER_HULL_LVL);
   } else if (kind === 'cannon') {
     ship.cannonUpgrade = next;
@@ -1692,6 +1745,8 @@ export function applyPortAction(
       const hasWealthAura = ship.learnedSkills.includes('wealth_aura');
       const portRep = ship.kingdomRep[port.kingdom] ?? 0;
       const officerSellBonus = getActiveOfficer(ship)?.tradeSellBonus ?? 0;
+      const figureheadSellBonus = getActiveFigurehead(ship)?.tradeSellBonus ?? 0;
+      const totalSellBonus = officerSellBonus + figureheadSellBonus;
       const portInvestLv = ship.portInvestments[port.id] ?? 0;
       const total =
         getPortSellPrice(
@@ -1700,7 +1755,7 @@ export function applyPortAction(
           hasWealthAura,
           world.marketEvent,
           portRep,
-          officerSellBonus,
+          totalSellBonus,
           portInvestLv,
         ) * sellQty;
       const renownGain = Math.floor(total / 25);
@@ -1764,7 +1819,7 @@ export function applyPortAction(
       if (ship.crew.length > ship.crewCap) {
         ship.crew = ship.crew.slice(0, ship.crewCap);
       }
-      ship.maxHp = maxHpForShip(newDef.id, ship.hullUpgrade);
+      ship.maxHp = maxHpForShip(newDef.id, ship.hullUpgrade, ship.activeFigureheadId);
       ship.hp = ship.maxHp;
 
       const msg = trilingual(
@@ -1961,6 +2016,79 @@ export function applyPortAction(
           `已任命【${officer.name['zh-TW']}・${officer.title['zh-TW']}】為隨艦副官（${officer.perkLabel['zh-TW']}）`,
           `已任命【${officer.name['zh-CN']}・${officer.title['zh-CN']}】为随舰副官（${officer.perkLabel['zh-CN']}）`,
           `Assigned ${officer.name.en} (${officer.title.en}) as active officer (${officer.perkLabel.en})`,
+        ),
+      };
+    }
+
+    case 'buy_figurehead': {
+      if (!port) return { ok: false, error: 'Must be docked at a port to forge a figurehead.' };
+      const figureheadId = payload.figureheadId;
+      const fh = figureheadId ? FIGUREHEAD_DEFS[figureheadId] : undefined;
+      if (!figureheadId || !fh) return { ok: false, error: 'Unknown legendary figurehead.' };
+      if (ship.ownedFigureheads.includes(fh.id)) {
+        return { ok: false, error: 'You already own this figurehead.' };
+      }
+      if (ship.treasuryGold < fh.costSilver) {
+        return { ok: false, error: `Need ${fh.costSilver} taels silver.` };
+      }
+      if (ship.demonCores < fh.costCores) {
+        return { ok: false, error: `Need ${fh.costCores} Demon Core(s).` };
+      }
+      ship.treasuryGold -= fh.costSilver;
+      ship.demonCores -= fh.costCores;
+      ship.ownedFigureheads.push(fh.id);
+      const prevMaxHp = ship.maxHp;
+      ship.activeFigureheadId = fh.id;
+      ship.maxHp = maxHpForShip(ship.shipClass, ship.hullUpgrade, ship.activeFigureheadId);
+      const hpDelta = ship.maxHp - prevMaxHp;
+      if (hpDelta > 0) {
+        ship.hp = Math.min(ship.maxHp, ship.hp + hpDelta);
+      } else {
+        ship.hp = Math.min(ship.maxHp, ship.hp);
+      }
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `已鍛造並安裝傳奇船首像【${fh.name['zh-TW']}】（${fh.perkLabel['zh-TW']}）`,
+          `已锻造并安装传奇船首像【${fh.name['zh-CN']}】（${fh.perkLabel['zh-CN']}）`,
+          `Forged & mounted Legendary Figurehead: ${fh.name.en} (${fh.perkLabel.en})`,
+        ),
+      };
+    }
+
+    case 'equip_figurehead': {
+      if (!port) return { ok: false, error: 'Must be docked at a port to equip a figurehead.' };
+      if (payload.figureheadId === null) {
+        ship.activeFigureheadId = null;
+        ship.maxHp = maxHpForShip(ship.shipClass, ship.hullUpgrade, null);
+        ship.hp = Math.min(ship.hp, ship.maxHp);
+        callbacks.onCaptainStateChanged?.(ship);
+        return {
+          ok: true,
+          messageI18n: trilingual(
+            '已卸下當前傳奇船首像',
+            '已卸下当前传奇船首像',
+            'Unequipped active ship figurehead',
+          ),
+        };
+      }
+      const figureheadId = payload.figureheadId;
+      const fh = figureheadId ? FIGUREHEAD_DEFS[figureheadId] : undefined;
+      if (!figureheadId || !fh) return { ok: false, error: 'Unknown legendary figurehead.' };
+      if (!ship.ownedFigureheads.includes(fh.id)) {
+        return { ok: false, error: 'You have not forged this figurehead yet.' };
+      }
+      ship.activeFigureheadId = fh.id;
+      ship.maxHp = maxHpForShip(ship.shipClass, ship.hullUpgrade, ship.activeFigureheadId);
+      ship.hp = Math.min(ship.hp, ship.maxHp);
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `已安裝傳奇船首像【${fh.name['zh-TW']}】（${fh.perkLabel['zh-TW']}）`,
+          `已安装传奇船首像【${fh.name['zh-CN']}】（${fh.perkLabel['zh-CN']}）`,
+          `Mounted Legendary Figurehead: ${fh.name.en} (${fh.perkLabel.en})`,
         ),
       };
     }
@@ -2750,6 +2878,16 @@ export function stepSimulation(
       }
     }
 
+    const activeFigurehead = getActiveFigurehead(ship);
+    if (
+      activeFigurehead?.regenPerSec &&
+      ship.alive &&
+      ship.hp < ship.maxHp &&
+      ship.burnTimer <= 0
+    ) {
+      ship.hp = Math.min(ship.maxHp, ship.hp + activeFigurehead.regenPerSec * clampedDt);
+    }
+
     // Periodic Maritime Trade Guild Dividends for invested player captains
     if (ship.kind === 'player') {
       const totalInvestLv = getTotalInvestLevels(ship.portInvestments);
@@ -2895,6 +3033,7 @@ export function stepSimulation(
     const formationMod = getFormationModifiers(ship.formation);
     const moraleSpeedMult = ship.crewFeastTimer > 0 ? 1.12 : 1;
     const officerSpeedMult = 1 + (getActiveOfficer(ship)?.speedBonus ?? 0);
+    const figureheadSpeedMult = 1 + (activeFigurehead?.speedBonus ?? 0);
     const sailCrippleMult = ship.sailCrippleTimer > 0 ? CHAIN_SHOT_SLOW_MULT : 1;
     const targetSpeed =
       baseMax *
@@ -2904,6 +3043,7 @@ export function stepSimulation(
       formationMod.speedMult *
       moraleSpeedMult *
       officerSpeedMult *
+      figureheadSpeedMult *
       sailCrippleMult;
 
     const accelRate = targetSpeed > ship.speed ? 1.15 : 1.45;
@@ -2915,7 +3055,8 @@ export function stepSimulation(
         : ship.sailLevel === 1
           ? TURN_RATE_BATTLE
           : TURN_RATE_FULL;
-    const maxTurn = Math.max(0.45, baseTurn + classDef.turnBonus);
+    const figureheadTurnMult = 1 + (activeFigurehead?.turnBonus ?? 0);
+    const maxTurn = Math.max(0.45, (baseTurn + classDef.turnBonus) * figureheadTurnMult);
     const targetTurnVel = clampNumber(input.rudder, -1, 1) * maxTurn;
     ship.turnVel += (targetTurnVel - ship.turnVel) * (1 - Math.exp(-5.0 * clampedDt));
     ship.heading = normalizeAngle(ship.heading + ship.turnVel * clampedDt);
@@ -3224,7 +3365,9 @@ export function stepSimulation(
             vz: (dz / dist) * escortBallSpeed,
             damage: Math.round(
               escortDef.cannonDmg *
-                (1 + (getActiveOfficer(ship)?.cannonDmgBonus ?? 0)) *
+                (1 +
+                  (getActiveOfficer(ship)?.cannonDmgBonus ?? 0) +
+                  (activeFigurehead?.cannonDmgBonus ?? 0)) *
                 getFormationModifiers(ship.formation).dmgMult,
             ),
             life: 2.2,
@@ -3248,12 +3391,13 @@ export function stepSimulation(
         const dx = ship.x - c.x;
         const dz = ship.z - c.z;
         if (dx * dx + dz * dz <= CHEST_PICKUP_RADIUS * CHEST_PICKUP_RADIUS) {
-          // Plunder chests already include sink-time plunderBonus; relics & regular flotsam apply officer plunderBonus
+          // Plunder chests already include sink-time plunderBonus; relics & regular flotsam apply officer & figurehead plunderBonus
           const officerPlunder = getActiveOfficer(ship)?.plunderBonus ?? 0;
+          const figureheadPlunder = activeFigurehead?.plunderBonus ?? 0;
           const gainedGold = c.isPlunder
             ? c.gold
             : c.isRelic
-              ? Math.round(c.gold * (1 + officerPlunder))
+              ? Math.round(c.gold * (1 + officerPlunder + figureheadPlunder))
               : Math.round(c.gold * plunderMultiplier(ship));
           ship.cargoGold += gainedGold;
           if (c.isRelic) {
@@ -3424,9 +3568,12 @@ export function stepSimulation(
           }
           const attacker = world.ships.get(p.ownerId) ?? null;
           const attackerOfficer = attacker ? getActiveOfficer(attacker) : null;
+          const attackerFigurehead = attacker ? getActiveFigurehead(attacker) : null;
+          const totalBossBonus =
+            (attackerOfficer?.bossDmgBonus ?? 0) + (attackerFigurehead?.bossDmgBonus ?? 0);
           const bossMult =
-            (ship.isBoss || ship.kind === 'demon') && attackerOfficer?.bossDmgBonus
-              ? 1 + attackerOfficer.bossDmgBonus
+            (ship.isBoss || ship.kind === 'demon') && totalBossBonus > 0
+              ? 1 + totalBossBonus
               : 1;
           const totalRed = damageReductionForShip(ship);
           const finalDmg = Math.max(1, Math.round(p.damage * bossMult * (1 - totalRed)));
@@ -3508,6 +3655,8 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       crewCap: s.crewCap,
       recruitedOfficers: [...s.recruitedOfficers],
       activeOfficerId: s.activeOfficerId,
+      ownedFigureheads: [...s.ownedFigureheads],
+      activeFigureheadId: s.activeFigureheadId,
       sectSkill: s.sectSkill,
       learnedSkills: [...s.learnedSkills],
       skillCooldown: Math.round(s.skillCooldown * 100) / 100,

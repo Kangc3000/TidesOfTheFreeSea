@@ -24,6 +24,7 @@ import {
   type AmmoType,
   type CaptainProfileData,
   type CrewId,
+  type FigureheadId,
   type FleetFormation,
   type KingdomId,
   type LangCode,
@@ -47,6 +48,8 @@ import {
   CREW_LIST,
   ESCORT_DEFS,
   ESCORT_LIST,
+  FIGUREHEAD_DEFS,
+  FIGUREHEAD_LIST,
   KINGDOM_NAMES,
   MAX_ESCORTS,
   MAX_PORT_INVEST_LEVEL,
@@ -433,6 +436,11 @@ const shipyardPanel = reqEl('port-panel-shipyard');
 const repairCard = document.createElement('div');
 repairCard.className = 'repair-card';
 shipyardPanel.insertBefore(repairCard, shipyardClassList);
+
+// Phase 19 (v1.9): Legendary Bow Figureheads section inside Shipyard tab (right below repair card)
+const figureheadsSection = document.createElement('section');
+figureheadsSection.className = 'figureheads-section';
+repairCard.insertAdjacentElement('afterend', figureheadsSection);
 
 // Phase 16 (v1.6): Port Guild Investment card at top of Town tab
 const townPanel = reqEl('port-panel-town');
@@ -2496,6 +2504,8 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     me.activeOfficerId ?? '',
     me.recruitedOfficers?.length ?? 0,
     (me.recruitedOfficers ?? []).join(','),
+    me.activeFigureheadId ?? '',
+    (me.ownedFigureheads ?? []).join(','),
     (me.escorts ?? []).join(','),
     lastSnapshot?.marketEvent?.id ?? '',
     me.sectSkill ?? '',
@@ -3011,9 +3021,9 @@ function renderMarketTab(me: SerializedShip, port: PortDef | null): void {
   const activeBoom = lastSnapshot?.marketEvent ?? null;
   const portRep = port ? (me.kingdomRep?.[port.kingdom] ?? 0) : 0;
   const investLv = port ? (me.portInvestments?.[port.id] ?? 0) : 0;
-  const officerSellBonus = me.activeOfficerId
-    ? (OFFICER_DEFS[me.activeOfficerId]?.tradeSellBonus ?? 0)
-    : 0;
+  const officerSellBonus =
+    (me.activeOfficerId ? (OFFICER_DEFS[me.activeOfficerId]?.tradeSellBonus ?? 0) : 0) +
+    (me.activeFigureheadId ? (FIGUREHEAD_DEFS[me.activeFigureheadId]?.tradeSellBonus ?? 0) : 0);
   for (const good of goods) {
     const owned = me.cargoItems[good.id] ?? 0;
     const isSpec = port ? port.specialtyGoods.includes(good.id) : false;
@@ -3199,6 +3209,9 @@ function renderShipyardTab(me: SerializedShip, port: PortDef | null): void {
     });
   }
   repairCard.append(repairInfo, repairBtn);
+
+  // Phase 19 (v1.9): Legendary Bow Figureheads Forging & Mounting
+  renderFigureheadsSection(me, port);
 
   shipyardClassList.innerHTML = '';
   upgradeList.innerHTML = '';
@@ -3449,6 +3462,125 @@ function renderShipyardTab(me: SerializedShip, port: PortDef | null): void {
   } else {
     escortSection.classList.add('hidden');
   }
+}
+
+function renderFigureheadsSection(me: SerializedShip, port: PortDef | null): void {
+  const ownedSet = new Set<FigureheadId>(me.ownedFigureheads ?? []);
+  const ownedCount = ownedSet.size;
+
+  figureheadsSection.innerHTML = '';
+
+  const header = document.createElement('div');
+  header.className = 'row-between';
+  header.style.cssText = 'align-items:flex-start;gap:8px;flex-wrap:wrap;';
+
+  const titleWrap = document.createElement('div');
+  titleWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+  const h3 = document.createElement('h3');
+  h3.className = 'figureheads-section-title';
+  h3.textContent = t(currentLang, 'figureheadsTitle');
+  const subtitle = document.createElement('p');
+  subtitle.className = 'figureheads-section-subtitle';
+  subtitle.textContent = t(currentLang, 'figureheadsSubtitle');
+  titleWrap.append(h3, subtitle);
+
+  const counterBadge = document.createElement('span');
+  counterBadge.className =
+    ownedCount === FIGUREHEAD_LIST.length ? 'badge badge-harbor' : 'ship-chip';
+  counterBadge.textContent = `${ownedCount} / ${FIGUREHEAD_LIST.length}`;
+
+  header.append(titleWrap, counterBadge);
+  figureheadsSection.appendChild(header);
+
+  const grid = document.createElement('div');
+  grid.className = 'figureheads-grid';
+
+  for (const fh of FIGUREHEAD_LIST) {
+    const isActive = me.activeFigureheadId === fh.id;
+    const isOwned = ownedSet.has(fh.id);
+
+    const card = document.createElement('article');
+    card.className = `figurehead-card ${
+      isActive ? 'is-active' : isOwned ? 'is-owned' : 'is-locked'
+    }`;
+
+    const head = document.createElement('div');
+    head.className = 'figurehead-head';
+
+    const headLeft = document.createElement('div');
+    headLeft.style.cssText = 'display:flex;align-items:center;gap:10px;min-width:0;';
+
+    const emblem = document.createElement('div');
+    emblem.className = 'figurehead-emblem';
+    emblem.textContent = fh.icon;
+
+    const nameEl = document.createElement('strong');
+    nameEl.style.cssText =
+      'font-family:var(--font-display);font-size:14.5px;color:#fff6e3;line-height:1.25;';
+    nameEl.textContent = loc(fh.name, currentLang);
+
+    headLeft.append(emblem, nameEl);
+
+    const costPill = document.createElement('span');
+    costPill.className = 'ship-chip';
+    costPill.textContent = `${fh.costSilver} ${t(currentLang, 'unit_tael')}${
+      fh.costCores > 0 ? ` · ${fh.costCores} ${lt('妖核', '妖核', 'Cores')}` : ''
+    }`;
+
+    head.append(headLeft, costPill);
+
+    const desc = document.createElement('p');
+    desc.className = 'figurehead-desc';
+    desc.textContent = loc(fh.desc, currentLang);
+
+    const perk = document.createElement('span');
+    perk.className = 'figurehead-perk';
+    perk.textContent = loc(fh.perkLabel, currentLang);
+
+    const foot = document.createElement('div');
+    foot.className = 'figurehead-foot';
+
+    if (isActive) {
+      const badge = document.createElement('span');
+      badge.className = 'badge badge-gold';
+      badge.textContent = t(currentLang, 'figureheadActiveBadge');
+      foot.appendChild(badge);
+    } else if (isOwned) {
+      const equipBtn = document.createElement('button');
+      equipBtn.type = 'button';
+      equipBtn.className = 'btn btn-sm btn-secondary';
+      equipBtn.dataset.figureheadEquip = fh.id;
+      equipBtn.disabled = !port;
+      equipBtn.textContent = t(currentLang, 'figureheadEquipBtn');
+      equipBtn.addEventListener('click', () => {
+        audio.unlock();
+        void sendPortAction({ action: 'equip_figurehead', figureheadId: fh.id });
+        audio.playInvestChime();
+        triggerHaptic(14);
+      });
+      foot.appendChild(equipBtn);
+    } else {
+      const buyBtn = document.createElement('button');
+      buyBtn.type = 'button';
+      buyBtn.className = 'btn btn-sm btn-primary';
+      buyBtn.dataset.figureheadBuy = fh.id;
+      buyBtn.disabled =
+        !port || me.treasuryGold < fh.costSilver || me.demonCores < fh.costCores;
+      buyBtn.textContent = t(currentLang, 'figureheadForgeBtn');
+      buyBtn.addEventListener('click', () => {
+        audio.unlock();
+        void sendPortAction({ action: 'buy_figurehead', figureheadId: fh.id });
+        audio.playOfficerRecruit();
+        triggerHaptic(22);
+      });
+      foot.appendChild(buyBtn);
+    }
+
+    card.append(head, desc, perk, foot);
+    grid.appendChild(card);
+  }
+
+  figureheadsSection.appendChild(grid);
 }
 
 function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
@@ -5807,9 +5939,9 @@ function renderSeaChartInspector(): void {
   const hasWealthAura = Boolean(me?.learnedSkills.includes('wealth_aura'));
   const portRep = me?.kingdomRep?.[port.kingdom] ?? 0;
   const investLv = me?.portInvestments?.[port.id] ?? 0;
-  const officerSellBonus = me?.activeOfficerId
-    ? (OFFICER_DEFS[me.activeOfficerId]?.tradeSellBonus ?? 0)
-    : 0;
+  const officerSellBonus =
+    (me?.activeOfficerId ? (OFFICER_DEFS[me.activeOfficerId]?.tradeSellBonus ?? 0) : 0) +
+    (me?.activeFigureheadId ? (FIGUREHEAD_DEFS[me.activeFigureheadId]?.tradeSellBonus ?? 0) : 0);
   const portRank = getKingdomRank(portRep);
   const cargoEntries = me
     ? Object.entries(me.cargoItems).filter(([, qty]) => Number.isFinite(qty) && qty > 0)

@@ -3,6 +3,8 @@ import type {
   CrewId,
   EscortDef,
   EscortKind,
+  FigureheadDef,
+  FigureheadId,
   KingdomId,
   LocalizedText,
   MarketEventState,
@@ -579,6 +581,141 @@ export const OFFICER_LIST: OfficerDef[] = [
   OFFICER_DEFS.su_wanqing,
   OFFICER_DEFS.tie_xuanming,
   OFFICER_DEFS.hong_shaniang,
+];
+
+// ---------------------------------------------------------------------------
+// 4a-2. Four-Kingdom Royal Legendary Ship Figureheads (四國御用傳奇船首像)
+// ---------------------------------------------------------------------------
+
+export const FIGUREHEAD_DEFS: Record<FigureheadId, FigureheadDef> = {
+  golden_tripod: {
+    id: 'golden_tripod',
+    icon: '🪙',
+    costSilver: 220,
+    costCores: 0,
+    accentColor: 0xffd25a,
+    name: {
+      'zh-TW': '金鼎招財尊像',
+      'zh-CN': '金鼎招财尊像',
+      en: 'Golden Tripod Fortune Figurehead',
+    },
+    desc: {
+      'zh-TW': '金鼎島錢能通神派鑄造的鎏金三足寶鼎船首像，所經港市商賈雲集，沉船暗艙亦難逃其招財靈韻。',
+      'zh-CN': '金鼎岛钱能通神派铸造的鎏金三足宝鼎船首像，所经港市商贾云集，沉船暗舱亦难逃其招财灵韵。',
+      en: 'A gilded three-legged tripod forged by Jinding’s Coin-Transcendent Sect—drawing top market bids and gleaming plunder from every wave.',
+    },
+    perkLabel: {
+      'zh-TW': '賣貨收益 +12%・打撈劫掠 +20%',
+      'zh-CN': '卖货收益 +12%・打捞劫掠 +20%',
+      en: '+12% Trade Sell Price · +20% Plunder & Salvage',
+    },
+    tradeSellBonus: 0.12,
+    plunderBonus: 0.2,
+  },
+  azure_dragon: {
+    id: 'azure_dragon',
+    icon: '🐉',
+    costSilver: 380,
+    costCores: 0,
+    accentColor: 0x34d399,
+    name: {
+      'zh-TW': '順天青龍首像',
+      'zh-CN': '顺天青龙首像',
+      en: 'Shuntian Azure Dragon Figurehead',
+    },
+    desc: {
+      'zh-TW': '順天王朝青州船廠御雕的碧鱗青龍艏像，龍鬚分浪、龍目破風，令旗艦劈波疾馳且轉舵如游龍。',
+      'zh-CN': '顺天王朝青州船厂御雕的碧鳞青龙艏像，龙须分浪、龙目破风，令旗舰劈波疾驰且转舵如游龙。',
+      en: 'An imperial jade-scaled dragon prow carved at Qingzhou Shipyard, parting crosswinds for blistering speed and nimble helm turns.',
+    },
+    perkLabel: {
+      'zh-TW': '航速 +12%・轉向 +15%',
+      'zh-CN': '航速 +12%・转向 +15%',
+      en: '+12% Sailing Speed · +15% Turn Rate',
+    },
+    speedBonus: 0.12,
+    turnBonus: 0.15,
+  },
+  sakura_phoenix: {
+    id: 'sakura_phoenix',
+    icon: '🔥',
+    costSilver: 420,
+    costCores: 0,
+    accentColor: 0xff6b4a,
+    name: {
+      'zh-TW': '月出朱雀鳳首像',
+      'zh-CN': '月出朱雀凤首像',
+      en: 'Moonrise Sakura Phoenix Figurehead',
+    },
+    desc: {
+      'zh-TW': '月出帝國月京名匠以赤銅櫻漆鑄成的展翼朱雀首像，熾羽映紅舷側砲門，激發猛烈齊射與疾速裝填。',
+      'zh-CN': '月出帝国月京名匠以赤铜樱漆铸成的展翼朱雀首像，炽羽映红舷侧炮门，激发猛烈齐射与疾速装填。',
+      en: 'A crimson-lacquered phoenix prow wrought in Tsukikyo, igniting broadside gunnery with scorching damage and rapid reloads.',
+    },
+    perkLabel: {
+      'zh-TW': '火砲傷害 +16%・裝填速度 +12%',
+      'zh-CN': '火炮伤害 +16%・装填速度 +12%',
+      en: '+16% Cannon Damage · +12% Reload Speed',
+    },
+    cannonDmgBonus: 0.16,
+    reloadBonus: 0.12,
+  },
+  jade_qilin: {
+    id: 'jade_qilin',
+    icon: '🦌',
+    costSilver: 480,
+    costCores: 1,
+    accentColor: 0x5ef2d6,
+    name: {
+      'zh-TW': '春雨鎮海麒麟像',
+      'zh-CN': '春雨镇海麒麟像',
+      en: 'Chunyu Jade Qilin Figurehead',
+    },
+    desc: {
+      'zh-TW': '長峰民國春雨工坊嵌以純化妖核靈玉雕成的碧玉麒麟像，靈氣潤澤龍骨，大幅增厚船體並於航行間自癒損傷。',
+      'zh-CN': '长峰民国春雨工坊嵌以纯化妖核灵玉雕成的碧玉麒麟像，灵气润泽龙骨，大幅增厚船体并于航行间自愈损伤。',
+      en: 'A spirit-jade Qilin prow inlaid with a purified Demon Core in Chunyu, reinforcing the keel and steadily regenerating hull integrity at sea.',
+    },
+    perkLabel: {
+      'zh-TW': '耐久上限 +45・脫火自癒 +3 HP/秒',
+      'zh-CN': '耐久上限 +45・脱火自愈 +3 HP/秒',
+      en: '+45 Max Hull HP · +3 HP/s Passive Regen',
+    },
+    maxHpBonus: 45,
+    regenPerSec: 3,
+  },
+  boreal_leviathan: {
+    id: 'boreal_leviathan',
+    icon: '❄️',
+    costSilver: 650,
+    costCores: 2,
+    accentColor: 0x67e8f9,
+    name: {
+      'zh-TW': '北溟玄龍鎮妖像',
+      'zh-CN': '北溟玄龙镇妖像',
+      en: 'Boreal Leviathan Ward Figurehead',
+    },
+    desc: {
+      'zh-TW': '靖北四國聯防以雙枚寒北妖核與玄鐵合鑄的鎮海玄龍首像，寒霜結界庇護船身，專破北溟妖艦與傳奇巨獸之鱗甲。',
+      'zh-CN': '靖北四国联防以双枚寒北妖核与玄铁合铸的镇海玄龙首像，寒霜结界庇护船身，专破北溟妖舰与传奇巨兽之鳞甲。',
+      en: 'Forged by the Jingbei Coalition from black iron and twin Demon Cores—warding off incoming fire while shattering demon warships and sea bosses.',
+    },
+    perkLabel: {
+      'zh-TW': '對妖艦與首領傷害 +22%・減傷 +15%',
+      'zh-CN': '对妖舰与首领伤害 +22%・减伤 +15%',
+      en: '+22% Boss & Demon Damage · +15% Damage Reduction',
+    },
+    bossDmgBonus: 0.22,
+    dmgReduction: 0.15,
+  },
+};
+
+export const FIGUREHEAD_LIST: FigureheadDef[] = [
+  FIGUREHEAD_DEFS.golden_tripod,
+  FIGUREHEAD_DEFS.azure_dragon,
+  FIGUREHEAD_DEFS.sakura_phoenix,
+  FIGUREHEAD_DEFS.jade_qilin,
+  FIGUREHEAD_DEFS.boreal_leviathan,
 ];
 
 // ---------------------------------------------------------------------------

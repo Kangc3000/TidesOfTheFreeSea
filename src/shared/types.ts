@@ -25,6 +25,12 @@ export type OfficerId =
   | 'su_wanqing'
   | 'tie_xuanming'
   | 'hong_shaniang';
+export type FigureheadId =
+  | 'golden_tripod'
+  | 'azure_dragon'
+  | 'sakura_phoenix'
+  | 'jade_qilin'
+  | 'boreal_leviathan';
 export type EscortKind = 'trade_escort' | 'war_escort';
 export type FleetFormation = 'line' | 'wedge' | 'crane';
 export type UpgradeKind = 'hull' | 'cannon' | 'sail';
@@ -127,6 +133,27 @@ export interface OfficerDef {
   tradeSellBonus?: number;
   holdBonus?: number;
   plunderBonus?: number;
+}
+
+export interface FigureheadDef {
+  id: FigureheadId;
+  icon: string;
+  costSilver: number;
+  costCores: number;
+  accentColor: number;
+  name: LocalizedText;
+  desc: LocalizedText;
+  perkLabel: LocalizedText;
+  tradeSellBonus?: number;
+  plunderBonus?: number;
+  speedBonus?: number;
+  turnBonus?: number;
+  cannonDmgBonus?: number;
+  reloadBonus?: number;
+  maxHpBonus?: number;
+  regenPerSec?: number;
+  bossDmgBonus?: number;
+  dmgReduction?: number;
 }
 
 export interface SectSkillDef {
@@ -308,6 +335,8 @@ export interface ShipState {
   crewCap: number;
   recruitedOfficers: OfficerId[];
   activeOfficerId: OfficerId | null;
+  ownedFigureheads: FigureheadId[];
+  activeFigureheadId: FigureheadId | null;
   sectSkill: SectSkillId | null;
   learnedSkills: SectSkillId[];
   skillCooldown: number;
@@ -471,6 +500,8 @@ export interface SerializedShip {
   crewCap: number;
   recruitedOfficers: OfficerId[];
   activeOfficerId: OfficerId | null;
+  ownedFigureheads: FigureheadId[];
+  activeFigureheadId: FigureheadId | null;
   sectSkill: SectSkillId | null;
   learnedSkills: SectSkillId[];
   skillCooldown: number;
@@ -548,6 +579,8 @@ export interface CaptainProfileData {
   sailLevel: number;
   recruitedOfficers?: OfficerId[];
   activeOfficerId?: OfficerId | null;
+  ownedFigureheads?: FigureheadId[];
+  activeFigureheadId?: FigureheadId | null;
   portInvestments?: Record<string, number>;
 }
 
@@ -557,6 +590,8 @@ export interface CaptainExtendedSave {
   crew: CrewId[];
   recruitedOfficers?: OfficerId[];
   activeOfficerId?: OfficerId | null;
+  ownedFigureheads?: FigureheadId[];
+  activeFigureheadId?: FigureheadId | null;
   escorts?: EscortKind[];
   kingdomRep?: Partial<Record<KingdomId, number>>;
   storyProgress?: Record<string, number>;
@@ -590,13 +625,16 @@ export interface PortActionPayload {
     | 'accept_quest'
     | 'claim_quest'
     | 'invest_port'
-    | 'buy_treasure_map';
+    | 'buy_treasure_map'
+    | 'buy_figurehead'
+    | 'equip_figurehead';
   goodId?: string;
   qty?: number;
   shipClass?: ShipClassId;
   upgradeKind?: UpgradeKind;
   crewId?: CrewId;
   officerId?: OfficerId | null;
+  figureheadId?: FigureheadId | null;
   escortKind?: EscortKind;
   escortIndex?: number;
   formation?: FleetFormation;

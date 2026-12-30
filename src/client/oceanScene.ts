@@ -54,6 +54,9 @@ interface ShipRig {
   windAuraGroup: THREE.Group;
   windRibbons: THREE.Mesh[];
   demonAuraRing: THREE.Mesh | null;
+  figureheadGroup: THREE.Group;
+  lastFigureheadId: string | null;
+  figureheadGlowMat: THREE.SpriteMaterial | null;
   lanternHalos: { mesh: THREE.Object3D; mat: THREE.SpriteMaterial | THREE.MeshBasicMaterial; baseScale: number }[];
   escortLanternHalos: { mesh: THREE.Object3D; mat: THREE.SpriteMaterial | THREE.MeshBasicMaterial; baseScale: number }[];
   smokestacks: THREE.Vector3[];
@@ -2011,6 +2014,12 @@ export class OceanScene {
         this.rebuildShipEscorts(rig, escorts);
       }
 
+      const activeFigId =
+        (s as SerializedShip & { activeFigureheadId?: string | null }).activeFigureheadId ?? null;
+      if (rig.lastFigureheadId !== activeFigId) {
+        this.rebuildShipFigurehead(rig, activeFigId);
+      }
+
       const ratio = s.maxHp > 0 ? s.hp / s.maxHp : 0;
       if (
         rig.lastName !== s.name ||
@@ -2023,6 +2032,7 @@ export class OceanScene {
 
     for (const [id, rig] of this.shipRigs.entries()) {
       if (!seenShips.has(id)) {
+        this.rebuildShipFigurehead(rig, null);
         this.scene.remove(rig.root);
         rig.hpBarTex.dispose();
         (rig.hpSprite.material as THREE.Material).dispose();
@@ -4617,6 +4627,9 @@ export class OceanScene {
       windAuraGroup,
       windRibbons,
       demonAuraRing: null,
+      figureheadGroup: new THREE.Group(),
+      lastFigureheadId: null,
+      figureheadGlowMat: null,
       lanternHalos: [],
       escortLanternHalos: [],
       smokestacks: [],
@@ -4660,6 +4673,9 @@ export class OceanScene {
 
     this.rebuildShipRigGeometry(rig, ship);
     this.rebuildShipEscorts(rig, ship.escorts ?? []);
+    const initialFigId =
+      (ship as SerializedShip & { activeFigureheadId?: string | null }).activeFigureheadId ?? null;
+    this.rebuildShipFigurehead(rig, initialFigId);
     root.position.copy(rig.targetPos);
     root.rotation.y = ship.heading;
     this.redrawNameplate(
@@ -5543,6 +5559,26 @@ export class OceanScene {
     } else {
       rig.hpSprite.scale.set(19, 4.5, 1);
     }
+
+    // Position & mount the 3D bow figurehead anchor on the ship's prow
+    if (shipClass === 'skiff') {
+      rig.figureheadGroup.position.set(0, 4.1, 10.6);
+      rig.figureheadGroup.scale.setScalar(0.84);
+    } else if (shipClass === 'sloop') {
+      rig.figureheadGroup.position.set(0, 4.3, 14.4);
+      rig.figureheadGroup.scale.setScalar(0.95);
+    } else if (shipClass === 'junk') {
+      rig.figureheadGroup.position.set(0, 5.2, 14.8);
+      rig.figureheadGroup.scale.setScalar(1.06);
+    } else if (shipClass === 'ironclad') {
+      rig.figureheadGroup.position.set(0, 5.0, 15.8);
+      rig.figureheadGroup.scale.setScalar(1.1);
+    } else {
+      // Treasure Ship (九桅寶船)
+      rig.figureheadGroup.position.set(0, 8.2, 21.4);
+      rig.figureheadGroup.scale.setScalar(1.26);
+    }
+    hp.add(rig.figureheadGroup);
   }
 
   /**
@@ -5862,6 +5898,425 @@ export class OceanScene {
     }
 
     rig.escortSignature = escorts.join(',');
+  }
+
+  private rebuildShipFigurehead(rig: ShipRig, figureheadId: string | null): void {
+    const fg = rig.figureheadGroup;
+    const disposedMats = new Set<THREE.Material>();
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+
+    while (fg.children.length > 0) {
+      const child = fg.children[0];
+      fg.remove(child);
+      child.traverse((node) => {
+        if ((node as THREE.Mesh).geometry) {
+          const geo = (node as THREE.Mesh).geometry;
+          if (!disposedGeos.has(geo)) {
+            geo.dispose();
+            disposedGeos.add(geo);
+          }
+        }
+        const mat = (node as THREE.Mesh | THREE.Sprite).material;
+        if (Array.isArray(mat)) {
+          for (const m of mat) {
+            if (!disposedMats.has(m)) {
+              m.dispose();
+              disposedMats.add(m);
+            }
+          }
+        } else if (mat && !disposedMats.has(mat)) {
+          mat.dispose();
+          disposedMats.add(mat);
+        }
+      });
+    }
+
+    rig.figureheadGlowMat = null;
+    rig.lastFigureheadId = figureheadId;
+
+    if (!figureheadId) return;
+
+    const addGlowSprite = (colorHex: number, y: number, z: number, scale: number): void => {
+      const glowMat = new THREE.SpriteMaterial({
+        map: this.texPack.softGlowMap,
+        color: colorHex,
+        transparent: true,
+        opacity: 0.26 + this.currentNightStormFactor * 0.52,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const sprite = new THREE.Sprite(glowMat);
+      sprite.position.set(0, y, z);
+      sprite.scale.setScalar(scale);
+      fg.add(sprite);
+      rig.figureheadGlowMat = glowMat;
+    };
+
+    // Compact gilded prow mounting bracket anchoring the figurehead to the stempost
+    const mountMat = new THREE.MeshStandardMaterial({
+      color: 0xb8862b,
+      roughness: 0.34,
+      metalness: 0.78,
+    });
+    const mount = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.55, 1.35), mountMat);
+    mount.position.set(0, 0.15, 0.0);
+    mount.rotation.x = 0.22;
+    fg.add(mount);
+
+    if (figureheadId === 'golden_tripod') {
+      // 金鼎聚財首 — Gleaming gold bronze cauldron + upright twin handles + vertical brass coin halo ring
+      const bronzeGoldMat = new THREE.MeshStandardMaterial({
+        color: 0xffd25a,
+        emissive: 0x996515,
+        emissiveIntensity: 0.45,
+        roughness: 0.22,
+        metalness: 0.86,
+      });
+      const emberGoldMat = new THREE.MeshStandardMaterial({
+        color: 0xfff0a8,
+        emissive: 0xffb800,
+        emissiveIntensity: 1.05,
+        roughness: 0.2,
+        metalness: 0.5,
+      });
+
+      // Three tripod legs
+      for (let i = 0; i < 3; i++) {
+        const ang = (i * Math.PI * 2) / 3 + Math.PI / 6;
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.95, 6), bronzeGoldMat);
+        leg.position.set(Math.sin(ang) * 0.68, 0.65, Math.cos(ang) * 0.68 + 0.35);
+        leg.rotation.z = -Math.sin(ang) * 0.22;
+        leg.rotation.x = Math.cos(ang) * 0.22;
+        fg.add(leg);
+      }
+
+      // Main bronze cauldron bowl & wide rim
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 0.88, 1.35, 12), bronzeGoldMat);
+      bowl.position.set(0, 1.48, 0.35);
+      fg.add(bowl);
+
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.15, 8, 18), bronzeGoldMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(0, 2.12, 0.35);
+      fg.add(rim);
+
+      // Twin upright arched ceremonial handles
+      for (const side of [-1, 1]) {
+        const handle = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.11, 6, 12, Math.PI), bronzeGoldMat);
+        handle.position.set(side * 1.15, 2.18, 0.35);
+        fg.add(handle);
+      }
+
+      // Glowing gold spirit ingot core inside the cauldron
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.66, 0), emberGoldMat);
+      core.position.set(0, 2.35, 0.35);
+      fg.add(core);
+
+      // Vertical brass coin halo ring framing the tripod
+      const coinHalo = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.15, 8, 24), bronzeGoldMat);
+      coinHalo.position.set(0, 2.05, -0.25);
+      fg.add(coinHalo);
+
+      const coinBarH = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.16, 0.16), emberGoldMat);
+      coinBarH.position.set(0, 2.05, -0.25);
+      fg.add(coinBarH);
+      const coinBarV = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.3, 0.16), emberGoldMat);
+      coinBarV.position.set(0, 2.05, -0.25);
+      fg.add(coinBarV);
+
+      addGlowSprite(0xffd25a, 2.15, 0.45, 7.8);
+    } else if (figureheadId === 'azure_dragon') {
+      // 青龍鎮海首 — Sculpted jade-gold forward-leaping dragon head with twin swept golden horns & glowing emerald eyes
+      const jadeMat = new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: 0x065f46,
+        emissiveIntensity: 0.48,
+        roughness: 0.26,
+        metalness: 0.48,
+      });
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0x92400e,
+        emissiveIntensity: 0.38,
+        roughness: 0.22,
+        metalness: 0.85,
+      });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x6ee7b7 });
+
+      // Arched forward-leaping neck
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.94, 2.55, 8), jadeMat);
+      neck.position.set(0, 1.15, 0.48);
+      neck.rotation.x = 0.62;
+      fg.add(neck);
+
+      // Sculpted cranium, upper snout, and parted lower jaw
+      const head = new THREE.Mesh(new THREE.BoxGeometry(1.48, 1.12, 2.15), jadeMat);
+      head.position.set(0, 2.12, 1.55);
+      fg.add(head);
+
+      const snout = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.66, 1.48), jadeMat);
+      snout.position.set(0, 2.02, 2.85);
+      fg.add(snout);
+
+      const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.4, 1.32), goldMat);
+      jaw.position.set(0, 1.44, 2.58);
+      jaw.rotation.x = 0.24;
+      fg.add(jaw);
+
+      // Luminous emerald pearl in the jaws
+      const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), eyeMat);
+      pearl.position.set(0, 1.72, 3.05);
+      fg.add(pearl);
+
+      // Twin swept golden horns, glowing emerald eyes & whiskers
+      for (const side of [-1, 1]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.22, 2.25, 6), goldMat);
+        horn.position.set(side * 0.66, 3.02, 0.82);
+        horn.rotation.x = -0.72;
+        horn.rotation.z = -side * 0.34;
+        fg.add(horn);
+
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), eyeMat);
+        eye.position.set(side * 0.72, 2.32, 2.18);
+        fg.add(eye);
+
+        const whisker = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 1.85, 5), goldMat);
+        whisker.position.set(side * 1.12, 1.85, 2.65);
+        whisker.rotation.z = side * 1.18;
+        whisker.rotation.y = -side * 0.45;
+        fg.add(whisker);
+      }
+
+      // Golden dorsal mane ridge fins
+      for (let f = 0; f < 3; f++) {
+        const fin = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.05, 4), goldMat);
+        fin.position.set(0, 2.55 - f * 0.42, 0.45 - f * 0.48);
+        fin.rotation.x = -0.65;
+        fg.add(fin);
+      }
+
+      addGlowSprite(0x34d399, 2.0, 2.25, 8.2);
+    } else if (figureheadId === 'sakura_phoenix') {
+      // 朱雀櫻羽首 — Swept crimson-gold twin phoenix wings flanking a glowing vermilion crest
+      const crimsonMat = new THREE.MeshStandardMaterial({
+        color: 0xf43f5e,
+        emissive: 0x9f1239,
+        emissiveIntensity: 0.56,
+        roughness: 0.25,
+        metalness: 0.46,
+      });
+      const goldPlumeMat = new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0xb45309,
+        emissiveIntensity: 0.42,
+        roughness: 0.22,
+        metalness: 0.84,
+      });
+      const crestGlowMat = new THREE.MeshStandardMaterial({
+        color: 0xffa6be,
+        emissive: 0xff6b4a,
+        emissiveIntensity: 0.98,
+        roughness: 0.2,
+        metalness: 0.35,
+      });
+
+      // Graceful arched phoenix breast & neck
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.86, 2.35, 8), crimsonMat);
+      neck.position.set(0, 1.18, 0.58);
+      neck.rotation.x = 0.52;
+      fg.add(neck);
+
+      // Phoenix head & sharp golden beak
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 8), crimsonMat);
+      head.position.set(0, 2.28, 1.48);
+      fg.add(head);
+
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.18, 5), goldPlumeMat);
+      beak.rotation.x = Math.PI / 2 + 0.14;
+      beak.position.set(0, 2.18, 2.32);
+      fg.add(beak);
+
+      // Glowing vermilion-sakura 3-plume crown crest
+      for (let p = -1; p <= 1; p++) {
+        const plume = new THREE.Mesh(
+          new THREE.ConeGeometry(0.18, p === 0 ? 1.65 : 1.28, 5),
+          crestGlowMat
+        );
+        plume.position.set(p * 0.28, 3.05, 1.05 - Math.abs(p) * 0.18);
+        plume.rotation.x = -0.68;
+        plume.rotation.z = -p * 0.28;
+        fg.add(plume);
+      }
+
+      // Glowing vermilion breast crystal
+      const breastGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.48, 0), crestGlowMat);
+      breastGem.position.set(0, 1.42, 1.32);
+      fg.add(breastGem);
+
+      // Swept crimson-gold twin phoenix wings (3 layered feather tiers per side)
+      for (const side of [-1, 1]) {
+        const upperWing = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.22, 1.05), goldPlumeMat);
+        upperWing.position.set(side * 1.85, 2.15, 0.18);
+        upperWing.rotation.z = side * 0.44;
+        upperWing.rotation.y = -side * 0.48;
+        fg.add(upperWing);
+
+        const midWing = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.2, 0.88), crimsonMat);
+        midWing.position.set(side * 1.65, 1.62, 0.05);
+        midWing.rotation.z = side * 0.28;
+        midWing.rotation.y = -side * 0.56;
+        fg.add(midWing);
+
+        const lowerWing = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 0.72), crestGlowMat);
+        lowerWing.position.set(side * 1.32, 1.15, -0.08);
+        lowerWing.rotation.z = side * 0.12;
+        lowerWing.rotation.y = -side * 0.62;
+        fg.add(lowerWing);
+      }
+
+      addGlowSprite(0xff6b4a, 2.05, 1.45, 8.4);
+    } else if (figureheadId === 'jade_qilin') {
+      // 翡翠麒麟首 — Regal jade-gold horned Qilin head with radiant aquamarine mane crest
+      const jadeMat = new THREE.MeshStandardMaterial({
+        color: 0x2dd4bf,
+        emissive: 0x0f766e,
+        emissiveIntensity: 0.48,
+        roughness: 0.22,
+        metalness: 0.44,
+      });
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xfcd34d,
+        emissive: 0xa16207,
+        emissiveIntensity: 0.38,
+        roughness: 0.2,
+        metalness: 0.86,
+      });
+      const maneGlowMat = new THREE.MeshStandardMaterial({
+        color: 0x5ef2d6,
+        emissive: 0x14b8a6,
+        emissiveIntensity: 0.92,
+        roughness: 0.18,
+        metalness: 0.32,
+      });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+      // Proud arched Qilin neck
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.98, 2.5, 8), jadeMat);
+      neck.position.set(0, 1.15, 0.46);
+      neck.rotation.x = 0.46;
+      fg.add(neck);
+
+      // Regal Qilin head & tapered muzzle
+      const head = new THREE.Mesh(new THREE.BoxGeometry(1.38, 1.22, 2.05), jadeMat);
+      head.position.set(0, 2.18, 1.38);
+      fg.add(head);
+
+      const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.78, 1.18), goldMat);
+      muzzle.position.set(0, 1.94, 2.58);
+      fg.add(muzzle);
+
+      // Single curved imperial golden horn rising from the forehead
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.26, 2.25, 7), goldMat);
+      horn.position.set(0, 3.28, 1.82);
+      horn.rotation.x = 0.48;
+      fg.add(horn);
+
+      // Radiant aquamarine mane crest halo (5 fanned crystalline spikes)
+      const maneAngles = [-0.92, -0.46, 0, 0.46, 0.92];
+      for (const ang of maneAngles) {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.42, 5), maneGlowMat);
+        spike.position.set(Math.sin(ang) * 1.15, 2.25 + Math.cos(ang) * 0.85, 0.78);
+        spike.rotation.z = -ang;
+        spike.rotation.x = -0.32;
+        fg.add(spike);
+      }
+
+      // Twin swept jade ears & glowing golden eyes
+      for (const side of [-1, 1]) {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.95, 5), jadeMat);
+        ear.position.set(side * 0.76, 2.75, 1.05);
+        ear.rotation.z = -side * 0.58;
+        ear.rotation.x = -0.35;
+        fg.add(ear);
+
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), eyeMat);
+        eye.position.set(side * 0.68, 2.34, 1.98);
+        fg.add(eye);
+      }
+
+      addGlowSprite(0x5ef2d6, 2.22, 1.72, 8.0);
+    } else if (figureheadId === 'boreal_leviathan') {
+      // 寒淵玄螭首 — Crystalline frost-cyan horned sea-dragon skull cradling a glowing ice-blue spirit orb
+      const frostBoneMat = new THREE.MeshStandardMaterial({
+        color: 0xdbeafe,
+        emissive: 0x0e7490,
+        emissiveIntensity: 0.36,
+        roughness: 0.24,
+        metalness: 0.34,
+      });
+      const crystalIceMat = new THREE.MeshStandardMaterial({
+        color: 0x67e8f9,
+        emissive: 0x06b6d4,
+        emissiveIntensity: 0.88,
+        roughness: 0.14,
+        metalness: 0.28,
+      });
+      const abyssalMat = new THREE.MeshStandardMaterial({
+        color: 0x1e3a8a,
+        emissive: 0x0c4a6e,
+        emissiveIntensity: 0.42,
+        roughness: 0.3,
+        metalness: 0.72,
+      });
+      const orbMat = new THREE.MeshBasicMaterial({ color: 0xa5f3fc });
+
+      // Armored glacial collar mount
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 1.08, 1.85, 6), abyssalMat);
+      collar.position.set(0, 1.0, 0.42);
+      collar.rotation.x = 0.52;
+      fg.add(collar);
+
+      // Angular horned sea-dragon skull & ridged snout
+      const skull = new THREE.Mesh(new THREE.BoxGeometry(1.66, 1.15, 2.32), frostBoneMat);
+      skull.position.set(0, 1.98, 1.52);
+      fg.add(skull);
+
+      const crestRidge = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.45, 5), crystalIceMat);
+      crestRidge.position.set(0, 2.78, 1.15);
+      crestRidge.rotation.x = -0.58;
+      fg.add(crestRidge);
+
+      // Twin massive swept crystalline frost horns, jagged fangs & glowing ice eye sockets
+      for (const side of [-1, 1]) {
+        const mainHorn = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.95, 5), crystalIceMat);
+        mainHorn.position.set(side * 0.86, 3.08, 0.68);
+        mainHorn.rotation.x = -0.78;
+        mainHorn.rotation.z = -side * 0.42;
+        fg.add(mainHorn);
+
+        const fang = new THREE.Mesh(new THREE.ConeGeometry(0.19, 1.22, 5), frostBoneMat);
+        fang.position.set(side * 0.6, 1.36, 2.58);
+        fang.rotation.x = Math.PI - 0.36;
+        fg.add(fang);
+
+        const eyeSocket = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), orbMat);
+        eyeSocket.position.set(side * 0.78, 2.12, 2.12);
+        fg.add(eyeSocket);
+      }
+
+      // Glowing ice-blue spirit orb cradled ahead of the jaws with a tilted crystal halo ring
+      const spiritOrb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 1), orbMat);
+      spiritOrb.position.set(0, 1.78, 3.12);
+      fg.add(spiritOrb);
+
+      const orbRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.08, 6, 18), crystalIceMat);
+      orbRing.position.set(0, 1.78, 3.12);
+      orbRing.rotation.x = 0.65;
+      orbRing.rotation.y = 0.45;
+      fg.add(orbRing);
+
+      addGlowSprite(0x67e8f9, 1.88, 2.85, 8.8);
+    }
   }
 
   private buildEscortShipMesh(kind: EscortKind, rig: ShipRig): THREE.Group {
@@ -6836,6 +7291,15 @@ export class OceanScene {
       for (const elh of rig.escortLanternHalos) {
         elh.mesh.scale.setScalar(elh.baseScale * lanternScaleBoost * shipLanternFlicker);
         elh.mat.opacity = Math.min(0.82, lanternOpacityBoost * shipLanternFlicker);
+      }
+
+      // Gently pulse luminous 3D bow figurehead spirit glow (brightens radiantly at dusk/night)
+      if (rig.figureheadGlowMat) {
+        const figPulse = 0.9 + Math.sin(t * 3.4 + rig.root.position.z * 0.08) * 0.1;
+        rig.figureheadGlowMat.opacity = Math.min(
+          0.95,
+          (0.26 + this.currentNightStormFactor * 0.52) * figPulse
+        );
       }
 
       // Swirling emerald Qimen wind ribbons
