@@ -3381,7 +3381,8 @@ kbd {
 
   .hud-tl #hud-weather-pill,
   .hud-tl .morale-pill,
-  .hud-tl .officer-hud-pill {
+  .hud-tl .officer-hud-pill,
+  .hud-tl .treasure-hud-pill {
     padding: 2px 6px;
     font-size: 9.5px;
   }
@@ -3626,7 +3627,8 @@ kbd {
     font-size: 11px;
   }
 
-  .tavern-feast-card {
+  .tavern-feast-card,
+  .treasure-map-card {
     padding: 10px 12px;
     gap: 8px 10px;
   }
@@ -4464,8 +4466,294 @@ kbd {
   }
 }
 
+/* ==========================================================================
+   Phase 17 (v1.7): Legendary Treasure Maps Card, Rarity Tiers & HUD Pill
+   ========================================================================== */
+.treasure-map-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 92% 16%, rgba(200, 62, 50, 0.16) 0%, transparent 46%),
+    linear-gradient(
+      142deg,
+      rgba(68, 46, 18, 0.88) 0%,
+      rgba(44, 24, 14, 0.9) 48%,
+      rgba(12, 24, 38, 0.94) 100%
+    );
+  border: 1.5px solid rgba(212, 168, 83, 0.78);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.44),
+    0 0 18px rgba(200, 62, 50, 0.16),
+    inset 0 1px 0 rgba(254, 240, 192, 0.28),
+    inset 0 0 24px rgba(138, 84, 28, 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 150ms ease;
+}
 
+.treasure-map-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(200, 62, 50, 0.34);
+}
 
+.treasure-map-card > * {
+  position: relative;
+  z-index: 1;
+}
 
+.treasure-map-card.is-active,
+.treasure-map-card.active {
+  border-color: var(--gold);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.48),
+    0 0 24px rgba(251, 191, 36, 0.24),
+    0 0 12px rgba(226, 87, 74, 0.22),
+    inset 0 1px 0 rgba(254, 243, 199, 0.36);
+}
 
+.treasure-map-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed rgba(212, 168, 83, 0.35);
+}
 
+.treasure-map-info {
+  flex: 1 1 250px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.treasure-map-card h3,
+.treasure-map-card h4,
+.treasure-map-title {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fde68a;
+  text-shadow: 0 1px 8px rgba(168, 52, 24, 0.52);
+  margin: 0;
+}
+
+.treasure-map-card p,
+.treasure-map-desc {
+  font-size: 12.5px;
+  line-height: 1.54;
+  color: #f3e6cc;
+  margin: 0;
+}
+
+.treasure-map-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--brass-bright);
+}
+
+.treasure-map-active-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(14, 18, 26, 0.72);
+  border: 1px solid rgba(212, 168, 83, 0.44);
+  border-left: 3.5px solid var(--cinnabar-bright);
+}
+
+.treasure-map-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.treasure-map-found {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(20, 32, 46, 0.78);
+  border: 1px solid rgba(212, 168, 83, 0.45);
+}
+
+/* Rarity Accent Borders on Card */
+.treasure-map-card.rarity-rare {
+  border-color: rgba(56, 189, 248, 0.85);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.46),
+    0 0 22px rgba(56, 189, 248, 0.24),
+    inset 0 1px 0 rgba(186, 230, 253, 0.3);
+}
+
+.treasure-map-card.rarity-rare::before {
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.32);
+}
+
+.treasure-map-card.rarity-epic {
+  border-color: rgba(192, 132, 252, 0.88);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.46),
+    0 0 24px rgba(168, 85, 247, 0.28),
+    inset 0 1px 0 rgba(233, 213, 255, 0.32);
+}
+
+.treasure-map-card.rarity-epic::before {
+  box-shadow: inset 0 0 0 1px rgba(192, 132, 252, 0.34);
+}
+
+.treasure-map-card.rarity-legendary {
+  border-color: #fbbf24;
+  background:
+    radial-gradient(circle at 88% 15%, rgba(226, 87, 74, 0.24) 0%, transparent 48%),
+    linear-gradient(
+      142deg,
+      rgba(96, 56, 14, 0.9) 0%,
+      rgba(62, 24, 16, 0.92) 50%,
+      rgba(14, 24, 38, 0.95) 100%
+    );
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.5),
+    0 0 26px rgba(251, 191, 36, 0.34),
+    0 0 12px rgba(226, 87, 74, 0.28),
+    inset 0 1px 0 rgba(254, 243, 199, 0.42);
+}
+
+.treasure-map-card.rarity-legendary::before {
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.4);
+}
+
+/* Rarity Badges */
+.treasure-rarity-badge,
+.rarity-badge,
+:not(.treasure-map-card).rarity-rare,
+:not(.treasure-map-card).rarity-epic,
+:not(.treasure-map-card).rarity-legendary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+:not(.treasure-map-card).rarity-rare,
+.rarity-badge.rarity-rare,
+.treasure-rarity-badge.rarity-rare {
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.62), rgba(30, 58, 138, 0.72));
+  border: 1px solid rgba(56, 189, 248, 0.85);
+  color: #e0f2fe;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.26);
+}
+
+:not(.treasure-map-card).rarity-epic,
+.rarity-badge.rarity-epic,
+.treasure-rarity-badge.rarity-epic {
+  background: linear-gradient(135deg, rgba(107, 33, 168, 0.64), rgba(76, 29, 149, 0.76));
+  border: 1px solid rgba(192, 132, 252, 0.88);
+  color: #f3e8ff;
+  box-shadow: 0 0 12px rgba(168, 85, 247, 0.3);
+}
+
+:not(.treasure-map-card).rarity-legendary,
+.rarity-badge.rarity-legendary,
+.treasure-rarity-badge.rarity-legendary {
+  background: linear-gradient(135deg, rgba(185, 28, 28, 0.72), rgba(180, 83, 9, 0.82));
+  border: 1px solid #fde047;
+  color: #fef9c3;
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.4), inset 0 1px 0 rgba(254, 249, 195, 0.35);
+}
+
+/* Clickable Golden-Crimson Pulsing HUD Pill */
+.treasure-hud-pill {
+  flex: 1 0 100%;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  pointer-events: auto;
+  text-align: center;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #fef3c7;
+  background: linear-gradient(135deg, rgba(168, 38, 32, 0.88), rgba(146, 84, 14, 0.9));
+  border: 1px solid rgba(251, 191, 36, 0.85);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow:
+    0 0 12px rgba(226, 87, 74, 0.38),
+    0 0 8px rgba(251, 191, 36, 0.3),
+    inset 0 1px 0 rgba(254, 243, 199, 0.34);
+  animation: treasurePillPulse 2.1s ease-in-out infinite;
+  transition: transform 120ms ease, filter 140ms ease, border-color 140ms ease;
+}
+
+.treasure-hud-pill:hover {
+  filter: brightness(1.12);
+  border-color: #fde68a;
+  color: #fffbeb;
+}
+
+.treasure-hud-pill:active {
+  transform: translateY(1px);
+}
+
+@keyframes treasurePillPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 10px rgba(226, 87, 74, 0.32),
+      0 0 6px rgba(251, 191, 36, 0.24),
+      inset 0 1px 0 rgba(254, 243, 199, 0.26);
+    border-color: rgba(245, 158, 11, 0.82);
+  }
+  50% {
+    box-shadow:
+      0 0 18px rgba(226, 87, 74, 0.62),
+      0 0 14px rgba(251, 191, 36, 0.52),
+      inset 0 1px 0 rgba(254, 243, 199, 0.48);
+    border-color: #fde68a;
+  }
+}
+
+@media (max-width: 768px) {
+  .treasure-map-card {
+    padding: 11px 12px;
+    gap: 8px;
+  }
+}

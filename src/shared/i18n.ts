@@ -1442,6 +1442,45 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '👑 商主港埠',
     en: '👑 Patron Port',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 17 (v1.7): Legendary Treasure Maps
+  // -------------------------------------------------------------------------
+  treasureMapTitle: {
+    'zh-TW': '🗺️ 神秘藏寶圖',
+    'zh-CN': '🗺️ 神秘藏宝图',
+    en: '🗺️ Mysterious Treasure Map',
+  },
+  treasureMapDesc: {
+    'zh-TW': '向酒館老水手打探傳奇沉船座標（80 兩），依海圖 ✖ 標記航往尋寶贏取巨額銀兩與妖核！',
+    'zh-CN': '向酒馆老水手打探传奇沉船坐标（80 两），依海图 ✖ 标记航往寻宝赢取巨额银两与妖核！',
+    en: 'Buy a secret shipwreck chart (80 silver) from the tavern cartographer and sail to the ✖ mark for huge spoils!',
+  },
+  treasureMapBuyBtn: {
+    'zh-TW': '🗺️ 購買藏寶圖（80 兩）',
+    'zh-CN': '🗺️ 购买藏宝图（80 两）',
+    en: '🗺️ Buy Treasure Map (80 Silver)',
+  },
+  treasureMapActiveLabel: {
+    'zh-TW': '✖ 進行中尋寶',
+    'zh-CN': '✖ 进行中寻宝',
+    en: '✖ Active Treasure Hunt',
+  },
+  treasureMapSailBtn: {
+    'zh-TW': '🧭 鎖定尋寶航線',
+    'zh-CN': '🧭 锁定寻宝航线',
+    en: '🧭 Sail to Treasure',
+  },
+  treasureMapFoundCount: {
+    'zh-TW': '已尋獲寶藏',
+    'zh-CN': '已寻获宝藏',
+    en: 'Treasures Found',
+  },
+  chartLegendTreasure: {
+    'zh-TW': '✖ 藏寶座標',
+    'zh-CN': '✖ 藏宝坐标',
+    en: '✖ Treasure X',
+  },
 };
 
 export function t(

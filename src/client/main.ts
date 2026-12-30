@@ -66,6 +66,7 @@ import {
   STORY_CHAINS,
   TRADE_GOOD_LIST,
   TRADE_GOODS,
+  TREASURE_MAP_COST,
   WHIRLPOOLS,
   getKingdomRank,
   getNextPortInvestCost,
@@ -224,6 +225,7 @@ const hudConnPill = reqEl('hud-conn-pill');
 const hudWeatherPill = reqEl('hud-weather-pill');
 const hudMoralePill = reqEl('hud-morale-pill');
 const hudOfficerChip = reqEl('hud-officer-chip');
+const hudTreasurePill = reqEl<HTMLButtonElement>('hud-treasure-pill');
 const hudMarketTicker = reqEl<HTMLButtonElement>('hud-market-ticker');
 const hudEncounterTicker = reqEl<HTMLButtonElement>('hud-encounter-ticker');
 const floatingFxLayer = reqEl('floating-fx-layer');
@@ -408,6 +410,11 @@ const tavernFeastCard = document.createElement('div');
 tavernFeastCard.className = 'tavern-feast-card';
 tavernPanel.insertBefore(tavernFeastCard, tavernPanel.firstChild);
 
+// Phase 17 (v1.7): Legendary Treasure Map card right below Tavern Crew Feast
+const treasureMapCard = document.createElement('div');
+treasureMapCard.className = 'treasure-map-card';
+tavernFeastCard.insertAdjacentElement('afterend', treasureMapCard);
+
 // Phase 4: Escort Fleet section inside Shipyard tab (below upgrades)
 const escortSection = document.createElement('div');
 escortSection.className = 'escort-section hidden';
@@ -527,6 +534,7 @@ let lastAuthStatusMode: 'guest' | 'signed' | 'custom' = 'guest';
 type AutoSailTarget =
   | { kind: 'port'; portId: string }
   | { kind: 'wonder'; wonderId: string }
+  | { kind: 'treasure' }
   | { kind: 'boss' }
   | { kind: 'serpent' }
   | { kind: 'encounter' };
@@ -1730,6 +1738,10 @@ function sendInput(extra: Record<string, unknown> = {}): void {
         rudder = 0;
         pushCallout(t(currentLang, 'autoSailArrived', { target: resolved.name }), 'info');
         cancelAutoSail(true);
+      } else if (autoSailTarget.kind === 'treasure' && dist <= 125) {
+        rudder = 0;
+        pushCallout(t(currentLang, 'autoSailArrived', { target: resolved.name }), 'info');
+        cancelAutoSail(true);
       }
 
       if (autoSailTarget && dist > 1) {
@@ -2217,6 +2229,12 @@ hudEncounterTicker.addEventListener('click', () => {
   audio.unlock();
   startAutoSail({ kind: 'encounter' });
 });
+hudTreasurePill.addEventListener('click', () => {
+  audio.unlock();
+  if (lastSelfShip?.activeTreasureMap) {
+    startAutoSail({ kind: 'treasure' });
+  }
+});
 seaChartCloseBtn.addEventListener('click', () => closeSeaChartModal());
 seaChartModal.addEventListener('click', (e) => {
   if (e.target === seaChartModal) {
@@ -2398,6 +2416,8 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     port ? (me.kingdomRep?.[port.kingdom] ?? 0) : 0,
     JSON.stringify(me.storyProgress ?? {}),
     JSON.stringify(me.portInvestments ?? {}),
+    me.activeTreasureMap?.id ?? '',
+    me.treasuresFound ?? 0,
     Math.ceil(me.crewFeastTimer ?? 0),
     lastNpcResult?.seq ?? 0,
   ].join('|');
@@ -2491,6 +2511,7 @@ function renderPortModalIfDirty(force = false): void {
       break;
     case 'tavern':
       renderTavernFeastCard(me);
+      renderTreasureMapCard(me);
       renderDiscoveriesCard(me);
       renderWondersCodex(me);
       break;
@@ -3844,6 +3865,112 @@ function renderTavernFeastCard(me: SerializedShip): void {
   tavernFeastCard.append(info, actions);
 }
 
+function renderTreasureMapCard(me: SerializedShip): void {
+  const m = me.activeTreasureMap ?? null;
+  const foundCount = me.treasuresFound ?? 0;
+  treasureMapCard.innerHTML = '';
+
+  if (!m) {
+    treasureMapCard.className = 'treasure-map-card';
+
+    const head = document.createElement('div');
+    head.className = 'treasure-map-head';
+
+    const info = document.createElement('div');
+    info.className = 'treasure-map-info';
+    const title = document.createElement('h3');
+    title.className = 'treasure-map-title';
+    title.textContent = t(currentLang, 'treasureMapTitle');
+    const desc = document.createElement('p');
+    desc.className = 'treasure-map-desc';
+    desc.textContent = t(currentLang, 'treasureMapDesc');
+    info.append(title, desc);
+
+    const foundChip = document.createElement('span');
+    foundChip.className = 'treasure-map-found';
+    foundChip.textContent = `🏆 ${t(currentLang, 'treasureMapFoundCount')}: ${foundCount}`;
+
+    head.append(info, foundChip);
+
+    const actions = document.createElement('div');
+    actions.className = 'treasure-map-actions';
+    const buyBtn = document.createElement('button');
+    buyBtn.id = 'btn-buy-treasure-map';
+    buyBtn.className = 'btn btn-primary btn-sm';
+    buyBtn.type = 'button';
+    buyBtn.textContent = t(currentLang, 'treasureMapBuyBtn');
+    buyBtn.disabled = me.treasuryGold < TREASURE_MAP_COST;
+    buyBtn.addEventListener('click', () => {
+      audio.unlock();
+      void sendPortAction({ action: 'buy_treasure_map' });
+      audio.playInvestChime();
+      triggerHaptic(16);
+    });
+    actions.appendChild(buyBtn);
+
+    treasureMapCard.append(head, actions);
+    return;
+  }
+
+  treasureMapCard.className = `treasure-map-card is-active rarity-${m.rarity}`;
+
+  const rarityLabels: Record<'rare' | 'epic' | 'legendary', string> = {
+    rare: lt('稀有', '稀有', 'Rare'),
+    epic: lt('史詩', '史诗', 'Epic'),
+    legendary: lt('傳奇', '传奇', 'Legendary'),
+  };
+
+  const head = document.createElement('div');
+  head.className = 'treasure-map-head';
+
+  const info = document.createElement('div');
+  info.className = 'treasure-map-info';
+  const title = document.createElement('h3');
+  title.className = 'treasure-map-title';
+  title.textContent = `${t(currentLang, 'treasureMapActiveLabel')} · ${loc(m.name, currentLang)}`;
+  const clue = document.createElement('p');
+  clue.className = 'treasure-map-desc';
+  clue.textContent = loc(m.clue, currentLang);
+  info.append(title, clue);
+
+  const metaWrap = document.createElement('div');
+  metaWrap.className = 'treasure-map-meta';
+  const rarityBadge = document.createElement('span');
+  rarityBadge.className = `treasure-rarity-badge rarity-${m.rarity}`;
+  rarityBadge.textContent = `✦ ${rarityLabels[m.rarity]}`;
+  const foundChip = document.createElement('span');
+  foundChip.className = 'treasure-map-found';
+  foundChip.textContent = `🏆 ${t(currentLang, 'treasureMapFoundCount')}: ${foundCount}`;
+  metaWrap.append(rarityBadge, foundChip);
+
+  head.append(info, metaWrap);
+
+  const activeBox = document.createElement('div');
+  activeBox.className = 'treasure-map-active-box';
+
+  const corePart =
+    m.rewardDemonCores > 0
+      ? ` · +${m.rewardDemonCores} ${t(currentLang, 'hud_demon_cores')}`
+      : '';
+  const rewardPreview = document.createElement('span');
+  rewardPreview.className = 'treasure-map-meta';
+  rewardPreview.textContent = `💰 +${m.rewardSilver} ${t(currentLang, 'unit_tael')} · +${m.rewardNotoriety} ${lt('聲望', '声望', 'Renown')}${corePart}`;
+
+  const sailBtn = document.createElement('button');
+  sailBtn.id = 'btn-sail-treasure';
+  sailBtn.className = 'btn btn-primary btn-sm';
+  sailBtn.type = 'button';
+  sailBtn.textContent = t(currentLang, 'treasureMapSailBtn');
+  sailBtn.addEventListener('click', () => {
+    audio.unlock();
+    closePortModal();
+    startAutoSail({ kind: 'treasure' });
+  });
+
+  activeBox.append(rewardPreview, sailBtn);
+  treasureMapCard.append(head, activeBox);
+}
+
 function renderDiscoveriesCard(me: SerializedShip): void {
   const wonders = PORTS.filter((p) => p.isDiscoveryOnly);
   const foundCount = me.discoveries.filter((id) => wonders.some((w) => w.id === id)).length;
@@ -4122,12 +4249,22 @@ function updateHud(snap: WorldSnapshot): void {
       hudOfficerChip.classList.add('hidden');
     }
 
+    // Phase 17 (v1.7): Active Treasure Map HUD Pill
+    const activeTreasure = me.activeTreasureMap ?? null;
+    if (activeTreasure) {
+      hudTreasurePill.textContent = `✖ ${loc(activeTreasure.name, currentLang)}`;
+      hudTreasurePill.classList.remove('hidden');
+    } else {
+      hudTreasurePill.classList.add('hidden');
+    }
+
     if (isPortModalOpen()) {
       renderPortModalIfDirty(false);
     }
   } else {
     hudMoralePill.classList.add('hidden');
     hudOfficerChip.classList.add('hidden');
+    hudTreasurePill.classList.add('hidden');
   }
 
   hudCompactSilver.textContent = formatTael(me?.treasuryGold ?? 0);
@@ -4622,6 +4759,42 @@ function drawMinimap(snap: WorldSnapshot, me: SerializedShip | null): void {
     minimapCtx.fill();
     minimapCtx.stroke();
     minimapCtx.restore();
+  }
+
+  // Phase 17 (v1.7): Active Treasure Map pulsing crimson-gold ✖ marker on minimap
+  if (me?.activeTreasureMap) {
+    const tx = toPx(me.activeTreasureMap.x);
+    const ty = toPy(me.activeTreasureMap.z);
+    if (tx >= -10 && tx <= w + 10 && ty >= -10 && ty <= h + 10) {
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+      minimapCtx.save();
+      minimapCtx.translate(tx, ty);
+      minimapCtx.strokeStyle = `rgba(251, 191, 36, ${(0.55 + pulse * 0.45).toFixed(2)})`;
+      minimapCtx.lineWidth = 1.4;
+      minimapCtx.beginPath();
+      minimapCtx.arc(0, 0, 5.5 + pulse * 2.5, 0, Math.PI * 2);
+      minimapCtx.stroke();
+
+      minimapCtx.strokeStyle = '#dc2626';
+      minimapCtx.lineWidth = 2.4;
+      minimapCtx.lineCap = 'round';
+      minimapCtx.beginPath();
+      minimapCtx.moveTo(-4, -4);
+      minimapCtx.lineTo(4, 4);
+      minimapCtx.moveTo(4, -4);
+      minimapCtx.lineTo(-4, 4);
+      minimapCtx.stroke();
+
+      minimapCtx.strokeStyle = '#fde047';
+      minimapCtx.lineWidth = 1.1;
+      minimapCtx.beginPath();
+      minimapCtx.moveTo(-3.5, -3.5);
+      minimapCtx.lineTo(3.5, 3.5);
+      minimapCtx.moveTo(3.5, -3.5);
+      minimapCtx.lineTo(-3.5, 3.5);
+      minimapCtx.stroke();
+      minimapCtx.restore();
+    }
   }
 
   // Chests, Relics & Northern Demon Cores
@@ -5131,6 +5304,27 @@ function processSnapshotEvents(events: WorldEvent[]): void {
         }
         break;
       }
+      case 'treasure_found': {
+        if (ev.shipId === myPlayerId) {
+          audio.playTreasureFound();
+          triggerHaptic(28);
+          const amt = typeof ev.amount === 'number' ? Math.round(ev.amount) : 0;
+          if (amt > 0) {
+            spawnFloatingFx(
+              ev.x,
+              ev.y + 10,
+              ev.z,
+              `✖ +${amt} ${t(currentLang, 'unit_tael')}`,
+              'gold',
+            );
+          }
+          const treasureMsg = ev.textI18n
+            ? loc(ev.textI18n, currentLang)
+            : ev.text ?? `✖ +${amt} ${t(currentLang, 'unit_tael')}`;
+          pushCallout(treasureMsg, 'bank');
+        }
+        break;
+      }
     }
   }
 }
@@ -5148,6 +5342,11 @@ function resolveAutoSailTarget(
     const wonder = SEA_WONDER_BY_ID[target.wonderId];
     if (!wonder) return null;
     return { x: wonder.x, z: wonder.z, name: loc(wonder.name, currentLang), port: null, boss: null };
+  }
+  if (target.kind === 'treasure') {
+    const m = lastSelfShip?.activeTreasureMap;
+    if (!m) return null;
+    return { x: m.x, z: m.z, name: loc(m.name, currentLang), port: null, boss: null };
   }
   if (target.kind === 'encounter') {
     const enc = lastSnapshot?.seaEncounter;
@@ -5274,6 +5473,7 @@ function renderSeaChartLegend(): void {
     { color: '#f87171', label: t(currentLang, 'seaChartLegendEncounter'), shape: 'ring' },
     { color: '#f59e0b', label: t(currentLang, 'seaChartLegendRelic') },
     { color: '#5ef2ff', label: t(currentLang, 'chartLegendWonder'), shape: 'diamond' },
+    { color: '#ef4444', label: t(currentLang, 'chartLegendTreasure') },
     { color: '#fbbf24', label: t(currentLang, 'chartLegendPatron') },
     { color: '#3b82f6', label: t(currentLang, 'seaChartLegendWhirlpool'), shape: 'ring' },
   ];
@@ -5445,6 +5645,46 @@ function renderSeaChartInspector(): void {
     return;
   }
 
+  if (selectedChartTarget.kind === 'treasure') {
+    const m = me?.activeTreasureMap ?? null;
+    if (!m) {
+      selectedChartTarget = null;
+      seaChartEmptyHint.textContent = t(currentLang, 'seaChartClickPort');
+      seaChartEmptyHint.classList.remove('hidden');
+      seaChartDetail.classList.add('hidden');
+      return;
+    }
+    seaChartEmptyHint.classList.add('hidden');
+    seaChartDetail.classList.remove('hidden');
+
+    chartPortName.textContent = `✖ ${loc(m.name, currentLang)}`;
+    chartPortKingdom.textContent = t(currentLang, 'treasureMapActiveLabel');
+    chartPortKingdom.className = `treasure-rarity-badge rarity-${m.rarity}`;
+    chartPortBlurb.textContent = loc(m.clue, currentLang);
+
+    const distZhang = me ? Math.round(Math.hypot(m.x - me.x, m.z - me.z) / 12) : 0;
+    chartPortDist.textContent = `${t(currentLang, 'seaChartDistance')}：${distZhang} ${t(
+      currentLang,
+      'seaChartUnitZhang',
+    )}`;
+    chartProfitBox.innerHTML = '';
+    const corePill =
+      m.rewardDemonCores > 0
+        ? `<span class="chart-good-pill boss">🔮 +${m.rewardDemonCores} ${escapeHtml(
+            t(currentLang, 'hud_demon_cores'),
+          )}</span>`
+        : '';
+    chartGoodsSections.innerHTML = `<div class="chart-goods-group"><h4>${escapeHtml(
+      t(currentLang, 'treasureMapTitle'),
+    )}</h4><div class="chart-goods-pills"><span class="chart-good-pill specialty">💰 +${
+      m.rewardSilver
+    } ${escapeHtml(t(currentLang, 'unit_tael'))}</span><span class="chart-good-pill specialty">🏅 +${
+      m.rewardNotoriety
+    } ${escapeHtml(lt('聲望', '声望', 'Renown'))}</span>${corePill}</div></div>`;
+    seaChartSailBtn.textContent = t(currentLang, 'treasureMapSailBtn');
+    return;
+  }
+
   const port = PORT_BY_ID[selectedChartTarget.portId];
   if (!port) {
     selectedChartTarget = null;
@@ -5604,6 +5844,18 @@ function handleSeaChartClick(e: MouseEvent): void {
   if (rect.width <= 0 || rect.height <= 0) return;
   const cx = ((e.clientX - rect.left) / rect.width) * seaChartCanvas.width;
   const cy = ((e.clientY - rect.top) / rect.height) * seaChartCanvas.height;
+
+  // Check active Treasure Map ✖ mark first (within 22px) — immediately plot Auto-Sail
+  const activeTreasure = lastSelfShip?.activeTreasureMap ?? null;
+  if (activeTreasure) {
+    const tx = seaChartToPx(activeTreasure.x);
+    const ty = seaChartToPy(activeTreasure.z);
+    if (Math.hypot(cx - tx, cy - ty) <= 22) {
+      selectedChartTarget = { kind: 'treasure' };
+      startAutoSail({ kind: 'treasure' });
+      return;
+    }
+  }
 
   // Check active Sea Encounter first (within 22px)
   const enc = lastSnapshot?.seaEncounter ?? null;
@@ -6205,6 +6457,74 @@ function drawSeaChart(snap: WorldSnapshot, me: SerializedShip | null): void {
     ctx.fillRect(-tw / 2 - 4, 13, tw + 8, 15);
     ctx.fillStyle = '#991b1b';
     ctx.fillText(encLabel, 0, 14);
+    ctx.restore();
+  }
+
+  // 9c. Phase 17 (v1.7): Active Treasure Map pulsing crimson-gold ✖ mark
+  if (me?.activeTreasureMap) {
+    const m = me.activeTreasureMap;
+    const tx = seaChartToPx(m.x);
+    const ty = seaChartToPy(m.z);
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.007);
+    ctx.save();
+    ctx.translate(tx, ty);
+
+    // Concentric dashed gold rings
+    ctx.strokeStyle = `rgba(251, 191, 36, ${(0.55 + pulse * 0.45).toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 14 + pulse * 5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(220, 38, 38, ${(0.45 + (1 - pulse) * 0.4).toFixed(2)})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20 + pulse * 3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Crimson glow backing
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.22)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bold crimson-gold ✖ cross
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#991b1b';
+    ctx.lineWidth = 5.4;
+    ctx.beginPath();
+    ctx.moveTo(-7.5, -7.5);
+    ctx.lineTo(7.5, 7.5);
+    ctx.moveTo(7.5, -7.5);
+    ctx.lineTo(-7.5, 7.5);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-6.5, -6.5);
+    ctx.lineTo(6.5, 6.5);
+    ctx.moveTo(6.5, -6.5);
+    ctx.lineTo(-6.5, 6.5);
+    ctx.stroke();
+
+    // Short label with parchment backing
+    ctx.font = 'bold 11px "Noto Serif TC", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const rawName = loc(m.name, currentLang);
+    const shortName = rawName.length > 10 ? `${rawName.slice(0, 9)}…` : rawName;
+    const tLabel = `✖ ${shortName}`;
+    const tw = ctx.measureText(tLabel).width;
+    ctx.fillStyle = 'rgba(246, 236, 212, 0.92)';
+    ctx.fillRect(-tw / 2 - 4, 14, tw + 8, 15);
+    ctx.strokeStyle = 'rgba(180, 83, 9, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-tw / 2 - 4, 14, tw + 8, 15);
+    ctx.fillStyle = '#991b1b';
+    ctx.fillText(tLabel, 0, 15);
     ctx.restore();
   }
 

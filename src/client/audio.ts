@@ -4,7 +4,8 @@
  * Northern Demon boss war-horns, drift relic chimes, auto-sail compass bells,
  * celebratory tavern tankard toasts, magical Sea Wonder discovery fanfares,
  * ceremonial Naval Officer recruitment gong & brass calls,
- * and Port Guild investment seal-stamps & cascading gold-coin chimes.
+ * Port Guild investment seal-stamps & cascading gold-coin chimes,
+ * and legendary treasure chest latch pops with golden chime glissando fanfares.
  */
 export class NavalAudio {
   private ctx: AudioContext | null = null;
@@ -957,6 +958,169 @@ export class NavalAudio {
       bodyOsc.stop(start + dur + 0.03);
       overtoneOsc.stop(start + dur * 0.75);
       clinkOsc.stop(start + 0.12);
+    });
+  }
+
+  public playTreasureFound(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const noiseBuf = this.ensureNoiseBuffer();
+
+    // 1. Rich wooden chest-latch pop (brass clasp snap + oak lid thump)
+    const claspOsc = this.ctx.createOscillator();
+    claspOsc.type = 'sine';
+    claspOsc.frequency.setValueAtTime(1180, t);
+    claspOsc.frequency.exponentialRampToValueAtTime(420, t + 0.048);
+
+    const claspGain = this.ctx.createGain();
+    claspGain.gain.setValueAtTime(0.001, t);
+    claspGain.gain.linearRampToValueAtTime(0.11, t + 0.003);
+    claspGain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+
+    claspOsc.connect(claspGain);
+    claspGain.connect(this.masterGain);
+    claspOsc.start(t);
+    claspOsc.stop(t + 0.06);
+
+    const chestWoodOsc = this.ctx.createOscillator();
+    chestWoodOsc.type = 'triangle';
+    chestWoodOsc.frequency.setValueAtTime(155, t + 0.012);
+    chestWoodOsc.frequency.exponentialRampToValueAtTime(64, t + 0.105);
+
+    const chestWoodGain = this.ctx.createGain();
+    chestWoodGain.gain.setValueAtTime(0.001, t + 0.012);
+    chestWoodGain.gain.linearRampToValueAtTime(0.24, t + 0.018);
+    chestWoodGain.gain.exponentialRampToValueAtTime(0.001, t + 0.115);
+
+    chestWoodOsc.connect(chestWoodGain);
+    chestWoodGain.connect(this.masterGain);
+    chestWoodOsc.start(t + 0.012);
+    chestWoodOsc.stop(t + 0.125);
+
+    if (noiseBuf) {
+      const popNoise = this.ctx.createBufferSource();
+      popNoise.buffer = noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(980, t);
+      bp.Q.value = 2.4;
+      const popGain = this.ctx.createGain();
+      popGain.gain.setValueAtTime(0.18, t);
+      popGain.gain.exponentialRampToValueAtTime(0.001, t + 0.048);
+      popNoise.connect(bp);
+      bp.connect(popGain);
+      popGain.connect(this.masterGain);
+      popNoise.start(t);
+      popNoise.stop(t + 0.055);
+    }
+
+    // 2. Warm resonant bass swell (C3 + G3 + C4 lush pad)
+    const bassFilter = this.ctx.createBiquadFilter();
+    bassFilter.type = 'lowpass';
+    bassFilter.Q.value = 1.4;
+    bassFilter.frequency.setValueAtTime(220, t + 0.04);
+    bassFilter.frequency.linearRampToValueAtTime(940, t + 0.36);
+    bassFilter.frequency.exponentialRampToValueAtTime(340, t + 1.45);
+
+    const bassBus = this.ctx.createGain();
+    bassBus.gain.setValueAtTime(0.001, t + 0.04);
+    bassBus.gain.linearRampToValueAtTime(1.0, t + 0.24);
+    bassBus.gain.setValueAtTime(0.86, t + 0.65);
+    bassBus.gain.exponentialRampToValueAtTime(0.001, t + 1.48);
+
+    bassFilter.connect(bassBus);
+    bassBus.connect(this.masterGain);
+
+    const bassVoices: { freq: number; type: OscillatorType; peak: number }[] = [
+      { freq: 130.81, type: 'triangle', peak: 0.14 }, // C3 fundamental
+      { freq: 196.0, type: 'triangle', peak: 0.085 }, // G3 fifth
+      { freq: 261.63, type: 'sawtooth', peak: 0.045 }, // C4 warm upper harmonic
+    ];
+    bassVoices.forEach(({ freq, type, peak }) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.value = freq;
+      const vGain = this.ctx.createGain();
+      vGain.gain.value = peak;
+      osc.connect(vGain);
+      vGain.connect(bassFilter);
+      osc.start(t + 0.04);
+      osc.stop(t + 1.52);
+    });
+
+    // 3. Jubilant rapid golden chime glissando (C5 -> E5 -> G5 -> B5 -> C6 -> E6 -> G6)
+    const chimeNotes = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51, 1567.98];
+
+    const delay1 = this.ctx.createDelay(0.45);
+    delay1.delayTime.value = 0.13;
+    const delay2 = this.ctx.createDelay(0.5);
+    delay2.delayTime.value = 0.17;
+    const shimmerLp = this.ctx.createBiquadFilter();
+    shimmerLp.type = 'lowpass';
+    shimmerLp.frequency.value = 3600;
+    const wet1 = this.ctx.createGain();
+    wet1.gain.value = 0.22;
+    const wet2 = this.ctx.createGain();
+    wet2.gain.value = 0.1;
+
+    delay1.connect(shimmerLp);
+    shimmerLp.connect(wet1);
+    wet1.connect(this.masterGain);
+    shimmerLp.connect(delay2);
+    delay2.connect(wet2);
+    wet2.connect(this.masterGain);
+
+    chimeNotes.forEach((freq, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + 0.08 + i * 0.052;
+      const isCrown = i === chimeNotes.length - 1;
+      const dur = isCrown ? 0.88 : 0.44;
+
+      const bodyOsc = this.ctx.createOscillator();
+      bodyOsc.type = 'triangle';
+      bodyOsc.frequency.value = freq;
+
+      const chimeOsc = this.ctx.createOscillator();
+      chimeOsc.type = 'sine';
+      chimeOsc.frequency.value = freq * 2;
+
+      const sparkleOsc = this.ctx.createOscillator();
+      sparkleOsc.type = 'sine';
+      sparkleOsc.frequency.value = freq * 3;
+
+      const bodyGain = this.ctx.createGain();
+      bodyGain.gain.setValueAtTime(0.001, start);
+      bodyGain.gain.linearRampToValueAtTime(isCrown ? 0.145 : 0.115, start + 0.007);
+      bodyGain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+      const chimeGain = this.ctx.createGain();
+      chimeGain.gain.setValueAtTime(0.001, start);
+      chimeGain.gain.linearRampToValueAtTime(isCrown ? 0.078 : 0.055, start + 0.005);
+      chimeGain.gain.exponentialRampToValueAtTime(0.001, start + dur * 0.72);
+
+      const sparkleGain = this.ctx.createGain();
+      sparkleGain.gain.setValueAtTime(0.001, start);
+      sparkleGain.gain.linearRampToValueAtTime(0.022, start + 0.003);
+      sparkleGain.gain.exponentialRampToValueAtTime(0.001, start + 0.11);
+
+      bodyOsc.connect(bodyGain);
+      chimeOsc.connect(chimeGain);
+      sparkleOsc.connect(sparkleGain);
+
+      bodyGain.connect(this.masterGain);
+      chimeGain.connect(this.masterGain);
+      sparkleGain.connect(this.masterGain);
+
+      bodyGain.connect(delay1);
+      chimeGain.connect(delay1);
+
+      bodyOsc.start(start);
+      chimeOsc.start(start);
+      sparkleOsc.start(start);
+      bodyOsc.stop(start + dur + 0.03);
+      chimeOsc.stop(start + dur * 0.75);
+      sparkleOsc.stop(start + 0.12);
     });
   }
 

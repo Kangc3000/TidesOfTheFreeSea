@@ -1,4 +1,5 @@
 import type {
+  ActiveTreasureMap,
   BroadsideSide,
   ChestState,
   CrewId,
@@ -48,6 +49,8 @@ import {
   STARTER_TREASURY,
   STORY_CHAIN_BY_ID,
   TRADE_GOODS,
+  TREASURE_MAP_COST,
+  TREASURE_MAP_POOL,
   WHIRLPOOLS,
   WORLD_HALF_X,
   WORLD_HALF_Z,
@@ -202,6 +205,8 @@ export interface CreateShipOptions {
   kingdomRep?: Partial<Record<KingdomId, number>>;
   storyProgress?: Record<string, number>;
   portInvestments?: Record<string, number>;
+  activeTreasureMap?: ActiveTreasureMap | null;
+  treasuresFound?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -240,6 +245,36 @@ function pickNextWeather(current: WeatherKind): WeatherKind {
     if (r <= 0) return c.kind;
   }
   return candidates[0].kind;
+}
+
+export function rollTreasureMap(excludeId?: string): ActiveTreasureMap {
+  const pool = excludeId
+    ? TREASURE_MAP_POOL.filter((t) => t.id !== excludeId)
+    : TREASURE_MAP_POOL;
+  const candidates = pool.length > 0 ? pool : TREASURE_MAP_POOL;
+  const rarityWeight = (r: ActiveTreasureMap['rarity']): number =>
+    r === 'rare' ? 5 : r === 'epic' ? 3 : 2;
+  const totalWeight = candidates.reduce((acc, t) => acc + rarityWeight(t.rarity), 0);
+  let r = Math.random() * totalWeight;
+  let picked = candidates[0];
+  for (const t of candidates) {
+    r -= rarityWeight(t.rarity);
+    if (r <= 0) {
+      picked = t;
+      break;
+    }
+  }
+  return {
+    id: picked.id,
+    rarity: picked.rarity,
+    name: picked.name,
+    clue: picked.clue,
+    x: picked.x,
+    z: picked.z,
+    rewardSilver: picked.rewardSilver,
+    rewardNotoriety: picked.rewardNotoriety,
+    rewardDemonCores: picked.rewardDemonCores ?? 0,
+  };
 }
 
 /**
@@ -698,6 +733,8 @@ export function createShip(opts: CreateShipOptions): ShipState {
     storyProgress,
     portInvestments,
     dividendTimer: 60,
+    activeTreasureMap: opts.activeTreasureMap ? { ...opts.activeTreasureMap } : null,
+    treasuresFound: Math.max(0, Math.floor(opts.treasuresFound ?? 0)),
     input: createEmptyInput(),
   };
 }
@@ -1085,6 +1122,24 @@ function handleShipSunk(
       const nearPort = findNearestPort(victim.x, victim.z, world.ports);
       const repKingdom: KingdomId = nearPort?.kingdom ?? 'republic';
       attacker.kingdomRep[repKingdom] = (attacker.kingdomRep[repKingdom] ?? 0) + 8;
+      if (attacker.kind === 'player' && !attacker.activeTreasureMap && Math.random() < 0.35) {
+        const rolled = rollTreasureMap();
+        attacker.activeTreasureMap = rolled;
+        const mapDropText = trilingual(
+          `🗺️ 自海盜船長艙中搜獲傳奇藏寶圖【${rolled.name['zh-TW']}】！`,
+          `🗺️ 自海盗船长舱中搜获传奇藏宝图【${rolled.name['zh-CN']}】！`,
+          `🗺️ Looted Legendary Treasure Map: ${rolled.name.en}!`,
+        );
+        world.pendingEvents.push({
+          type: 'callout',
+          x: victim.x,
+          y: 4,
+          z: victim.z,
+          shipId: attacker.id,
+          text: mapDropText.en,
+          textI18n: mapDropText,
+        });
+      }
     } else if (victim.kind === 'demon') {
       attacker.kingdomRep.coalition = (attacker.kingdomRep.coalition ?? 0) + 15;
     }
@@ -2281,6 +2336,42 @@ export function applyPortAction(
       return { ok: true, messageI18n };
     }
 
+    case 'buy_treasure_map': {
+      if (!port) {
+        return { ok: false, error: 'Must be docked at a port to buy a treasure map.' };
+      }
+      if (ship.activeTreasureMap) {
+        return { ok: false, error: 'You already hold an active treasure map!' };
+      }
+      if (ship.treasuryGold < TREASURE_MAP_COST) {
+        return { ok: false, error: `Need ${TREASURE_MAP_COST} taels silver.` };
+      }
+      ship.treasuryGold -= TREASURE_MAP_COST;
+      const rolled = rollTreasureMap();
+      ship.activeTreasureMap = rolled;
+      callbacks.onCaptainStateChanged?.(ship);
+
+      const rarityTw =
+        rolled.rarity === 'legendary' ? '傳說' : rolled.rarity === 'epic' ? '史詩' : '稀有';
+      const rarityCn =
+        rolled.rarity === 'legendary' ? '传说' : rolled.rarity === 'epic' ? '史诗' : '稀有';
+      const rarityEn =
+        rolled.rarity === 'legendary'
+          ? 'Legendary'
+          : rolled.rarity === 'epic'
+            ? 'Epic'
+            : 'Rare';
+
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `🗺️ 已購入【${rarityTw}藏寶圖・${rolled.name['zh-TW']}】（花費 ${TREASURE_MAP_COST} 兩）！${rolled.clue['zh-TW']}`,
+          `🗺️ 已购入【${rarityCn}藏宝图・${rolled.name['zh-CN']}】（花费 ${TREASURE_MAP_COST} 两）！${rolled.clue['zh-CN']}`,
+          `🗺️ Purchased ${rarityEn} Treasure Map: ${rolled.name.en} (${TREASURE_MAP_COST} taels)! ${rolled.clue.en}`,
+        ),
+      };
+    }
+
     default:
       return { ok: false, error: 'Unknown port action.' };
   }
@@ -2914,6 +3005,43 @@ export function stepSimulation(
           callbacks.onCaptainStateChanged?.(ship);
         }
       }
+
+      // Active legendary treasure map salvage check
+      if (ship.activeTreasureMap) {
+        const m = ship.activeTreasureMap;
+        if (Math.hypot(ship.x - m.x, ship.z - m.z) <= 145) {
+          const finalSilver = Math.round(m.rewardSilver * plunderMultiplier(ship));
+          ship.treasuryGold += finalSilver;
+          ship.notoriety += m.rewardNotoriety;
+          if (m.rewardDemonCores > 0) {
+            ship.demonCores += m.rewardDemonCores;
+          }
+          ship.treasuresFound += 1;
+          ship.activeTreasureMap = null;
+
+          const coreTw = m.rewardDemonCores > 0 ? `、寒北妖核 ×${m.rewardDemonCores}` : '';
+          const coreCn = m.rewardDemonCores > 0 ? `、寒北妖核 ×${m.rewardDemonCores}` : '';
+          const coreEn = m.rewardDemonCores > 0 ? `, +${m.rewardDemonCores} Demon Core${m.rewardDemonCores > 1 ? 's' : ''}` : '';
+
+          const treasureText = trilingual(
+            `💎 成功打撈傳奇沉寶【${m.name['zh-TW']}】！獲得 ${finalSilver} 兩、聲望 +${m.rewardNotoriety}${coreTw}！`,
+            `💎 成功打捞传奇沉宝【${m.name['zh-CN']}】！获得 ${finalSilver} 两、声望 +${m.rewardNotoriety}${coreCn}！`,
+            `💎 Salvaged Legendary Treasure: ${m.name.en}! +${finalSilver} taels, +${m.rewardNotoriety} Renown${coreEn}!`,
+          );
+
+          world.pendingEvents.push({
+            type: 'treasure_found',
+            x: m.x,
+            y: 5,
+            z: m.z,
+            shipId: ship.id,
+            amount: finalSilver,
+            text: treasureText.en,
+            textI18n: treasureText,
+          });
+          callbacks.onCaptainStateChanged?.(ship);
+        }
+      }
     }
 
     // Safe harbor & docking checks
@@ -3330,6 +3458,8 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       kingdomRep: { ...s.kingdomRep },
       storyProgress: { ...s.storyProgress },
       portInvestments: { ...s.portInvestments },
+      activeTreasureMap: s.activeTreasureMap ? { ...s.activeTreasureMap } : null,
+      treasuresFound: s.treasuresFound,
     };
   });
 

@@ -18,6 +18,7 @@ import type {
   ShipKind,
   StoryChainDef,
   TradeGoodDef,
+  TreasureMapTemplate,
   WhirlpoolDef,
 } from './types';
 import {
@@ -4097,5 +4098,164 @@ export const SEA_WONDERS: SeaWonderDef[] = [
 export const SEA_WONDER_BY_ID: Record<string, SeaWonderDef> = Object.fromEntries(
   SEA_WONDERS.map((wonder) => [wonder.id, wonder]),
 );
+
+// ---------------------------------------------------------------------------
+// 15. Legendary Treasure Maps & Sunken Salvage Sites (萬洋八大傳奇藏寶圖)
+// ---------------------------------------------------------------------------
+
+export const TREASURE_MAP_COST = 80;
+
+export const TREASURE_MAP_POOL: TreasureMapTemplate[] = [
+  {
+    id: 'tmap_jinding_vault',
+    rarity: 'rare',
+    name: {
+      'zh-TW': '金鼎沈銀商船密匣',
+      'zh-CN': '金鼎沉银商船密匣',
+      en: 'Jinding Sunken Bullion Coffer',
+    },
+    clue: {
+      'zh-TW': '商業共和金鼎島以東深水航道，昔年錢能通神派護銀快船遇暴風沉沒於此。',
+      'zh-CN': '商业共和金鼎岛以东深水航道，昔年钱能通神派护银快船遇暴风沉没于此。',
+      en: 'East of Jinding Island in open Merchant Republic waters, where a Coin-Transcendent silver packet sank in a squall.',
+    },
+    x: 1450,
+    z: 320,
+    rewardSilver: 240,
+    rewardNotoriety: 28,
+  },
+  {
+    id: 'tmap_shuntian_seal',
+    rarity: 'rare',
+    name: {
+      'zh-TW': '順天鎮海將軍印',
+      'zh-CN': '顺天镇海将军印',
+      en: 'Shuntian Sea-Calming General’s Seal',
+    },
+    clue: {
+      'zh-TW': '順天王朝東北漕運外洋，前朝定海水師沉艦遺落的赤金虎符與軍餉箱。',
+      'zh-CN': '顺天王朝东北漕运外洋，前朝定海水师沉舰遗落的赤金虎符与军饷箱。',
+      en: 'Northeast along Shuntian’s outer grain lane—an imperial bronze-gold command seal lost with an old war junk.',
+    },
+    x: 3350,
+    z: -2600,
+    rewardSilver: 280,
+    rewardNotoriety: 32,
+  },
+  {
+    id: 'tmap_moonrise_blade',
+    rarity: 'epic',
+    name: {
+      'zh-TW': '月出櫻魂秘刀箱',
+      'zh-CN': '月出樱魂秘刀箱',
+      en: 'Moonrise Sakura-Soul Blade Chest',
+    },
+    clue: {
+      'zh-TW': '月出帝國月京東北碧波之下，影月派秘藏名刀與銀見山貢銀沉於櫻潮礁外。',
+      'zh-CN': '月出帝国月京东北碧波之下，影月派秘藏名刀与银见山贡银沉于樱潮礁外。',
+      en: 'Northeast of Tsukikyo beneath the sakura current—a Shadow-Moon lacquer chest of master blades and tribute silver.',
+    },
+    x: 5700,
+    z: -900,
+    rewardSilver: 360,
+    rewardNotoriety: 42,
+    rewardDemonCores: 1,
+  },
+  {
+    id: 'tmap_spring_powder',
+    rarity: 'rare',
+    name: {
+      'zh-TW': '春雨赤焰火藥圖譜',
+      'zh-CN': '春雨赤焰火药图谱',
+      en: 'Chunyu Crimson-Flame Ordnance Folio',
+    },
+    clue: {
+      'zh-TW': '長峰民國東南春雨暖海，霹靂堂裝運秘製赤焰火藥與機關圖紙的鏢船殘址。',
+      'zh-CN': '长峰民国东南春雨暖海，霹雳堂装运秘制赤焰火药与机关图纸的镖船残址。',
+      en: 'In Changfeng’s warm southeastern sea, where a Thunderbolt Hall ordnance brig went down with sealed blueprints.',
+    },
+    x: 4700,
+    z: 4400,
+    rewardSilver: 290,
+    rewardNotoriety: 34,
+  },
+  {
+    id: 'tmap_blacktide_hoard',
+    rarity: 'epic',
+    name: {
+      'zh-TW': '黑潮雙王暗礁寶庫',
+      'zh-CN': '黑潮双王暗礁宝库',
+      en: 'Blacktide Twin-Kings Reef Hoard',
+    },
+    clue: {
+      'zh-TW': '西南黑潮海域斷魂暗礁外緣，海盜王盟雙王密藏的搶掠官銀與玄妖戰利匣。',
+      'zh-CN': '西南黑潮海域断魂暗礁外缘，海盗王盟双王密藏的抢掠官银与玄妖战利匣。',
+      en: 'On the fringe of Blacktide’s Soul-Severing shoals—a sunken pirate-king cache of imperial bullion and demon spoils.',
+    },
+    x: -4900,
+    z: 4200,
+    rewardSilver: 420,
+    rewardNotoriety: 48,
+    rewardDemonCores: 1,
+  },
+  {
+    id: 'tmap_sword_relic',
+    rarity: 'epic',
+    name: {
+      'zh-TW': '劍潮古宗秘劍匣',
+      'zh-CN': '剑潮古宗秘剑匣',
+      en: 'Sword-Tide Ancient Sect Reliquary',
+    },
+    clue: {
+      'zh-TW': '西海極潮古劍海域深處，蜀山先賢鎮海斬妖後封存於海底石龕的玄鐵劍匣。',
+      'zh-CN': '西海极潮古剑海域深处，蜀山先贤镇海斩妖后封存于海底石龛的玄铁剑匣。',
+      en: 'Deep in the western Sword-Tide expanse—a black-iron Shushan sword reliquary sealed after an ancient demon purge.',
+    },
+    x: -6800,
+    z: -900,
+    rewardSilver: 400,
+    rewardNotoriety: 45,
+    rewardDemonCores: 1,
+  },
+  {
+    id: 'tmap_boreal_crystal',
+    rarity: 'legendary',
+    name: {
+      'zh-TW': '北溟冰髓玄晶庫',
+      'zh-CN': '北溟冰髓玄晶库',
+      en: 'Boreal Glacial-Marrow Crystal Vault',
+    },
+    clue: {
+      'zh-TW': '靖北寒海極淵冰線之下，沉沒著滿載寒北玄晶與雙枚純化妖核的聯軍破冰寶艦！',
+      'zh-CN': '靖北寒海极渊冰线之下，沉没着满载寒北玄晶与双枚纯化妖核的联军破冰宝舰！',
+      en: 'Beneath the northern Boreal ice line lies a wrecked Coalition icebreaker packed with glacial crystals and twin Demon Cores!',
+    },
+    x: -1600,
+    z: -6200,
+    rewardSilver: 520,
+    rewardNotoriety: 60,
+    rewardDemonCores: 2,
+  },
+  {
+    id: 'tmap_abyssal_crown',
+    rarity: 'legendary',
+    name: {
+      'zh-TW': '滄海古王沈淵冠',
+      'zh-CN': '沧海古王沉渊冠',
+      en: 'Abyssal Sea-King’s Sunken Crown',
+    },
+    clue: {
+      'zh-TW': '西南深海玄蛟海溝外洋，相傳太古滄海霸主遺落冠冕與稀世秘寶於此深淵！',
+      'zh-CN': '西南深海玄蛟海沟外洋，相传太古沧海霸主遗落冠冕与稀世秘宝于此深渊！',
+      en: 'Above the southwest Abyssal Trench where the Sea Serpent prowls—legend tells of a primordial Sea-King’s crown resting below!',
+    },
+    x: -2400,
+    z: 5800,
+    rewardSilver: 560,
+    rewardNotoriety: 65,
+    rewardDemonCores: 2,
+  },
+];
+
 
 

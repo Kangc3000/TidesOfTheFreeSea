@@ -10,6 +10,7 @@ import type {
   SerializedShip,
   ShipClassId,
   ShipKind,
+  TreasureRarity,
   WeatherKind,
   WhirlpoolDef,
   WorldEvent,
@@ -705,6 +706,20 @@ export class OceanScene {
   private readonly encounterCore: THREE.Mesh;
   private readonly encounterCoreMat: THREE.MeshBasicMaterial;
 
+  // 3D Sunken Treasure Beacon (reusable gilded coffer on raft, twin compass rings, rarity light spire & night glow)
+  private readonly treasureBeaconGroup: THREE.Group;
+  private readonly treasureCofferGroup: THREE.Group;
+  private readonly treasureHaloMat: THREE.MeshBasicMaterial;
+  private readonly treasureInnerRing: THREE.Mesh;
+  private readonly treasureInnerRingMat: THREE.MeshBasicMaterial;
+  private readonly treasureOuterRing: THREE.Mesh;
+  private readonly treasureOuterRingMat: THREE.MeshBasicMaterial;
+  private readonly treasureSpire: THREE.Mesh;
+  private readonly treasureSpireMat: THREE.MeshBasicMaterial;
+  private readonly treasureGlowSprite: THREE.Sprite;
+  private readonly treasureGlowMat: THREE.SpriteMaterial;
+  private lastTreasureRarity: TreasureRarity | null = null;
+
   // Dynamic 3D Port & Starboard Broadside Firing Arcs (reusable ocean-surface sectors)
   private readonly broadsideArcGroup: THREE.Group;
   private readonly portArcMesh: THREE.Mesh;
@@ -1316,6 +1331,148 @@ export class OceanScene {
     this.encounterBeaconGroup.add(this.encounterCore);
 
     this.scene.add(this.encounterBeaconGroup);
+
+    // 3D Sunken Treasure Beacon (hidden until local player has an activeTreasureMap)
+    this.treasureBeaconGroup = new THREE.Group();
+    this.treasureBeaconGroup.visible = false;
+
+    this.treasureCofferGroup = new THREE.Group();
+    const raftWoodMat = new THREE.MeshStandardMaterial({
+      color: 0x5c3c20,
+      roughness: 0.86,
+      metalness: 0.06,
+    });
+    const raftDeck = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.85, 8.2), raftWoodMat);
+    raftDeck.position.y = -0.35;
+    this.treasureCofferGroup.add(raftDeck);
+    for (const beamZ of [-2.8, 2.8]) {
+      const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.55, 1.05), raftWoodMat);
+      crossBeam.position.set(0, -0.8, beamZ);
+      this.treasureCofferGroup.add(crossBeam);
+    }
+
+    const treasureHaloGeo = new THREE.RingGeometry(5.6, 12.4, 32);
+    treasureHaloGeo.rotateX(-Math.PI / 2);
+    this.treasureHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xffd25a,
+      transparent: true,
+      opacity: 0.52,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const treasureHalo = new THREE.Mesh(treasureHaloGeo, this.treasureHaloMat);
+    treasureHalo.position.y = -0.15;
+    this.treasureCofferGroup.add(treasureHalo);
+
+    const cofferTeakMat = new THREE.MeshStandardMaterial({
+      color: 0x452612,
+      roughness: 0.7,
+      metalness: 0.14,
+    });
+    const cofferBrassMat = new THREE.MeshStandardMaterial({
+      color: 0xf0be42,
+      emissive: 0x422800,
+      emissiveIntensity: 0.4,
+      roughness: 0.28,
+      metalness: 0.86,
+    });
+
+    const cofferBody = new THREE.Mesh(new THREE.BoxGeometry(8, 5, 5.5), cofferTeakMat);
+    cofferBody.position.y = 2.6;
+    this.treasureCofferGroup.add(cofferBody);
+
+    // Curved arched lid spanning X in [-4, 4], Z in [-2.75, 2.75], arching +2.75 above top of box
+    const cofferLidGeo = new THREE.CylinderGeometry(2.75, 2.75, 8, 12, 1, false, 0, Math.PI);
+    const cofferLid = new THREE.Mesh(cofferLidGeo, cofferTeakMat);
+    cofferLid.rotation.z = Math.PI / 2;
+    cofferLid.position.y = 5.1;
+    this.treasureCofferGroup.add(cofferLid);
+
+    // Gold brass reinforcement straps on body & curved lid + front lockplate
+    const brassBandGeo = new THREE.BoxGeometry(0.76, 5.18, 5.74);
+    const brassArchGeo = new THREE.TorusGeometry(2.8, 0.24, 6, 14, Math.PI);
+    for (const bx of [-2.4, 2.4]) {
+      const band = new THREE.Mesh(brassBandGeo, cofferBrassMat);
+      band.position.set(bx, 2.6, 0);
+      this.treasureCofferGroup.add(band);
+
+      const arch = new THREE.Mesh(brassArchGeo, cofferBrassMat);
+      arch.rotation.y = Math.PI / 2;
+      arch.position.set(bx, 5.1, 0);
+      this.treasureCofferGroup.add(arch);
+    }
+    const brassRim = new THREE.Mesh(new THREE.BoxGeometry(8.22, 0.42, 5.78), cofferBrassMat);
+    brassRim.position.y = 5.05;
+    this.treasureCofferGroup.add(brassRim);
+
+    const brassClasp = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.55, 0.48), cofferBrassMat);
+    brassClasp.position.set(0, 4.65, 2.86);
+    this.treasureCofferGroup.add(brassClasp);
+
+    this.treasureCofferGroup.position.y = 1.2;
+    this.treasureBeaconGroup.add(this.treasureCofferGroup);
+
+    // Twin counter-rotating golden sea-surface compass rings
+    const treasureInnerRingGeo = new THREE.RingGeometry(24, 29, 32);
+    treasureInnerRingGeo.rotateX(-Math.PI / 2);
+    this.treasureInnerRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffd25a,
+      transparent: true,
+      opacity: 0.68,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.treasureInnerRing = new THREE.Mesh(treasureInnerRingGeo, this.treasureInnerRingMat);
+    this.treasureInnerRing.position.y = 1.6;
+    this.treasureBeaconGroup.add(this.treasureInnerRing);
+
+    const treasureOuterRingGeo = new THREE.RingGeometry(36, 39, 32);
+    treasureOuterRingGeo.rotateX(-Math.PI / 2);
+    this.treasureOuterRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffd25a,
+      transparent: true,
+      opacity: 0.48,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.treasureOuterRing = new THREE.Mesh(treasureOuterRingGeo, this.treasureOuterRingMat);
+    this.treasureOuterRing.position.y = 1.4;
+    this.treasureBeaconGroup.add(this.treasureOuterRing);
+
+    // Tall translucent rising light spire tinted by map rarity
+    this.treasureSpireMat = new THREE.MeshBasicMaterial({
+      color: 0xffd25a,
+      transparent: true,
+      opacity: 0.34,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.treasureSpire = new THREE.Mesh(
+      new THREE.CylinderGeometry(4, 14, 110, 16, 1, true),
+      this.treasureSpireMat
+    );
+    this.treasureSpire.position.y = 55;
+    this.treasureBeaconGroup.add(this.treasureSpire);
+
+    // Silky softGlowMap beacon sprite that shines dramatically at dusk/night
+    this.treasureGlowMat = new THREE.SpriteMaterial({
+      map: this.texPack.softGlowMap,
+      color: 0xffd25a,
+      transparent: true,
+      opacity: 0.65,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.treasureGlowSprite = new THREE.Sprite(this.treasureGlowMat);
+    this.treasureGlowSprite.position.y = 18;
+    this.treasureGlowSprite.scale.setScalar(44);
+    this.treasureBeaconGroup.add(this.treasureGlowSprite);
+
+    this.scene.add(this.treasureBeaconGroup);
 
     // Dynamic 3D Port & Starboard Broadside Firing Arcs (reusable water-surface sectors)
     // In sim.ts: forward = (sin h, cos h), port = (+cos h, -sin h) -> local +X; starboard = (-cos h, +sin h) -> local -X.
@@ -2141,6 +2298,45 @@ export class OceanScene {
         this.audio?.playRelicChime();
         if (dist < 260) this.addTrauma(0.24);
         if (msg) this.callbacks.onCallout?.(msg, 'bank');
+        break;
+      }
+      case 'treasure_found': {
+        // Dramatic sunken treasure salvage fountain: golden coin/sparkle burst, soft puffs, expanding gold ring & flash
+        this.spawnLightPillar(evt.x, evt.z, 0xffd24c, 6, 14, 195, 2.2, 0.8, 1.95);
+        this.spawnTransientRing(evt.x, 2.5, evt.z, 0xffd24c, 10, 118, 1.6);
+        this.spawnTransientRing(evt.x, 3.0, evt.z, 0xfff0a8, 7, 82, 1.3);
+        this.spawnBurst(evt.x, 12, evt.z, 36, this.goldBurstMat, 34, 1.45, 0.28, 12);
+        this.spawnBurst(evt.x, 12, evt.z, 20, this.cyanBurstMat, 26, 1.25, 0.22, -4);
+        for (let i = 0; i < 16; i++) {
+          const ang = (i / 16) * Math.PI * 2 + Math.random() * 0.25;
+          const spd = 7 + Math.random() * 14;
+          const isWarm = i % 3 !== 0;
+          this.spawnSoftPuff(
+            evt.x + Math.cos(ang) * 3.0,
+            12 + (Math.random() - 0.35) * 4,
+            evt.z + Math.sin(ang) * 3.0,
+            Math.cos(ang) * spd,
+            9 + Math.random() * 12,
+            Math.sin(ang) * spd,
+            1.1 + Math.random() * 0.55,
+            3.2,
+            9.2,
+            0.9,
+            isWarm ? 0xffd24c : 0xfff2a6,
+            4.5,
+            (Math.random() - 0.5) * 2.0,
+            1.05,
+            true
+          );
+        }
+        this.triggerCombatFlash(evt.x, 18, evt.z, 0xffd24c, 55);
+        if (isMe) {
+          this.audio?.playBank();
+          this.audio?.playRelicChime();
+          this.addTrauma(0.3);
+          this.flashScreen('rgba(255, 214, 86, 0.28)');
+          if (msg) this.callbacks.onCallout?.(msg, 'discovery');
+        }
         break;
       }
       case 'callout': {
@@ -6374,6 +6570,70 @@ export class OceanScene {
       this.encounterBeam.scale.set(beamRadiusPulse, 1, beamRadiusPulse);
     }
 
+    // 4e. Sync & animate 3D Sunken Treasure Beacon for local player's activeTreasureMap (zero allocations)
+    let activeTreasureMap = null;
+    if (this.localPlayerId && this.latestSnapshot) {
+      const snapShips = this.latestSnapshot.ships;
+      for (let i = 0; i < snapShips.length; i++) {
+        if (snapShips[i].id === this.localPlayerId) {
+          activeTreasureMap = snapShips[i].activeTreasureMap;
+          break;
+        }
+      }
+    }
+    if (activeTreasureMap) {
+      this.treasureBeaconGroup.position.set(activeTreasureMap.x, 0, activeTreasureMap.z);
+      this.treasureBeaconGroup.visible = true;
+
+      if (activeTreasureMap.rarity !== this.lastTreasureRarity) {
+        this.lastTreasureRarity = activeTreasureMap.rarity;
+        const primaryHex =
+          activeTreasureMap.rarity === 'legendary'
+            ? 0xffe670
+            : activeTreasureMap.rarity === 'epic'
+              ? 0xd97cff
+              : 0xffd25a;
+        const outerHex = activeTreasureMap.rarity === 'legendary' ? 0x67f3ff : primaryHex;
+        this.treasureSpireMat.color.setHex(primaryHex);
+        this.treasureGlowMat.color.setHex(primaryHex);
+        this.treasureHaloMat.color.setHex(primaryHex);
+        this.treasureInnerRingMat.color.setHex(primaryHex);
+        this.treasureOuterRingMat.color.setHex(outerHex);
+      }
+
+      const tWaveY = sampleWaveHeight(activeTreasureMap.x, activeTreasureMap.z, t, waveAmp);
+      this.treasureCofferGroup.position.y = tWaveY * 0.65 + 1.15 + Math.sin(t * 2.2) * 0.5;
+      this.treasureCofferGroup.rotation.y += dt * 0.32;
+      this.treasureCofferGroup.rotation.x = Math.sin(t * 1.65) * 0.065;
+      this.treasureCofferGroup.rotation.z = Math.cos(t * 1.4) * 0.055;
+
+      this.treasureInnerRing.rotation.y += dt * 0.72;
+      this.treasureOuterRing.rotation.y -= dt * 0.44;
+      const innerScale = 1 + Math.sin(t * 2.8) * 0.035;
+      const outerScale = 1 + Math.cos(t * 2.1) * 0.045;
+      this.treasureInnerRing.scale.set(innerScale, 1, innerScale);
+      this.treasureOuterRing.scale.set(outerScale, 1, outerScale);
+      this.treasureInnerRing.position.y = 1.6 + Math.sin(t * 2.3) * 0.35;
+      this.treasureOuterRing.position.y = 1.4 + Math.cos(t * 1.9) * 0.35;
+
+      const nightBoost = this.currentNightStormFactor;
+      const spirePulse = 0.78 + Math.sin(t * 3.4) * 0.22;
+      this.treasureSpireMat.opacity = Math.min(0.76, (0.28 + nightBoost * 0.32) * spirePulse);
+      const spireRadiusPulse = 0.94 + Math.sin(t * 2.6) * 0.07;
+      this.treasureSpire.scale.set(spireRadiusPulse, 1, spireRadiusPulse);
+
+      const glowPulse = 0.88 + Math.sin(t * 3.0) * 0.12;
+      this.treasureGlowMat.opacity = Math.min(0.98, (0.42 + nightBoost * 0.52) * glowPulse);
+      this.treasureGlowSprite.scale.setScalar((36 + nightBoost * 28) * glowPulse);
+      this.treasureGlowSprite.position.y = 18 + Math.sin(t * 2.0) * 2.2;
+
+      this.treasureHaloMat.opacity = Math.min(0.85, (0.44 + nightBoost * 0.26) * spirePulse);
+      this.treasureInnerRingMat.opacity = Math.min(0.92, (0.58 + nightBoost * 0.24) * spirePulse);
+      this.treasureOuterRingMat.opacity = Math.min(0.82, (0.42 + nightBoost * 0.24) * (0.82 + Math.cos(t * 2.7) * 0.18));
+    } else {
+      this.treasureBeaconGroup.visible = false;
+    }
+
     // 5. Smoothly interpolate ships, sails, pennants, escorts, wind ribbons, glowing lanterns, ironclad smoke & wakes
     const lerpT = 1 - Math.exp(-10 * dt);
     const sailLerp = 1 - Math.exp(-6 * dt);
@@ -7169,6 +7429,30 @@ export class OceanScene {
     this.encounterBeamMat.dispose();
     this.encounterCore.geometry.dispose();
     this.encounterCoreMat.dispose();
+    const disposedTreasureGeos = new Set<THREE.BufferGeometry>();
+    const disposedTreasureMats = new Set<THREE.Material>();
+    this.treasureBeaconGroup.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        if (obj.geometry && !disposedTreasureGeos.has(obj.geometry)) {
+          disposedTreasureGeos.add(obj.geometry);
+          obj.geometry.dispose();
+        }
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && !disposedTreasureMats.has(m)) {
+            disposedTreasureMats.add(m);
+            m.dispose();
+          }
+        }
+      } else if (obj instanceof THREE.Sprite) {
+        if (obj.material && !disposedTreasureMats.has(obj.material)) {
+          disposedTreasureMats.add(obj.material);
+          obj.material.dispose();
+        }
+      }
+    });
+    this.treasureBeaconGroup.clear();
+    this.scene.remove(this.treasureBeaconGroup);
     this.scene.remove(this.broadsideArcGroup);
     this.portArcMesh.geometry.dispose();
     this.portArcMat.dispose();

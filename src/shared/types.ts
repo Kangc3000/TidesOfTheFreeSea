@@ -229,6 +229,32 @@ export interface SeaWonderDef {
   accentColor: number;
 }
 
+export type TreasureRarity = 'rare' | 'epic' | 'legendary';
+
+export interface TreasureMapTemplate {
+  id: string;
+  rarity: TreasureRarity;
+  name: LocalizedText;
+  clue: LocalizedText;
+  x: number;
+  z: number;
+  rewardSilver: number;
+  rewardNotoriety: number;
+  rewardDemonCores?: number;
+}
+
+export interface ActiveTreasureMap {
+  id: string;
+  rarity: TreasureRarity;
+  name: LocalizedText;
+  clue: LocalizedText;
+  x: number;
+  z: number;
+  rewardSilver: number;
+  rewardNotoriety: number;
+  rewardDemonCores: number;
+}
+
 export interface QuestDef {
   id: string;
   kind: 'trade' | 'bounty' | 'discovery';
@@ -319,6 +345,8 @@ export interface ShipState {
   storyProgress: Record<string, number>;
   portInvestments: Record<string, number>;
   dividendTimer: number;
+  activeTreasureMap: ActiveTreasureMap | null;
+  treasuresFound: number;
   input: ShipInput;
 }
 
@@ -367,7 +395,8 @@ export type WorldEventKind =
   | 'sea_encounter'
   | 'encounter_clear'
   | 'wonder_discovered'
-  | 'dividend_payout';
+  | 'dividend_payout'
+  | 'treasure_found';
 
 export interface WorldEvent {
   type: WorldEventKind;
@@ -467,6 +496,8 @@ export interface SerializedShip {
   kingdomRep: Record<KingdomId, number>;
   storyProgress: Record<string, number>;
   portInvestments: Record<string, number>;
+  activeTreasureMap: ActiveTreasureMap | null;
+  treasuresFound: number;
 }
 
 export interface WorldSnapshot {
@@ -538,7 +569,8 @@ export interface PortActionPayload {
     | 'equip_skill'
     | 'accept_quest'
     | 'claim_quest'
-    | 'invest_port';
+    | 'invest_port'
+    | 'buy_treasure_map';
   goodId?: string;
   qty?: number;
   shipClass?: ShipClassId;

@@ -52,6 +52,8 @@ import {
   SEA_WONDERS,
   STARTER_TREASURY,
   STORY_CHAINS,
+  TREASURE_MAP_COST,
+  TREASURE_MAP_POOL,
   getKingdomRank,
   getNextPortInvestCost,
   getPortBuyPrice,
@@ -2284,6 +2286,153 @@ function testPortInvestmentPeriodicDividendPayout(): void {
   );
 }
 
+function testTreasureMapPurchaseAndSalvage(): void {
+  assert.strictEqual(TREASURE_MAP_COST, 80, 'TREASURE_MAP_COST must be 80');
+  assert.strictEqual(TREASURE_MAP_POOL.length, 8, 'TREASURE_MAP_POOL must have 8 sites');
+
+  // 1) Verify every single treasure site is wide-open water (!isLandWorld at center & radius 150)
+  for (const t of TREASURE_MAP_POOL) {
+    assert.strictEqual(
+      isLandWorld(t.x, t.z),
+      false,
+      `Treasure site ${t.id} (${t.x}, ${t.z}) must be in open water`,
+    );
+    for (let a = 0; a < 8; a++) {
+      const ang = (a / 8) * Math.PI * 2;
+      const sx = t.x + Math.cos(ang) * 150;
+      const sz = t.z + Math.sin(ang) * 150;
+      assert.strictEqual(
+        isLandWorld(sx, sz),
+        false,
+        `Treasure site ${t.id} ring sample (${Math.round(sx)}, ${Math.round(sz)}) within radius 150 must be open water`,
+      );
+    }
+    assert.ok(
+      t.name['zh-TW'] && t.name['zh-CN'] && t.name.en,
+      `Treasure site ${t.id} must have trilingual name`,
+    );
+    assert.ok(
+      t.clue['zh-TW'] && t.clue['zh-CN'] && t.clue.en,
+      `Treasure site ${t.id} must have trilingual clue`,
+    );
+  }
+
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  // 2) Undocked purchase must fail
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const ship = createShip({
+    id: 'p-treasure-hunter',
+    name: 'TreasureSeeker',
+    color: '#c9962a',
+    x: openSea.x,
+    z: openSea.z,
+    treasuryGold: 200,
+    shipClass: 'junk',
+    crew: ['pcrew'],
+    recruitedOfficers: ['hong_shaniang'],
+    activeOfficerId: 'hong_shaniang',
+  });
+  world.ships.set(ship.id, ship);
+  assert.strictEqual(ship.activeTreasureMap, null);
+  assert.strictEqual(ship.treasuresFound, 0);
+
+  const undockedRes = applyPortAction(world, ship, { action: 'buy_treasure_map' });
+  assert.strictEqual(undockedRes.ok, false, 'buy_treasure_map must fail when not docked');
+
+  // 3) Docked with < 80 silver must fail
+  const jdDock = findNearestWater(jinding.x + 100, jinding.z);
+  ship.x = jdDock.x;
+  ship.z = jdDock.z;
+  ship.treasuryGold = TREASURE_MAP_COST - 1;
+
+  const poorRes = applyPortAction(world, ship, { action: 'buy_treasure_map' });
+  assert.strictEqual(poorRes.ok, false, 'buy_treasure_map must fail with < 80 silver');
+  assert.strictEqual(ship.treasuryGold, TREASURE_MAP_COST - 1);
+  assert.strictEqual(ship.activeTreasureMap, null);
+
+  // 4) Docked with >= 80 silver succeeds
+  ship.treasuryGold = 200;
+  let stateChanged = 0;
+  const buyRes = applyPortAction(
+    world,
+    ship,
+    { action: 'buy_treasure_map' },
+    {
+      onCaptainStateChanged: () => {
+        stateChanged += 1;
+      },
+    },
+  );
+  assert.strictEqual(buyRes.ok, true, `buy_treasure_map failed: ${buyRes.error}`);
+  assert.strictEqual(ship.treasuryGold, 200 - TREASURE_MAP_COST);
+  const getActiveMap = () => ship.activeTreasureMap;
+  const activeMap = getActiveMap();
+  assert.ok(activeMap, 'activeTreasureMap must be assigned on purchase');
+  assert.strictEqual(stateChanged, 1);
+  assert.ok(
+    buyRes.messageI18n?.['zh-TW'].includes(activeMap.name['zh-TW']) &&
+      buyRes.messageI18n?.['zh-CN'].includes(activeMap.name['zh-CN']) &&
+      buyRes.messageI18n?.en.includes(activeMap.name.en),
+    'buy_treasure_map must return trilingual messageI18n containing the treasure name',
+  );
+
+  // 5) Buying a duplicate while holding an active map must fail
+  const dupRes = applyPortAction(world, ship, { action: 'buy_treasure_map' });
+  assert.strictEqual(dupRes.ok, false, 'buy_treasure_map must reject duplicate active map');
+  assert.strictEqual(dupRes.error, 'You already hold an active treasure map!');
+  assert.strictEqual(ship.treasuryGold, 200 - TREASURE_MAP_COST);
+
+  // 6) Verify serializeWorld preserves activeTreasureMap & treasuresFound
+  const snapBefore = serializeWorld(world, []);
+  const serializedBefore = snapBefore.ships.find((s) => s.id === ship.id);
+  assert.ok(serializedBefore, 'Serialized ship must exist');
+  assert.strictEqual(serializedBefore.activeTreasureMap?.id, activeMap.id);
+  assert.strictEqual(serializedBefore.treasuresFound, 0);
+
+  // 7) Sail to (map.x, map.z) to salvage treasure and verify plunderBonus scaling (pcrew 25% + Hong Shaniang 30% = 1.55x)
+  const targetMap = activeMap;
+  const goldBefore = ship.treasuryGold;
+  const renownBefore = ship.notoriety;
+  const coresBefore = ship.demonCores;
+
+  ship.x = targetMap.x + 100;
+  ship.z = targetMap.z;
+  const expectedSilver = Math.round(targetMap.rewardSilver * (1 + 0.25 + 0.3));
+
+  const events = stepSimulation(world, 0.05, {
+    onCaptainStateChanged: (s) => {
+      if (s.id === ship.id) stateChanged += 1;
+    },
+  });
+
+  const foundEvt = events.find((e) => e.type === 'treasure_found' && e.shipId === ship.id);
+  assert.ok(foundEvt, 'Sailing within 145u of active treasure site must emit treasure_found');
+  assert.strictEqual(foundEvt.x, targetMap.x);
+  assert.strictEqual(foundEvt.z, targetMap.z);
+  assert.strictEqual(foundEvt.amount, expectedSilver);
+  assert.ok(
+    foundEvt.textI18n?.['zh-TW'] && foundEvt.textI18n?.['zh-CN'] && foundEvt.textI18n?.en,
+    'treasure_found event must include trilingual textI18n',
+  );
+
+  assert.strictEqual(
+    ship.treasuryGold,
+    goldBefore + expectedSilver,
+    `Expected treasuryGold +${expectedSilver} (with pcrew + Hong Shaniang plunderBonus), got +${ship.treasuryGold - goldBefore}`,
+  );
+  assert.strictEqual(ship.notoriety, renownBefore + targetMap.rewardNotoriety);
+  assert.strictEqual(ship.demonCores, coresBefore + targetMap.rewardDemonCores);
+  assert.strictEqual(ship.treasuresFound, 1);
+  assert.strictEqual(getActiveMap(), null);
+  assert.ok(stateChanged >= 2, 'onCaptainStateChanged must fire on treasure salvage');
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -2316,4 +2465,5 @@ testOfficerRecruitAndTradePerks();
 testOfficerAssignSwapAndCombatPerks();
 testPortInvestmentPerksAndPatronRepair();
 testPortInvestmentPeriodicDividendPayout();
-console.log('ALL_SIM_TESTS_PASSED (32/32)');
+testTreasureMapPurchaseAndSalvage();
+console.log('ALL_SIM_TESTS_PASSED (33/33)');
