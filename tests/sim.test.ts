@@ -7,6 +7,8 @@ import {
   FIRE_SHOT_BURN_SEC,
   FIRE_SHOT_DAMAGE_MULT,
   FIRE_SHOT_DPS,
+  MAX_OFFICER_STARS,
+  OFFICER_SLOTS,
   SEA_SERPENT_ID,
   TAVERN_FEAST_COST,
   TAVERN_FEAST_DURATION_SEC,
@@ -26,7 +28,10 @@ import {
   findNearestDockablePort,
   findNearestWater,
   fireBroadside,
+  getCombinedOfficerBonuses,
   getFormationModifiers,
+  getOfficerPromoteCost,
+  getOfficerStarMultiplier,
   getTimePhase,
   repairHullCost,
   serializeWorld,
@@ -2020,7 +2025,7 @@ function testOfficerAssignSwapAndCombatPerks(): void {
   assert.strictEqual(r1.ok, true, `Recruit lin_qingshan failed: ${r1.error}`);
   assert.strictEqual(ship.cargoCap, baseCap + 6);
 
-  // Sail to Qingzhou and recruit Shen Canglan
+  // Sail to Qingzhou and recruit Shen Canglan (auto-fills 2nd bridge post: gunner)
   ship.x = qzDock.x;
   ship.z = qzDock.z;
   const r2 = applyPortAction(world, ship, {
@@ -2028,29 +2033,48 @@ function testOfficerAssignSwapAndCombatPerks(): void {
     officerId: 'shen_canglan',
   });
   assert.strictEqual(r2.ok, true, `Recruit shen_canglan failed: ${r2.error}`);
-  assert.strictEqual(ship.activeOfficerId, 'shen_canglan');
   assert.deepStrictEqual(ship.recruitedOfficers, ['lin_qingshan', 'shen_canglan']);
-  assert.strictEqual(ship.cargoCap, baseCap, 'Swapping away from Lin Qingshan removes +6 holdBonus');
+  assert.strictEqual(ship.officerDeck.navigator, 'lin_qingshan');
+  assert.strictEqual(ship.officerDeck.gunner, 'shen_canglan');
+  assert.strictEqual(ship.cargoCap, baseCap + 6, 'Lin Qingshan remains on bridge so +6 holdBonus stays active');
 
-  // Swap back to Lin Qingshan at Qingzhou (any port)
+  // Unassign Lin Qingshan from navigator slot -> removes +6 holdBonus, activeOfficerId falls back to gunner
+  const clearNav = applyPortAction(world, ship, {
+    action: 'assign_officer',
+    officerId: null,
+    officerSlot: 'navigator',
+  });
+  assert.strictEqual(clearNav.ok, true, `clear navigator failed: ${clearNav.error}`);
+  assert.strictEqual(ship.activeOfficerId, 'shen_canglan');
+  assert.strictEqual(ship.cargoCap, baseCap, 'Unassigning Lin Qingshan removes +6 holdBonus');
+
+  // Re-assign Lin Qingshan to navigator at Qingzhou (any port)
   const swapLin = applyPortAction(world, ship, {
     action: 'assign_officer',
     officerId: 'lin_qingshan',
+    officerSlot: 'navigator',
   });
   assert.strictEqual(swapLin.ok, true, `assign_officer lin_qingshan failed: ${swapLin.error}`);
   assert.strictEqual(ship.activeOfficerId, 'lin_qingshan');
   assert.strictEqual(ship.cargoCap, baseCap + 6);
 
-  // Unassign with null
-  const unassign = applyPortAction(world, ship, {
+  // Clear both bridge slots -> activeOfficerId becomes null
+  const unassignNav = applyPortAction(world, ship, {
     action: 'assign_officer',
     officerId: null,
+    officerSlot: 'navigator',
   });
-  assert.strictEqual(unassign.ok, true, `assign_officer null failed: ${unassign.error}`);
+  const unassignGun = applyPortAction(world, ship, {
+    action: 'assign_officer',
+    officerId: null,
+    officerSlot: 'gunner',
+  });
+  assert.strictEqual(unassignNav.ok, true, `assign_officer null navigator failed: ${unassignNav.error}`);
+  assert.strictEqual(unassignGun.ok, true, `assign_officer null gunner failed: ${unassignGun.error}`);
   assert.strictEqual(ship.activeOfficerId, null);
   assert.strictEqual(ship.cargoCap, baseCap);
 
-  // Swap to Shen Canglan at Qingzhou
+  // Assign Shen Canglan at Qingzhou
   const swapShen = applyPortAction(world, ship, {
     action: 'assign_officer',
     officerId: 'shen_canglan',
@@ -3062,6 +3086,284 @@ function testSixtyOfficerRosterIntegrityAndQuestGating(): void {
   assert.ok(captain.recruitedOfficers.includes(legStoryOfficer.id));
 }
 
+function testOfficerThreeSlotDeckStacking(): void {
+  assert.deepStrictEqual([...OFFICER_SLOTS], ['navigator', 'gunner', 'quartermaster']);
+
+  const qingzhou = PORT_BY_ID.qingzhou;
+  assert.ok(qingzhou, 'qingzhou port must exist');
+
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+  world.marketEvent = null;
+
+  const qzDock = findNearestWater(qingzhou.x + 100, qingzhou.z);
+  const ship = createShip({
+    id: 'p-deck-3slot',
+    name: 'BridgeCommander',
+    color: '#c9962a',
+    x: qzDock.x,
+    z: qzDock.z,
+    shipClass: 'sloop',
+    treasuryGold: 500,
+    recruitedOfficers: ['lin_qingshan', 'shen_canglan', 'kuroda_ren'],
+  });
+  world.ships.set(ship.id, ship);
+  const baseCap = ship.cargoCap;
+
+  // Assign 3 distinct officers to the 3 bridge posts
+  const a1 = applyPortAction(world, ship, {
+    action: 'assign_officer',
+    officerId: 'lin_qingshan',
+    officerSlot: 'quartermaster',
+  });
+  const a2 = applyPortAction(world, ship, {
+    action: 'assign_officer',
+    officerId: 'shen_canglan',
+    officerSlot: 'gunner',
+  });
+  const a3 = applyPortAction(world, ship, {
+    action: 'assign_officer',
+    officerId: 'kuroda_ren',
+    officerSlot: 'navigator',
+  });
+  assert.strictEqual(a1.ok, true, `assign quartermaster failed: ${a1.error}`);
+  assert.strictEqual(a2.ok, true, `assign gunner failed: ${a2.error}`);
+  assert.strictEqual(a3.ok, true, `assign navigator failed: ${a3.error}`);
+
+  assert.deepStrictEqual(ship.officerDeck, {
+    navigator: 'kuroda_ren',
+    gunner: 'shen_canglan',
+    quartermaster: 'lin_qingshan',
+  });
+  assert.strictEqual(ship.activeOfficerId, 'kuroda_ren');
+
+  // Verify combined bonuses stack all 3 officers simultaneously
+  const combined = getCombinedOfficerBonuses(ship);
+  assert.strictEqual(combined.holdBonus, 6, 'Lin Qingshan holdBonus (+6) must apply');
+  assert.ok(Math.abs(combined.tradeSellBonus - 0.15) < 1e-9, 'Lin Qingshan tradeSellBonus (+15%) must apply');
+  assert.ok(Math.abs(combined.cannonDmgBonus - 0.14) < 1e-9, 'Shen Canglan cannonDmgBonus (+14%) must apply');
+  assert.ok(Math.abs(combined.speedBonus - 0.14) < 1e-9, 'Kuroda Ren speedBonus (+14%) must apply');
+
+  // 1) holdBonus on cargoCap
+  assert.strictEqual(ship.cargoCap, baseCap + 6, 'ship.cargoCap must reflect Lin Qingshan +6 holdBonus');
+
+  // 2) tradeSellBonus on market sell_good
+  ship.cargoItems = { sea_salt: 10 };
+  const goldBeforeSell = ship.treasuryGold;
+  const sellRes = applyPortAction(world, ship, { action: 'sell_good', goodId: 'sea_salt', qty: 10 });
+  assert.strictEqual(sellRes.ok, true);
+  assert.strictEqual(
+    ship.treasuryGold - goldBeforeSell,
+    getPortSellPrice(qingzhou, 'sea_salt', false, null, 0, 0.15) * 10,
+    '3-slot deck must apply Lin Qingshan +15% tradeSellBonus',
+  );
+
+  // 3) cannonDmgBonus + speedBonus compared against baseline ship in open sea
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  ship.x = openSea.x;
+  ship.z = openSea.z;
+  ship.heading = 0;
+  ship.sailLevel = 2;
+  ship.inSafeHarbor = false;
+
+  const baseline = createShip({
+    id: 'p-deck-baseline',
+    name: 'BaselineSloop',
+    color: '#236ea8',
+    x: openSea.x + 120,
+    z: openSea.z,
+    heading: 0,
+    shipClass: 'sloop',
+  });
+  baseline.sailLevel = 2;
+  world.ships.set(baseline.id, baseline);
+
+  assert.ok(
+    cannonDamageForShip(ship) > cannonDamageForShip(baseline),
+    '3-slot deck cannonDamageForShip must include Shen Canglan +14% cannonDmgBonus',
+  );
+
+  for (let i = 0; i < 40; i++) {
+    stepSimulation(world, 0.05);
+  }
+  const speedRatio = ship.speed / baseline.speed;
+  assert.ok(
+    Math.abs(speedRatio - 1.14) < 0.02,
+    `3-slot deck speed ratio (${speedRatio.toFixed(3)}) must reflect Kuroda Ren +14% speedBonus`,
+  );
+
+  // 4) Moving an officer to another slot must clear the old slot (no duplicates)
+  ship.x = qzDock.x;
+  ship.z = qzDock.z;
+  const moveRes = applyPortAction(world, ship, {
+    action: 'assign_officer',
+    officerId: 'lin_qingshan',
+    officerSlot: 'navigator',
+  });
+  assert.strictEqual(moveRes.ok, true, `moving lin_qingshan failed: ${moveRes.error}`);
+  assert.deepStrictEqual(ship.officerDeck, {
+    navigator: 'lin_qingshan',
+    gunner: 'shen_canglan',
+    quartermaster: null,
+  });
+  assert.strictEqual(ship.activeOfficerId, 'lin_qingshan');
+
+  // 5) Verify serializeWorld preserves officerDeck
+  const snap = serializeWorld(world, []);
+  const serialized = snap.ships.find((s) => s.id === ship.id);
+  assert.ok(serialized, 'Serialized ship must exist');
+  assert.deepStrictEqual(serialized.officerDeck, {
+    navigator: 'lin_qingshan',
+    gunner: 'shen_canglan',
+    quartermaster: null,
+  });
+}
+
+function testOfficerStarPromotionScaling(): void {
+  assert.strictEqual(MAX_OFFICER_STARS, 3);
+  assert.strictEqual(getOfficerStarMultiplier(1), 1.0);
+  assert.strictEqual(getOfficerStarMultiplier(2), 1.25);
+  assert.strictEqual(getOfficerStarMultiplier(3), 1.55);
+
+  const linDef = OFFICER_DEFS.lin_qingshan;
+  const qianDef = OFFICER_DEFS.qian_wanli;
+  assert.ok(linDef && qianDef, 'lin_qingshan and qian_wanli must exist');
+  assert.strictEqual(linDef.rarity, 'rare');
+  assert.strictEqual(qianDef.rarity, 'super');
+
+  assert.deepStrictEqual(getOfficerPromoteCost(linDef, 1), {
+    silver: Math.round(linDef.cost * 0.75),
+    cores: 0,
+  });
+  assert.deepStrictEqual(getOfficerPromoteCost(linDef, 2), {
+    silver: Math.round(linDef.cost * 1.4),
+    cores: 0,
+  });
+  assert.strictEqual(getOfficerPromoteCost(linDef, 3), null);
+
+  assert.deepStrictEqual(getOfficerPromoteCost(qianDef, 1), {
+    silver: Math.round(qianDef.cost * 0.75),
+    cores: 0,
+  });
+  assert.deepStrictEqual(getOfficerPromoteCost(qianDef, 2), {
+    silver: Math.round(qianDef.cost * 1.4),
+    cores: 1,
+  });
+  assert.strictEqual(getOfficerPromoteCost(qianDef, 3), null);
+
+  const qingzhou = PORT_BY_ID.qingzhou;
+  assert.ok(qingzhou, 'qingzhou port must exist');
+
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+  world.marketEvent = null;
+
+  const qzDock = findNearestWater(qingzhou.x + 100, qingzhou.z);
+  const ship = createShip({
+    id: 'p-officer-stars',
+    name: 'StarAdmiral',
+    color: '#ffd25a',
+    x: qzDock.x,
+    z: qzDock.z,
+    shipClass: 'sloop',
+    treasuryGold: 3000,
+    demonCores: 0,
+    recruitedOfficers: ['lin_qingshan', 'qian_wanli'],
+    officerDeck: { navigator: null, gunner: null, quartermaster: 'lin_qingshan' },
+  });
+  world.ships.set(ship.id, ship);
+
+  const sloopBaseCap = 18;
+  assert.strictEqual(ship.officerStars.lin_qingshan, 1);
+  assert.strictEqual(ship.cargoCap, sloopBaseCap + 6, '★1 Lin Qingshan gives +6 holdBonus');
+
+  // Promote Lin Qingshan ★1 -> ★2 (135 silver, 0 cores)
+  let stateChanges = 0;
+  const goldBefore2 = ship.treasuryGold;
+  const promo2 = applyPortAction(
+    world,
+    ship,
+    { action: 'promote_officer', officerId: 'lin_qingshan' },
+    { onCaptainStateChanged: () => { stateChanges += 1; } },
+  );
+  assert.strictEqual(promo2.ok, true, `promote ★1->★2 failed: ${promo2.error}`);
+  assert.strictEqual(ship.officerStars.lin_qingshan, 2);
+  assert.strictEqual(ship.treasuryGold, goldBefore2 - Math.round(linDef.cost * 0.75));
+  assert.strictEqual(stateChanges, 1);
+  assert.ok(promo2.messageI18n?.['zh-TW'] && promo2.messageI18n?.['zh-CN'] && promo2.messageI18n?.en);
+  assert.strictEqual(
+    getCombinedOfficerBonuses(ship).holdBonus,
+    Math.round(6 * 1.25),
+    '★2 holdBonus must scale by 1.25x (rounded = 8)',
+  );
+  assert.strictEqual(ship.cargoCap, sloopBaseCap + Math.round(6 * 1.25));
+  assert.ok(
+    Math.abs(getCombinedOfficerBonuses(ship).tradeSellBonus - 0.15 * 1.25) < 1e-9,
+    '★2 tradeSellBonus must scale by 1.25x',
+  );
+
+  // Promote Lin Qingshan ★2 -> ★3 (252 silver, 0 cores)
+  const goldBefore3 = ship.treasuryGold;
+  const promo3 = applyPortAction(world, ship, { action: 'promote_officer', officerId: 'lin_qingshan' });
+  assert.strictEqual(promo3.ok, true, `promote ★2->★3 failed: ${promo3.error}`);
+  assert.strictEqual(ship.officerStars.lin_qingshan, 3);
+  assert.strictEqual(ship.treasuryGold, goldBefore3 - Math.round(linDef.cost * 1.4));
+  assert.strictEqual(
+    getCombinedOfficerBonuses(ship).holdBonus,
+    Math.round(6 * 1.55),
+    '★3 holdBonus must scale by 1.55x (rounded = 9)',
+  );
+  assert.strictEqual(ship.cargoCap, sloopBaseCap + Math.round(6 * 1.55));
+  assert.ok(
+    Math.abs(getCombinedOfficerBonuses(ship).tradeSellBonus - 0.15 * 1.55) < 1e-9,
+    '★3 tradeSellBonus must scale by 1.55x',
+  );
+
+  // Verify ★3 tradeSellBonus applies to actual market sale
+  ship.cargoItems = { sea_salt: 10 };
+  const goldBeforeSale = ship.treasuryGold;
+  const sellStar3 = applyPortAction(world, ship, { action: 'sell_good', goodId: 'sea_salt', qty: 10 });
+  assert.strictEqual(sellStar3.ok, true);
+  assert.strictEqual(
+    ship.treasuryGold - goldBeforeSale,
+    getPortSellPrice(qingzhou, 'sea_salt', false, null, 0, 0.15 * 1.55) * 10,
+    '★3 Lin Qingshan must boost sell proceeds by 1.55x tradeSellBonus',
+  );
+
+  // Promoting beyond ★3 must be blocked
+  const promoOver = applyPortAction(world, ship, { action: 'promote_officer', officerId: 'lin_qingshan' });
+  assert.strictEqual(promoOver.ok, false, 'Promoting beyond ★3 must fail');
+  assert.strictEqual(ship.officerStars.lin_qingshan, 3);
+
+  // Super officer Qian Wanli: ★1->★2 costs silver only; ★2->★3 requires 1 Demon Core
+  const q1 = applyPortAction(world, ship, { action: 'promote_officer', officerId: 'qian_wanli' });
+  assert.strictEqual(q1.ok, true, `promote qian_wanli ★1->★2 failed: ${q1.error}`);
+  assert.strictEqual(ship.officerStars.qian_wanli, 2);
+
+  const q2NoCore = applyPortAction(world, ship, { action: 'promote_officer', officerId: 'qian_wanli' });
+  assert.strictEqual(q2NoCore.ok, false, 'Super officer ★2->★3 must fail without 1 Demon Core');
+  assert.strictEqual(ship.officerStars.qian_wanli, 2);
+
+  ship.demonCores = 1;
+  const goldBeforeQ3 = ship.treasuryGold;
+  const q2WithCore = applyPortAction(world, ship, { action: 'promote_officer', officerId: 'qian_wanli' });
+  assert.strictEqual(q2WithCore.ok, true, `promote qian_wanli ★2->★3 failed: ${q2WithCore.error}`);
+  assert.strictEqual(ship.officerStars.qian_wanli, 3);
+  assert.strictEqual(ship.demonCores, 0, 'Super officer ★2->★3 must deduct 1 Demon Core');
+  assert.strictEqual(ship.treasuryGold, goldBeforeQ3 - Math.round(qianDef.cost * 1.4));
+
+  // Verify serializeWorld preserves officerStars
+  const snap = serializeWorld(world, []);
+  const serialized = snap.ships.find((s) => s.id === ship.id);
+  assert.ok(serialized, 'Serialized ship must exist');
+  assert.deepStrictEqual(serialized.officerStars, {
+    lin_qingshan: 3,
+    qian_wanli: 3,
+  });
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -3100,4 +3402,6 @@ testTacticalAmmoFireShotIgnitesBurnDoT();
 testFigureheadBuyEquipAndMaxHpRegen();
 testFigureheadTradeAndSpeedPerks();
 testSixtyOfficerRosterIntegrityAndQuestGating();
-console.log('ALL_SIM_TESTS_PASSED (38/38)');
+testOfficerThreeSlotDeckStacking();
+testOfficerStarPromotionScaling();
+console.log('ALL_SIM_TESTS_PASSED (40/40)');

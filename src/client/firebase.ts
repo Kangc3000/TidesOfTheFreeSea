@@ -31,6 +31,7 @@ import type {
   EscortKind,
   FigureheadId,
   KingdomId,
+  OfficerDeck,
   OfficerId,
   SectSkillId,
   ShipClassId,
@@ -191,6 +192,59 @@ export function sanitizeActiveOfficerId(
   return recruitedOfficers.includes(raw) ? raw : null;
 }
 
+export function sanitizeOfficerDeck(
+  raw: unknown,
+  recruitedOfficers: OfficerId[],
+  fallbackActive: OfficerId | null = null
+): OfficerDeck {
+  const deck: OfficerDeck = {
+    navigator: null,
+    gunner: null,
+    quartermaster: null,
+  };
+  const recruitedSet = new Set(recruitedOfficers.filter(isOfficerId));
+  const used = new Set<OfficerId>();
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const src = raw as Record<string, unknown>;
+    for (const slot of ['navigator', 'gunner', 'quartermaster'] as const) {
+      const candidate = src[slot];
+      if (isOfficerId(candidate) && recruitedSet.has(candidate) && !used.has(candidate)) {
+        deck[slot] = candidate;
+        used.add(candidate);
+      }
+    }
+  }
+  if (
+    !deck.navigator &&
+    !deck.gunner &&
+    !deck.quartermaster &&
+    isOfficerId(fallbackActive) &&
+    recruitedSet.has(fallbackActive)
+  ) {
+    deck.navigator = fallbackActive;
+  }
+  return deck;
+}
+
+export function sanitizeOfficerStars(
+  raw: unknown,
+  recruitedOfficers: OfficerId[]
+): Record<string, number> {
+  const result: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return result;
+  }
+  const recruitedSet = new Set(recruitedOfficers.filter(isOfficerId));
+  for (const [officerId, rawStars] of Object.entries(raw as Record<string, unknown>)) {
+    if (!recruitedSet.has(officerId)) continue;
+    if (typeof rawStars !== 'number' && typeof rawStars !== 'string') continue;
+    const num = Number(rawStars);
+    if (!Number.isFinite(num)) continue;
+    result[officerId] = clampInt(Math.floor(num), 1, 3);
+  }
+  return result;
+}
+
 export function isFigureheadId(raw: unknown): raw is FigureheadId {
   return (
     typeof raw === 'string' &&
@@ -248,6 +302,8 @@ export function defaultCaptainExtendedSave(): CaptainExtendedSave {
     crew: [],
     recruitedOfficers: [],
     activeOfficerId: null,
+    officerDeck: { navigator: null, gunner: null, quartermaster: null },
+    officerStars: {},
     ownedFigureheads: [],
     activeFigureheadId: null,
     escorts: [],
@@ -298,6 +354,8 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
 
   const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
   const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
+  const officerDeck = sanitizeOfficerDeck(d.officerDeck, recruitedOfficers, activeOfficerId);
+  const officerStars = sanitizeOfficerStars(d.officerStars, recruitedOfficers);
   const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
   const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
 
@@ -385,6 +443,8 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
     crew,
     recruitedOfficers,
     activeOfficerId,
+    officerDeck,
+    officerStars,
     ownedFigureheads,
     activeFigureheadId,
     escorts,
@@ -503,6 +563,8 @@ export async function ensureCaptainProfile(
         sailLevel: 1,
         recruitedOfficers: [],
         activeOfficerId: null,
+        officerDeck: { navigator: null, gunner: null, quartermaster: null },
+        officerStars: {},
         ownedFigureheads: [],
         activeFigureheadId: null,
         portInvestments: {},
@@ -511,6 +573,8 @@ export async function ensureCaptainProfile(
     const d = snap.data();
     const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
     const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
+    const officerDeck = sanitizeOfficerDeck(d.officerDeck, recruitedOfficers, activeOfficerId);
+    const officerStars = sanitizeOfficerStars(d.officerStars, recruitedOfficers);
     const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
     const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
     const portInvestments = sanitizePortInvestments(d.portInvestments);
@@ -526,6 +590,8 @@ export async function ensureCaptainProfile(
       sailLevel: Number(d.sailLevel ?? 1),
       recruitedOfficers,
       activeOfficerId,
+      officerDeck,
+      officerStars,
       ownedFigureheads,
       activeFigureheadId,
       portInvestments,
@@ -578,9 +644,14 @@ export function subscribeLeaderboard(
         const d = docSnap.data();
         const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
         const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
+        const officerDeck = sanitizeOfficerDeck(d.officerDeck, recruitedOfficers, activeOfficerId);
+        const officerStars = sanitizeOfficerStars(d.officerStars, recruitedOfficers);
         const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
         const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
         const portInvestments = sanitizePortInvestments(d.portInvestments);
+        const hasDeckOfficer = Boolean(
+          officerDeck.navigator || officerDeck.gunner || officerDeck.quartermaster
+        );
         return {
           uid: String(d.uid ?? docSnap.id),
           captainName: String(d.captainName ?? 'Captain'),
@@ -593,6 +664,8 @@ export function subscribeLeaderboard(
           sailLevel: Number(d.sailLevel ?? 1),
           ...(recruitedOfficers.length > 0 ? { recruitedOfficers } : {}),
           ...(activeOfficerId ? { activeOfficerId } : {}),
+          ...(hasDeckOfficer ? { officerDeck } : {}),
+          ...(Object.keys(officerStars).length > 0 ? { officerStars } : {}),
           ...(ownedFigureheads.length > 0 ? { ownedFigureheads } : {}),
           ...(activeFigureheadId ? { activeFigureheadId } : {}),
           ...(Object.keys(portInvestments).length > 0 ? { portInvestments } : {}),

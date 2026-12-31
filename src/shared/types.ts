@@ -20,6 +20,13 @@ export type SectSkillId =
 export type CrewId = 'sailor' | 'guard' | 'veteran' | 'pcrew';
 export type OfficerId = string;
 export type OfficerRarity = 'regular' | 'rare' | 'super' | 'legendary';
+export type OfficerSlotId = 'navigator' | 'gunner' | 'quartermaster';
+
+export interface OfficerDeck {
+  navigator: OfficerId | null;
+  gunner: OfficerId | null;
+  quartermaster: OfficerId | null;
+}
 
 export type OfficerUnlockReq =
   | { kind: 'quest_done'; questId: string; label: LocalizedText }
@@ -344,6 +351,8 @@ export interface ShipState {
   crewCap: number;
   recruitedOfficers: OfficerId[];
   activeOfficerId: OfficerId | null;
+  officerDeck: OfficerDeck;
+  officerStars: Record<string, number>;
   ownedFigureheads: FigureheadId[];
   activeFigureheadId: FigureheadId | null;
   sectSkill: SectSkillId | null;
@@ -510,6 +519,8 @@ export interface SerializedShip {
   crewCap: number;
   recruitedOfficers: OfficerId[];
   activeOfficerId: OfficerId | null;
+  officerDeck: OfficerDeck;
+  officerStars: Record<string, number>;
   ownedFigureheads: FigureheadId[];
   activeFigureheadId: FigureheadId | null;
   sectSkill: SectSkillId | null;
@@ -590,6 +601,8 @@ export interface CaptainProfileData {
   sailLevel: number;
   recruitedOfficers?: OfficerId[];
   activeOfficerId?: OfficerId | null;
+  officerDeck?: OfficerDeck;
+  officerStars?: Record<string, number>;
   ownedFigureheads?: FigureheadId[];
   activeFigureheadId?: FigureheadId | null;
   portInvestments?: Record<string, number>;
@@ -601,6 +614,8 @@ export interface CaptainExtendedSave {
   crew: CrewId[];
   recruitedOfficers?: OfficerId[];
   activeOfficerId?: OfficerId | null;
+  officerDeck?: OfficerDeck;
+  officerStars?: Record<string, number>;
   ownedFigureheads?: FigureheadId[];
   activeFigureheadId?: FigureheadId | null;
   escorts?: EscortKind[];
@@ -626,6 +641,7 @@ export interface PortActionPayload {
     | 'dismiss_crew'
     | 'recruit_officer'
     | 'assign_officer'
+    | 'promote_officer'
     | 'buy_escort'
     | 'dismiss_escort'
     | 'set_formation'
@@ -646,6 +662,7 @@ export interface PortActionPayload {
   upgradeKind?: UpgradeKind;
   crewId?: CrewId;
   officerId?: OfficerId | null;
+  officerSlot?: OfficerSlotId;
   figureheadId?: FigureheadId | null;
   escortKind?: EscortKind;
   escortIndex?: number;

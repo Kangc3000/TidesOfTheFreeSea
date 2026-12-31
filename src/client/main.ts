@@ -6,6 +6,8 @@ import {
 } from '../shared/i18n';
 import {
   BRACE_COOLDOWN,
+  MAX_OFFICER_STARS,
+  OFFICER_SLOTS,
   RELOAD_BASE,
   RELOAD_MIN,
   RELOAD_STEP,
@@ -13,6 +15,9 @@ import {
   cargoUsedCount,
   checkOfficerUnlock,
   findNearestDockablePort,
+  getCombinedOfficerBonuses,
+  getOfficerPromoteCost,
+  getOfficerStarMultiplier,
   getTimePhase,
   normalizeAngle,
   reloadTimeForLevel,
@@ -32,6 +37,7 @@ import {
   type LocalizedText,
   type OfficerId,
   type OfficerRarity,
+  type OfficerSlotId,
   type PortActionPayload,
   type PortBuildingDef,
   type PortDef,
@@ -2505,6 +2511,8 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     me.crew.join(','),
     me.crewCap,
     me.activeOfficerId ?? '',
+    JSON.stringify(me.officerDeck ?? {}),
+    JSON.stringify(me.officerStars ?? {}),
     me.recruitedOfficers?.length ?? 0,
     (me.recruitedOfficers ?? []).join(','),
     activeOfficerFilter,
@@ -3029,7 +3037,7 @@ function renderMarketTab(me: SerializedShip, port: PortDef | null): void {
   const portRep = port ? (me.kingdomRep?.[port.kingdom] ?? 0) : 0;
   const investLv = port ? (me.portInvestments?.[port.id] ?? 0) : 0;
   const officerSellBonus =
-    (me.activeOfficerId ? (OFFICER_DEFS[me.activeOfficerId]?.tradeSellBonus ?? 0) : 0) +
+    getCombinedOfficerBonuses(me).tradeSellBonus +
     (me.activeFigureheadId ? (FIGUREHEAD_DEFS[me.activeFigureheadId]?.tradeSellBonus ?? 0) : 0);
   for (const good of goods) {
     const owned = me.cargoItems[good.id] ?? 0;
@@ -3604,9 +3612,36 @@ const OFFICER_RARITY_LABEL_KEY: Record<OfficerRarity, string> = {
   legendary: 'officerRarityLegendary',
 };
 
+const OFFICER_SLOT_LABEL_KEY: Record<OfficerSlotId, string> = {
+  navigator: 'officerSlotNavigator',
+  gunner: 'officerSlotGunner',
+  quartermaster: 'officerSlotQuartermaster',
+};
+
+const OFFICER_SLOT_ICON: Record<OfficerSlotId, string> = {
+  navigator: '🧭',
+  gunner: '⚔️',
+  quartermaster: '⚖️',
+};
+
+function getOfficerStars(me: SerializedShip, officerId: OfficerId): number {
+  const raw = Math.floor(me.officerStars?.[officerId] ?? 1);
+  return Math.max(1, Math.min(MAX_OFFICER_STARS, raw));
+}
+
 function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
   const recruitedSet = new Set<OfficerId>(me.recruitedOfficers ?? []);
   const recruitedCount = recruitedSet.size;
+
+  const assignedSlotByOfficer = new Map<OfficerId, OfficerSlotId>();
+  if (me.officerDeck) {
+    for (const slot of OFFICER_SLOTS) {
+      const oid = me.officerDeck[slot];
+      if (oid) assignedSlotByOfficer.set(oid, slot);
+    }
+  } else if (me.activeOfficerId) {
+    assignedSlotByOfficer.set(me.activeOfficerId, 'navigator');
+  }
 
   const hereCount = port ? OFFICER_LIST.filter((o) => o.homePortId === port.id).length : 0;
   const regCount = OFFICER_LIST.filter((o) => o.rarity === 'regular').length;
@@ -3637,6 +3672,68 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
 
   header.append(titleWrap, counterBadge);
   officersSection.appendChild(header);
+
+  // Phase 21 (v2.1): 3-Slot Flagship Bridge Strip
+  const bridgeHeader = document.createElement('div');
+  bridgeHeader.className = 'officer-deck-slot-role';
+  bridgeHeader.style.cssText = 'margin-top:4px;font-size:12.5px;';
+  bridgeHeader.textContent = t(currentLang, 'officerDeckTitle');
+  officersSection.appendChild(bridgeHeader);
+
+  const deckStrip = document.createElement('div');
+  deckStrip.className = 'officer-deck-strip';
+
+  for (const slot of OFFICER_SLOTS) {
+    const officerId =
+      me.officerDeck?.[slot] ?? (slot === 'navigator' && !me.officerDeck ? me.activeOfficerId : null);
+    const off = officerId ? OFFICER_DEFS[officerId] : undefined;
+
+    const slotCard = document.createElement('div');
+    slotCard.className = `officer-deck-slot ${off ? 'is-filled' : 'is-empty'}`;
+
+    const roleEl = document.createElement('div');
+    roleEl.className = 'officer-deck-slot-role';
+    roleEl.textContent = t(currentLang, OFFICER_SLOT_LABEL_KEY[slot]);
+    slotCard.appendChild(roleEl);
+
+    if (off) {
+      const stars = getOfficerStars(me, off.id);
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'officer-deck-slot-name';
+      nameEl.textContent = `${off.icon} ${loc(off.name, currentLang)}`;
+
+      const starsEl = document.createElement('div');
+      starsEl.className = 'officer-stars-row';
+      starsEl.textContent = '★'.repeat(stars);
+
+      const perkEl = document.createElement('span');
+      perkEl.className = 'officer-perk-pill';
+      perkEl.style.cssText = 'font-size:11px;padding:2px 7px;';
+      perkEl.textContent = loc(off.perkLabel, currentLang);
+
+      const unassignBtn = document.createElement('button');
+      unassignBtn.type = 'button';
+      unassignBtn.className = 'officer-deck-unassign';
+      unassignBtn.dataset.officerUnassign = slot;
+      unassignBtn.textContent = t(currentLang, 'officerUnassignBtn');
+      unassignBtn.addEventListener('click', () => {
+        audio.unlock();
+        void sendPortAction({ action: 'assign_officer', officerId: null, officerSlot: slot });
+        triggerHaptic(10);
+      });
+
+      slotCard.append(nameEl, starsEl, perkEl, unassignBtn);
+    } else {
+      const emptyName = document.createElement('div');
+      emptyName.className = 'officer-deck-slot-name';
+      emptyName.textContent = t(currentLang, 'officerSlotEmpty');
+      slotCard.appendChild(emptyName);
+    }
+
+    deckStrip.appendChild(slotCard);
+  }
+  officersSection.appendChild(deckStrip);
 
   // Filter bar with 7 filter tabs + live counts
   const filterBar = document.createElement('div');
@@ -3671,15 +3768,15 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
   }
   officersSection.appendChild(filterBar);
 
-  // Filter and sort officers: active first, then recruited, then rarity (legendary -> regular)
+  // Filter and sort officers: assigned on bridge first, then recruited, then rarity (legendary -> regular)
   const filteredOfficers = OFFICER_LIST.filter((off) => {
     if (activeOfficerFilter === 'here') return Boolean(port && off.homePortId === port.id);
     if (activeOfficerFilter === 'all') return true;
     if (activeOfficerFilter === 'recruited') return recruitedSet.has(off.id);
     return off.rarity === activeOfficerFilter;
   }).sort((a, b) => {
-    const aActive = me.activeOfficerId === a.id ? 0 : 1;
-    const bActive = me.activeOfficerId === b.id ? 0 : 1;
+    const aActive = assignedSlotByOfficer.has(a.id) ? 0 : 1;
+    const bActive = assignedSlotByOfficer.has(b.id) ? 0 : 1;
     if (aActive !== bActive) return aActive - bActive;
     const aRec = recruitedSet.has(a.id) ? 0 : 1;
     const bRec = recruitedSet.has(b.id) ? 0 : 1;
@@ -3700,7 +3797,8 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
   }
 
   for (const off of filteredOfficers) {
-    const isActive = me.activeOfficerId === off.id;
+    const assignedSlot = assignedSlotByOfficer.get(off.id) ?? null;
+    const isActive = assignedSlot !== null;
     const isRecruited = recruitedSet.has(off.id);
     const homePort = PORT_BY_ID[off.homePortId];
     const homePortName = homePort ? loc(homePort.name, currentLang) : off.homePortId;
@@ -3747,15 +3845,38 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
 
     head.append(headLeft, rarityBadge);
 
-    // Quote
+    // Quote (avoid doubled 「「...」」 brackets)
     const quote = document.createElement('p');
     quote.className = 'officer-quote';
-    quote.textContent = `「${loc(off.quote, currentLang)}」`;
+    const rawQuote = loc(off.quote, currentLang).trim();
+    quote.textContent = rawQuote.startsWith('「') ? rawQuote : `「${rawQuote}」`;
 
     // Perk pill
     const perkPill = document.createElement('span');
     perkPill.className = 'officer-perk-pill';
     perkPill.textContent = loc(off.perkLabel, currentLang);
+
+    // Per-card Star Rating & Multiplier row for recruited officers
+    let starsRow: HTMLDivElement | null = null;
+    if (isRecruited) {
+      const stars = getOfficerStars(me, off.id);
+      const mult = getOfficerStarMultiplier(stars);
+      const multLabel = mult === 1 ? '×1.0' : `×${mult.toFixed(2)}`;
+
+      starsRow = document.createElement('div');
+      starsRow.className = 'officer-stars-row';
+
+      const starGlyphs = document.createElement('span');
+      starGlyphs.textContent =
+        '★'.repeat(stars) + '☆'.repeat(Math.max(0, MAX_OFFICER_STARS - stars));
+
+      const multBadge = document.createElement('span');
+      multBadge.className = 'ship-chip';
+      multBadge.style.cssText = 'margin-left:6px;font-size:10.5px;padding:1px 6px;letter-spacing:0;';
+      multBadge.textContent = multLabel;
+
+      starsRow.append(starGlyphs, multBadge);
+    }
 
     // Unlock quest box for Super & Legendary officers
     let questBox: HTMLDivElement | null = null;
@@ -3814,24 +3935,54 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
     const foot = document.createElement('div');
     foot.className = 'officer-foot';
 
-    if (isActive) {
-      const badge = document.createElement('span');
-      badge.className = 'badge badge-gold';
-      badge.textContent = t(currentLang, 'officerActiveBadge');
-      foot.appendChild(badge);
-    } else if (isRecruited) {
-      const assignBtn = document.createElement('button');
-      assignBtn.type = 'button';
-      assignBtn.className = 'btn btn-sm btn-secondary';
-      assignBtn.dataset.officerAssign = off.id;
-      assignBtn.textContent = t(currentLang, 'officerAssignBtn');
-      assignBtn.addEventListener('click', () => {
-        audio.unlock();
-        void sendPortAction({ action: 'assign_officer', officerId: off.id });
-        audio.playOfficerRecruit();
-        triggerHaptic(14);
-      });
-      foot.appendChild(assignBtn);
+    if (isRecruited) {
+      const stars = getOfficerStars(me, off.id);
+
+      // 3-slot bridge assignment buttons
+      const slotBtns = document.createElement('div');
+      slotBtns.className = 'officer-slot-btns';
+      for (const slot of OFFICER_SLOTS) {
+        const slotBtn = document.createElement('button');
+        slotBtn.type = 'button';
+        slotBtn.className = assignedSlot === slot ? 'is-current' : '';
+        slotBtn.dataset.officerAssign = off.id;
+        slotBtn.dataset.officerSlot = slot;
+        slotBtn.title = t(currentLang, OFFICER_SLOT_LABEL_KEY[slot]);
+        slotBtn.textContent = OFFICER_SLOT_ICON[slot];
+        slotBtn.addEventListener('click', () => {
+          audio.unlock();
+          void sendPortAction({ action: 'assign_officer', officerId: off.id, officerSlot: slot });
+          audio.playOfficerRecruit();
+          triggerHaptic(14);
+        });
+        slotBtns.appendChild(slotBtn);
+      }
+      foot.appendChild(slotBtns);
+
+      // Promote button or Max Stars badge
+      const cost = getOfficerPromoteCost(off, stars);
+      if (cost) {
+        const promoteBtn = document.createElement('button');
+        promoteBtn.type = 'button';
+        promoteBtn.className = 'btn btn-xs officer-promote-btn';
+        promoteBtn.dataset.officerPromote = off.id;
+        promoteBtn.disabled = me.treasuryGold < cost.silver || me.demonCores < cost.cores;
+        promoteBtn.textContent = `${t(currentLang, 'officerPromoteBtn')} ★${stars + 1} (${cost.silver} 兩${
+          cost.cores > 0 ? ` + ${cost.cores} 妖核` : ''
+        })`;
+        promoteBtn.addEventListener('click', () => {
+          audio.unlock();
+          void sendPortAction({ action: 'promote_officer', officerId: off.id });
+          audio.playOfficerRecruit();
+          triggerHaptic(22);
+        });
+        foot.appendChild(promoteBtn);
+      } else {
+        const maxBadge = document.createElement('span');
+        maxBadge.className = 'badge badge-gold';
+        maxBadge.textContent = t(currentLang, 'officerMaxStars');
+        foot.appendChild(maxBadge);
+      }
     } else if (isAtHomePort) {
       if (!unlockState.unlocked) {
         const lockedBtn = document.createElement('button');
@@ -3868,11 +4019,10 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
       foot.appendChild(sailBtn);
     }
 
-    if (questBox) {
-      card.append(head, quote, perkPill, questBox, foot);
-    } else {
-      card.append(head, quote, perkPill, foot);
-    }
+    card.append(head, quote, perkPill);
+    if (starsRow) card.appendChild(starsRow);
+    if (questBox) card.appendChild(questBox);
+    card.appendChild(foot);
     grid.appendChild(card);
   }
 
@@ -4622,13 +4772,28 @@ function updateHud(snap: WorldSnapshot): void {
       hudMoralePill.classList.add('hidden');
     }
 
-    // Phase 15 (v1.5): Active Naval Officer HUD Pill
-    const activeOfficer = me.activeOfficerId ? OFFICER_DEFS[me.activeOfficerId] : undefined;
-    if (activeOfficer) {
-      hudOfficerChip.textContent = `${t(currentLang, 'officerHudPrefix')}${activeOfficer.icon} ${loc(
-        activeOfficer.name,
-        currentLang,
-      )}`;
+    // Phase 21 (v2.1): Multi-Officer Flagship Bridge HUD Pill
+    const appointedNames: string[] = [];
+    const seenHudOfficers = new Set<OfficerId>();
+    if (me.officerDeck) {
+      for (const slot of OFFICER_SLOTS) {
+        const oid = me.officerDeck[slot];
+        if (!oid || seenHudOfficers.has(oid)) continue;
+        const off = OFFICER_DEFS[oid];
+        if (!off) continue;
+        seenHudOfficers.add(oid);
+        appointedNames.push(`${off.icon} ${loc(off.name, currentLang)}`);
+      }
+    } else if (me.activeOfficerId) {
+      const off = OFFICER_DEFS[me.activeOfficerId];
+      if (off) {
+        appointedNames.push(`${off.icon} ${loc(off.name, currentLang)}`);
+      }
+    }
+    if (appointedNames.length >= 1) {
+      hudOfficerChip.textContent = `${t(currentLang, 'officerHudPrefix')}${appointedNames.join(
+        ' · ',
+      )} (${appointedNames.length}/3)`;
       hudOfficerChip.classList.remove('hidden');
     } else {
       hudOfficerChip.classList.add('hidden');
@@ -6099,7 +6264,7 @@ function renderSeaChartInspector(): void {
   const portRep = me?.kingdomRep?.[port.kingdom] ?? 0;
   const investLv = me?.portInvestments?.[port.id] ?? 0;
   const officerSellBonus =
-    (me?.activeOfficerId ? (OFFICER_DEFS[me.activeOfficerId]?.tradeSellBonus ?? 0) : 0) +
+    (me ? getCombinedOfficerBonuses(me).tradeSellBonus : 0) +
     (me?.activeFigureheadId ? (FIGUREHEAD_DEFS[me.activeFigureheadId]?.tradeSellBonus ?? 0) : 0);
   const portRank = getKingdomRank(portRep);
   const cargoEntries = me

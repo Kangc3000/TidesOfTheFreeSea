@@ -1603,6 +1603,50 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '此筛选条件下尚无副官。',
     en: 'No officers match this filter.',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 21 (v2.1): 3-Slot Officer Bridge Deck & Star Promotion
+  // -------------------------------------------------------------------------
+  officerSlotNavigator: {
+    'zh-TW': '🧭 領航長',
+    'zh-CN': '🧭 领航长',
+    en: '🧭 Navigator',
+  },
+  officerSlotGunner: {
+    'zh-TW': '⚔️ 砲術長',
+    'zh-CN': '⚔️ 炮术长',
+    en: '⚔️ Master Gunner',
+  },
+  officerSlotQuartermaster: {
+    'zh-TW': '⚖️ 大掌櫃',
+    'zh-CN': '⚖️ 大掌柜',
+    en: '⚖️ Quartermaster',
+  },
+  officerSlotEmpty: {
+    'zh-TW': '空席（待任命）',
+    'zh-CN': '空席（待任命）',
+    en: 'Empty Post',
+  },
+  officerPromoteBtn: {
+    'zh-TW': '⬆️ 升星',
+    'zh-CN': '⬆️ 升星',
+    en: '⬆️ Promote',
+  },
+  officerMaxStars: {
+    'zh-TW': '★★★ 滿星巔峰',
+    'zh-CN': '★★★ 满星巅峰',
+    en: '★★★ Max Stars',
+  },
+  officerDeckTitle: {
+    'zh-TW': '⚓ 旗艦艦橋三席（全席加成疊加）',
+    'zh-CN': '⚓ 旗舰舰桥三席（全席加成叠加）',
+    en: '⚓ Flagship Bridge (3 Stacked Posts)',
+  },
+  officerUnassignBtn: {
+    'zh-TW': '卸任',
+    'zh-CN': '卸任',
+    en: 'Remove',
+  },
 };
 
 export function t(
