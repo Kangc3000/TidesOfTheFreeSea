@@ -5783,3 +5783,317 @@ kbd {
   }
 }
 
+/* ==========================================================================
+   Phase 22 (v2.2): Custom Ship Cabins & 10-Ship Catalog Compact Stat Badges
+   ========================================================================== */
+.cabins-section {
+  background: linear-gradient(155deg, rgba(16, 33, 54, 0.88), rgba(6, 17, 30, 0.95));
+  border: 1px solid var(--brass-line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(230, 200, 122, 0.18);
+}
+
+.cabins-section h3,
+.cabins-section-title {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--brass-bright);
+  margin: 0;
+}
+
+.cabins-section p,
+.cabins-section-subtitle {
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--parchment-muted);
+  margin: 0;
+}
+
+/* Active Ship Cabin Slots Strip (1-4 responsive slots) */
+.cabin-slots-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.cabin-slot-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--brass-line);
+  background: linear-gradient(155deg, rgba(14, 34, 54, 0.84), rgba(7, 18, 32, 0.94));
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(243, 234, 216, 0.12);
+  color: var(--parchment);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+.cabin-slot-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--brass-bright);
+}
+
+.cabin-slot-card.is-empty {
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.4);
+  background: rgba(5, 15, 26, 0.58);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.cabin-slot-card.is-filled {
+  border-color: rgba(52, 211, 153, 0.58);
+  background: linear-gradient(155deg, rgba(14, 56, 48, 0.4), rgba(9, 24, 38, 0.94));
+}
+
+.cabin-slot-card.is-selected {
+  border-style: solid;
+  border-color: var(--gold);
+  background: linear-gradient(
+    155deg,
+    rgba(132, 86, 18, 0.46) 0%,
+    rgba(28, 42, 58, 0.92) 55%,
+    rgba(10, 22, 36, 0.96) 100%
+  );
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.42),
+    0 0 20px rgba(251, 191, 36, 0.36),
+    0 0 8px rgba(253, 230, 138, 0.22),
+    inset 0 1px 0 rgba(254, 243, 199, 0.4);
+}
+
+.cabin-slot-label,
+.cabin-slot-index {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--brass-bright);
+  line-height: 1.2;
+}
+
+.cabin-slot-card.is-selected .cabin-slot-label,
+.cabin-slot-card.is-selected .cabin-slot-index {
+  color: #fef08a;
+}
+
+.cabin-slot-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fff6e3;
+  line-height: 1.3;
+}
+
+.cabin-slot-card.is-empty .cabin-slot-name {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(167, 184, 198, 0.78);
+}
+
+.cabin-slot-perk {
+  font-size: 11px;
+  font-weight: 700;
+  color: #a7f3d0;
+  line-height: 1.3;
+}
+
+.cabin-slot-card.is-selected .cabin-slot-perk {
+  color: #fde68a;
+}
+
+/* 6 Cabin Modules Catalog (3-col desktop / 2-col tablet / 1-col mobile) */
+.cabin-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.cabin-module-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  border: 1.5px solid var(--brass-line);
+  background: linear-gradient(
+    155deg,
+    rgba(16, 36, 56, 0.86) 0%,
+    rgba(9, 23, 39, 0.92) 60%,
+    rgba(14, 22, 32, 0.95) 100%
+  );
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(243, 234, 216, 0.14);
+  transition: transform 150ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.cabin-module-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--brass-bright);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(254, 243, 199, 0.22);
+}
+
+.cabin-module-card.is-installed {
+  border-color: rgba(52, 211, 153, 0.68);
+  background: linear-gradient(155deg, rgba(14, 58, 48, 0.42), rgba(9, 23, 39, 0.94));
+}
+
+.cabin-module-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cabin-module-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cabin-module-icon {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  background: radial-gradient(circle at 35% 30%, rgba(230, 200, 122, 0.26), rgba(7, 20, 34, 0.92));
+  border: 1px solid rgba(230, 200, 122, 0.52);
+}
+
+.cabin-module-name {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff6e3;
+  line-height: 1.25;
+}
+
+.cabin-module-desc {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--parchment-muted);
+  margin: 0;
+}
+
+.cabin-module-perk {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(200, 159, 84, 0.16);
+  border: 1px solid rgba(230, 200, 122, 0.5);
+}
+
+.cabin-module-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 7px;
+  border-top: 1px solid rgba(200, 159, 84, 0.22);
+}
+
+@media (max-width: 960px) {
+  .cabin-catalog-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .cabins-section {
+    padding: 12px;
+  }
+
+  .cabin-slots-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .cabin-catalog-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 400px) {
+  .cabin-slots-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Compact Stat Badges for the 10-Ship Catalog */
+.shipyard-class-list {
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+.ship-card {
+  padding: 11px 13px;
+  gap: 8px;
+}
+
+.ship-stat-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.ship-stat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #f3ead8;
+  background: rgba(6, 18, 32, 0.78);
+  border: 1px solid rgba(200, 159, 84, 0.36);
+  white-space: nowrap;
+}
+
+.ship-stat-badge.is-highlight {
+  color: #fde68a;
+  background: rgba(200, 159, 84, 0.16);
+  border-color: rgba(230, 200, 122, 0.56);
+}
+
+.ship-card.current .ship-stat-badge {
+  border-color: rgba(52, 211, 153, 0.42);
+  background: rgba(7, 32, 30, 0.72);
+}
+

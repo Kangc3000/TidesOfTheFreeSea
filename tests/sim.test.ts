@@ -28,10 +28,12 @@ import {
   findNearestDockablePort,
   findNearestWater,
   fireBroadside,
+  getCombinedCabinBonuses,
   getCombinedOfficerBonuses,
   getFormationModifiers,
   getOfficerPromoteCost,
   getOfficerStarMultiplier,
+  getShipCrewCap,
   getTimePhase,
   repairHullCost,
   serializeWorld,
@@ -46,6 +48,8 @@ import {
 } from '../src/shared/fantatopiaMap';
 import type { WeatherKind } from '../src/shared/types';
 import {
+  CABIN_DEFS,
+  CABIN_LIST,
   ESCORT_DEFS,
   FIGUREHEAD_DEFS,
   FIGUREHEAD_LIST,
@@ -65,6 +69,8 @@ import {
   QUEST_BY_ID,
   SEA_WONDER_BY_ID,
   SEA_WONDERS,
+  SHIP_CLASS_ORDER,
+  SHIP_CLASSES,
   STARTER_TREASURY,
   STORY_CHAIN_BY_ID,
   STORY_CHAINS,
@@ -3364,6 +3370,200 @@ function testOfficerStarPromotionScaling(): void {
   });
 }
 
+function testTenShipClassesDefinitionsAndPurchase(): void {
+  assert.strictEqual(SHIP_CLASS_ORDER.length, 10, 'Expected exactly 10 canonical ship classes');
+  assert.strictEqual(
+    Object.keys(SHIP_CLASSES).length,
+    10,
+    'SHIP_CLASSES must define all 10 ship classes',
+  );
+
+  const statSignatures = new Set<string>();
+  for (const id of SHIP_CLASS_ORDER) {
+    const def = SHIP_CLASSES[id];
+    assert.ok(def, `Missing ShipClassDef for ${id}`);
+    assert.ok(
+      def.name['zh-TW'] && def.name['zh-CN'] && def.name.en,
+      `Ship class ${id} must have trilingual name`,
+    );
+    assert.ok(
+      def.blurb['zh-TW'] && def.blurb['zh-CN'] && def.blurb.en,
+      `Ship class ${id} must have trilingual blurb`,
+    );
+    assert.ok(
+      Number.isInteger(def.cabinSlots) && def.cabinSlots >= 1 && def.cabinSlots <= 4,
+      `Ship class ${id} must have valid cabinSlots 1..4, got ${def.cabinSlots}`,
+    );
+    const sig = `${def.maxHp}:${def.cargoCap}:${def.crewCap}:${def.baseSpeed}:${def.cannonsPerSide}:${def.cost}`;
+    assert.strictEqual(
+      statSignatures.has(sig),
+      false,
+      `Ship class ${id} must have distinct stats`,
+    );
+    statSignatures.add(sig);
+  }
+
+  const world = createWorld(0);
+  world.ships.clear();
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+  const dockPos = findNearestWater(jinding.x + 100, jinding.z);
+
+  const ship = createShip({
+    id: 'p-ten-ships',
+    name: 'ImperialAdmiral',
+    color: '#c9962a',
+    x: dockPos.x,
+    z: dockPos.z,
+    treasuryGold: 5000,
+  });
+  world.ships.set(ship.id, ship);
+  stepSimulation(world, 0.05);
+  assert.strictEqual(ship.dockedPortId, 'jinding');
+
+  const buyRes = applyPortAction(world, ship, {
+    action: 'buy_ship',
+    shipClass: 'dragon_dreadnought',
+  });
+  assert.strictEqual(buyRes.ok, true, `buy_ship dragon_dreadnought failed: ${buyRes.error}`);
+  assert.strictEqual(ship.shipClass, 'dragon_dreadnought');
+  assert.strictEqual(SHIP_CLASSES[ship.shipClass].cannonsPerSide, 7);
+  assert.strictEqual(ship.maxHp, 520);
+  assert.strictEqual(ship.hp, 520);
+  assert.strictEqual(ship.crewCap, 5);
+  assert.strictEqual(getShipCrewCap(ship), 5);
+  assert.strictEqual(SHIP_CLASSES[ship.shipClass].cabinSlots, 4);
+  assert.strictEqual(ship.treasuryGold, 5000 - 4500);
+
+  // Verify broadside fires 7 cannonballs per side on dragon_dreadnought
+  ship.inSafeHarbor = false;
+  world.projectiles = [];
+  assert.strictEqual(fireBroadside(world, ship, 'starboard'), true);
+  assert.strictEqual(
+    world.projectiles.length,
+    7,
+    'dragon_dreadnought broadside must fire 7 projectiles per side',
+  );
+}
+
+function testShipCabinsInstallAndStackingPerks(): void {
+  assert.strictEqual(CABIN_LIST.length, 6, 'Expected exactly 6 functional ship cabins');
+  for (const c of CABIN_LIST) {
+    assert.strictEqual(c.cost, 120, `Cabin ${c.id} must cost 120 taels`);
+    assert.ok(c.name['zh-TW'] && c.name['zh-CN'] && c.name.en, `Cabin ${c.id} trilingual name`);
+    assert.ok(c.desc['zh-TW'] && c.desc['zh-CN'] && c.desc.en, `Cabin ${c.id} trilingual desc`);
+    assert.ok(
+      c.perkLabel['zh-TW'] && c.perkLabel['zh-CN'] && c.perkLabel.en,
+      `Cabin ${c.id} trilingual perkLabel`,
+    );
+  }
+
+  const world = createWorld(0);
+  world.ships.clear();
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+  const dockPos = findNearestWater(jinding.x + 100, jinding.z);
+
+  const ship = createShip({
+    id: 'p-cabins',
+    name: 'MasterShipwright',
+    color: '#236ea8',
+    shipClass: 'dragon_dreadnought',
+    x: dockPos.x,
+    z: dockPos.z,
+    treasuryGold: 1000,
+  });
+  world.ships.set(ship.id, ship);
+  stepSimulation(world, 0.05);
+  assert.strictEqual(ship.dockedPortId, 'jinding');
+
+  const baseCargo = ship.cargoCap; // 38
+  const baseMaxHp = ship.maxHp; // 520
+  const baseCrewCap = getShipCrewCap(ship); // 5
+  const baseCannonDmg = cannonDamageForShip(ship); // 16
+
+  // Slot 0: cargo_hold (+10 cargo, -120 silver)
+  const r0 = applyPortAction(world, ship, {
+    action: 'install_cabin',
+    cabinSlotIndex: 0,
+    cabinId: 'cargo_hold',
+  });
+  assert.strictEqual(r0.ok, true, `install cargo_hold failed: ${r0.error}`);
+  assert.strictEqual(ship.treasuryGold, 1000 - CABIN_DEFS.cargo_hold.cost);
+  assert.strictEqual(ship.cargoCap, baseCargo + 10);
+
+  // Slot 1: armor_bulkhead (+35 maxHp, +6% dmgReduction, -120 silver)
+  const r1 = applyPortAction(world, ship, {
+    action: 'install_cabin',
+    cabinSlotIndex: 1,
+    cabinId: 'armor_bulkhead',
+  });
+  assert.strictEqual(r1.ok, true, `install armor_bulkhead failed: ${r1.error}`);
+  assert.strictEqual(ship.treasuryGold, 1000 - 240);
+  assert.strictEqual(ship.maxHp, baseMaxHp + 35);
+  assert.strictEqual(ship.hp, baseMaxHp + 35, 'Installing armor_bulkhead must heal gained maxHp delta');
+
+  // Slot 2: crew_quarters (+1 crewCap, +15% plunder, -120 silver)
+  const r2 = applyPortAction(world, ship, {
+    action: 'install_cabin',
+    cabinSlotIndex: 2,
+    cabinId: 'crew_quarters',
+  });
+  assert.strictEqual(r2.ok, true, `install crew_quarters failed: ${r2.error}`);
+  assert.strictEqual(ship.treasuryGold, 1000 - 360);
+  assert.strictEqual(getShipCrewCap(ship), baseCrewCap + 1);
+  assert.strictEqual(ship.crewCap, baseCrewCap + 1);
+
+  // Slot 3: gun_deck (+12% cannonDmg, +8% reload, -120 silver)
+  const r3 = applyPortAction(world, ship, {
+    action: 'install_cabin',
+    cabinSlotIndex: 3,
+    cabinId: 'gun_deck',
+  });
+  assert.strictEqual(r3.ok, true, `install gun_deck failed: ${r3.error}`);
+  assert.strictEqual(ship.treasuryGold, 1000 - 480);
+  assert.strictEqual(
+    cannonDamageForShip(ship),
+    Math.round(baseCannonDmg * 1.12),
+    'gun_deck cabin must increase cannon damage by +12%',
+  );
+
+  // Verify combined cabin bonuses
+  const bonuses = getCombinedCabinBonuses(ship.shipCabins);
+  assert.strictEqual(bonuses.cargoBonus, 10);
+  assert.strictEqual(bonuses.maxHpBonus, 35);
+  assert.strictEqual(bonuses.crewCapBonus, 1);
+  assert.ok(Math.abs(bonuses.cannonDmgBonus - 0.12) < 1e-9);
+  assert.ok(Math.abs(bonuses.reloadBonus - 0.08) < 1e-9);
+  assert.ok(Math.abs(bonuses.dmgReduction - 0.06) < 1e-9);
+  assert.ok(Math.abs(bonuses.plunderBonus - 0.15) < 1e-9);
+
+  // Enforce cabinSlots cap (4 slots on dragon_dreadnought -> index 4 or omitted must fail)
+  const rOverIdx = applyPortAction(world, ship, {
+    action: 'install_cabin',
+    cabinSlotIndex: 4,
+    cabinId: 'crows_nest',
+  });
+  assert.strictEqual(rOverIdx.ok, false, 'Installing beyond cabinSlots cap must fail');
+
+  const rOverAppend = applyPortAction(world, ship, {
+    action: 'install_cabin',
+    cabinId: 'crows_nest',
+  });
+  assert.strictEqual(rOverAppend.ok, false, 'Appending when all cabinSlots are full must fail');
+
+  // Verify serializeWorld preserves shipCabins
+  const snap = serializeWorld(world, []);
+  const serialized = snap.ships.find((s) => s.id === ship.id);
+  assert.ok(serialized, 'Serialized ship must exist');
+  assert.deepStrictEqual(serialized.shipCabins, [
+    'cargo_hold',
+    'armor_bulkhead',
+    'crew_quarters',
+    'gun_deck',
+  ]);
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -3404,4 +3604,6 @@ testFigureheadTradeAndSpeedPerks();
 testSixtyOfficerRosterIntegrityAndQuestGating();
 testOfficerThreeSlotDeckStacking();
 testOfficerStarPromotionScaling();
-console.log('ALL_SIM_TESTS_PASSED (40/40)');
+testTenShipClassesDefinitionsAndPurchase();
+testShipCabinsInstallAndStackingPerks();
+console.log('ALL_SIM_TESTS_PASSED (42/42)');

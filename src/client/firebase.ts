@@ -25,6 +25,7 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type {
+  CabinId,
   CaptainExtendedSave,
   CaptainProfileData,
   CrewId,
@@ -37,6 +38,7 @@ import type {
   ShipClassId,
 } from '../shared/types';
 import {
+  CABIN_DEFS,
   CREW_DEFS,
   ESCORT_DEFS,
   FIGUREHEAD_DEFS,
@@ -265,6 +267,20 @@ export function sanitizeActiveFigureheadId(
   return owned.includes(raw) ? raw : null;
 }
 
+export function isCabinId(raw: unknown): raw is CabinId {
+  return (
+    typeof raw === 'string' &&
+    Object.prototype.hasOwnProperty.call(CABIN_DEFS, raw)
+  );
+}
+
+export function sanitizeShipCabins(raw: unknown, shipClass: ShipClassId): CabinId[] {
+  if (!Array.isArray(raw)) return [];
+  const maxSlots = SHIP_CLASSES[shipClass]?.cabinSlots ?? 0;
+  if (maxSlots <= 0) return [];
+  return raw.filter(isCabinId).slice(0, maxSlots);
+}
+
 export function sanitizePortInvestments(raw: unknown): Record<string, number> {
   const result: Record<string, number> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -306,6 +322,7 @@ export function defaultCaptainExtendedSave(): CaptainExtendedSave {
     officerStars: {},
     ownedFigureheads: [],
     activeFigureheadId: null,
+    shipCabins: [],
     escorts: [],
     kingdomRep: createDefaultKingdomRep(),
     storyProgress: {},
@@ -331,6 +348,12 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
       ? (rawClass as ShipClassId)
       : 'skiff';
 
+  const shipCabins = sanitizeShipCabins(d.shipCabins, shipClass);
+  const extraCrewCap = shipCabins.reduce(
+    (sum, id) => sum + (CABIN_DEFS[id]?.crewCapBonus ?? 0),
+    0
+  );
+
   const cargoItems: Record<string, number> = {};
   if (d.cargoItems && typeof d.cargoItems === 'object' && !Array.isArray(d.cargoItems)) {
     for (const [k, v] of Object.entries(d.cargoItems as Record<string, unknown>)) {
@@ -349,7 +372,7 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
           (c): c is CrewId =>
             typeof c === 'string' && Object.prototype.hasOwnProperty.call(CREW_DEFS, c)
         ) as CrewId[]
-      ).slice(0, SHIP_CLASSES[shipClass].crewCap)
+      ).slice(0, SHIP_CLASSES[shipClass].crewCap + extraCrewCap)
     : [];
 
   const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
@@ -447,6 +470,7 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
     officerStars,
     ownedFigureheads,
     activeFigureheadId,
+    shipCabins,
     escorts,
     kingdomRep,
     storyProgress,
@@ -567,6 +591,7 @@ export async function ensureCaptainProfile(
         officerStars: {},
         ownedFigureheads: [],
         activeFigureheadId: null,
+        shipCabins: [],
         portInvestments: {},
       };
     }
@@ -577,6 +602,7 @@ export async function ensureCaptainProfile(
     const officerStars = sanitizeOfficerStars(d.officerStars, recruitedOfficers);
     const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
     const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
+    const shipCabins = Array.isArray(d.shipCabins) ? d.shipCabins.filter(isCabinId) : [];
     const portInvestments = sanitizePortInvestments(d.portInvestments);
     return {
       uid: String(d.uid ?? user.uid),
@@ -594,6 +620,7 @@ export async function ensureCaptainProfile(
       officerStars,
       ownedFigureheads,
       activeFigureheadId,
+      shipCabins,
       portInvestments,
     };
   } catch (err) {
@@ -648,6 +675,7 @@ export function subscribeLeaderboard(
         const officerStars = sanitizeOfficerStars(d.officerStars, recruitedOfficers);
         const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
         const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
+        const shipCabins = Array.isArray(d.shipCabins) ? d.shipCabins.filter(isCabinId) : [];
         const portInvestments = sanitizePortInvestments(d.portInvestments);
         const hasDeckOfficer = Boolean(
           officerDeck.navigator || officerDeck.gunner || officerDeck.quartermaster
@@ -668,6 +696,7 @@ export function subscribeLeaderboard(
           ...(Object.keys(officerStars).length > 0 ? { officerStars } : {}),
           ...(ownedFigureheads.length > 0 ? { ownedFigureheads } : {}),
           ...(activeFigureheadId ? { activeFigureheadId } : {}),
+          ...(shipCabins.length > 0 ? { shipCabins } : {}),
           ...(Object.keys(portInvestments).length > 0 ? { portInvestments } : {}),
         };
       });

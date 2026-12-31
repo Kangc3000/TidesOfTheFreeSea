@@ -13,12 +13,15 @@ import {
   clampNumber,
   createShip,
   createWorld,
+  getCombinedCabinBonuses,
   getShipCargoCapacity,
+  getShipCrewCap,
   maxHpForShip,
   serializeWorld,
   stepSimulation,
 } from '../shared/sim';
 import type {
+  CabinId,
   CaptainExtendedSave,
   CaptainProfileData,
   CrewId,
@@ -36,6 +39,7 @@ import type {
   WorldEvent,
 } from '../shared/types';
 import {
+  CABIN_DEFS,
   CREW_DEFS,
   ESCORT_DEFS,
   FIGUREHEAD_DEFS,
@@ -205,6 +209,20 @@ function sanitizeActiveFigureheadId(
   return owned.includes(raw) ? raw : null;
 }
 
+function isCabinId(raw: unknown): raw is CabinId {
+  return (
+    typeof raw === 'string' &&
+    Object.prototype.hasOwnProperty.call(CABIN_DEFS, raw)
+  );
+}
+
+function sanitizeShipCabins(raw: unknown, shipClass: ShipClassId): CabinId[] {
+  if (!Array.isArray(raw)) return [];
+  const maxSlots = SHIP_CLASSES[shipClass]?.cabinSlots ?? 0;
+  if (maxSlots <= 0) return [];
+  return raw.filter(isCabinId).slice(0, maxSlots);
+}
+
 function sanitizePortInvestments(raw: unknown): Record<string, number> {
   const result: Record<string, number> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -284,6 +302,7 @@ async function loadOrCreateCaptainDoc(
       officerStars: {},
       ownedFigureheads: [],
       activeFigureheadId: null,
+      shipCabins: [],
       portInvestments: {},
     };
   }
@@ -294,6 +313,7 @@ async function loadOrCreateCaptainDoc(
   const officerStars = sanitizeOfficerStars(d.officerStars, recruitedOfficers);
   const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
   const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
+  const shipCabins = Array.isArray(d.shipCabins) ? d.shipCabins.filter(isCabinId) : [];
   const portInvestments = sanitizePortInvestments(d.portInvestments);
   return {
     uid,
@@ -311,6 +331,7 @@ async function loadOrCreateCaptainDoc(
     officerStars,
     ownedFigureheads,
     activeFigureheadId,
+    shipCabins,
     portInvestments,
   };
 }
@@ -326,6 +347,7 @@ function defaultExtendedSave(): CaptainExtendedSave {
     officerStars: {},
     ownedFigureheads: [],
     activeFigureheadId: null,
+    shipCabins: [],
     escorts: [],
     kingdomRep: createDefaultKingdomRep(),
     storyProgress: {},
@@ -353,6 +375,8 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
       ? (rawClass as ShipClassId)
       : 'skiff';
 
+  const shipCabins = sanitizeShipCabins(d.shipCabins, shipClass);
+
   const cargoItems: Record<string, number> = {};
   if (d.cargoItems && typeof d.cargoItems === 'object' && !Array.isArray(d.cargoItems)) {
     for (const [k, v] of Object.entries(d.cargoItems as Record<string, unknown>)) {
@@ -371,7 +395,7 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
           (c): c is CrewId =>
             typeof c === 'string' && Object.prototype.hasOwnProperty.call(CREW_DEFS, c)
         ) as CrewId[]
-      ).slice(0, SHIP_CLASSES[shipClass].crewCap)
+      ).slice(0, SHIP_CLASSES[shipClass].crewCap + getCombinedCabinBonuses(shipCabins).crewCapBonus)
     : [];
 
   const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
@@ -469,6 +493,7 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
     officerStars,
     ownedFigureheads,
     activeFigureheadId,
+    shipCabins,
     escorts,
     kingdomRep,
     storyProgress,
@@ -491,6 +516,7 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
     const officerStars = sanitizeOfficerStars(ship.officerStars, recruitedOfficers);
     const ownedFigureheads = sanitizeOwnedFigureheads(ship.ownedFigureheads);
     const activeFigureheadId = sanitizeActiveFigureheadId(ship.activeFigureheadId, ownedFigureheads);
+    const shipCabins = sanitizeShipCabins(ship.shipCabins, ship.shipClass);
     const portInvestments = sanitizePortInvestments(ship.portInvestments);
     const completedQuests = sanitizeCompletedQuests(ship.completedQuests);
     const payload: CaptainExtendedSave = {
@@ -503,6 +529,7 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
       officerStars,
       ownedFigureheads,
       activeFigureheadId,
+      shipCabins,
       escorts: [...ship.escorts],
       kingdomRep: { ...ship.kingdomRep },
       storyProgress: { ...ship.storyProgress },
@@ -537,6 +564,7 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
   const officerStars = sanitizeOfficerStars(ext.officerStars, recruitedOfficers);
   const ownedFigureheads = sanitizeOwnedFigureheads(ext.ownedFigureheads);
   const activeFigureheadId = sanitizeActiveFigureheadId(ext.activeFigureheadId, ownedFigureheads);
+  const shipCabins = sanitizeShipCabins(ext.shipCabins, cls);
   const escorts: EscortKind[] = Array.isArray(ext.escorts)
     ? ext.escorts
         .filter((e): e is EscortKind => e === 'trade_escort' || e === 'war_escort')
@@ -576,17 +604,18 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
   ship.officerStars = officerStars;
   ship.ownedFigureheads = ownedFigureheads;
   ship.activeFigureheadId = activeFigureheadId;
+  ship.shipCabins = shipCabins;
   ship.cargoCap = getShipCargoCapacity(ship);
-  ship.crewCap = def.crewCap;
+  ship.crewCap = getShipCrewCap(ship);
   ship.cargoItems = { ...ext.cargoItems };
-  ship.crew = [...ext.crew];
+  ship.crew = [...ext.crew].slice(0, ship.crewCap);
   ship.sectSkill = ext.sectSkill;
   ship.learnedSkills = [...ext.learnedSkills];
   ship.discoveries = [...ext.discoveries];
   ship.completedQuests = sanitizeCompletedQuests(ext.completedQuests);
   ship.visitedEvents = [...ext.visitedEvents];
   ship.demonCores = ext.demonCores;
-  ship.maxHp = maxHpForShip(cls, ship.hullUpgrade, activeFigureheadId);
+  ship.maxHp = maxHpForShip(cls, ship.hullUpgrade, activeFigureheadId, shipCabins);
   ship.hp = Math.min(ship.maxHp, ship.hp || ship.maxHp);
 }
 
@@ -675,6 +704,7 @@ app.post('/api/captain/sync', async (req, res) => {
         officerStars: ext.officerStars ?? {},
         ownedFigureheads: ext.ownedFigureheads ?? [],
         activeFigureheadId: ext.activeFigureheadId ?? null,
+        shipCabins: ext.shipCabins ?? [],
         portInvestments: ext.portInvestments ?? {},
       },
       extended: ext,
@@ -808,6 +838,12 @@ wss.on('connection', (ws) => {
         msg.activeFigureheadId,
         joinFigureheads
       );
+      const joinShipClass: ShipClassId =
+        typeof msg.shipClass === 'string' &&
+        Object.prototype.hasOwnProperty.call(SHIP_CLASSES, msg.shipClass)
+          ? (msg.shipClass as ShipClassId)
+          : 'skiff';
+      const joinCabins = sanitizeShipCabins(msg.shipCabins, joinShipClass);
       const joinPortInvestments = sanitizePortInvestments(msg.portInvestments);
       const joinCompletedQuests = sanitizeCompletedQuests(msg.completedQuests);
       const existingId = shipIdBySocket.get(ws);
@@ -833,7 +869,12 @@ wss.on('connection', (ws) => {
               ship.cannonUpgrade = p.cannonLevel;
               ship.sailUpgrade = p.sailLevel;
               applyExtendedSaveToShip(ship, ext);
-              ship.maxHp = maxHpForShip(ship.shipClass, p.hullLevel, ship.activeFigureheadId);
+              ship.maxHp = maxHpForShip(
+                ship.shipClass,
+                p.hullLevel,
+                ship.activeFigureheadId,
+                ship.shipCabins
+              );
               ship.hp = ship.maxHp;
             } catch (err) {
               console.warn('Join auth hydrate warning:', (err as Error).message);
@@ -847,6 +888,7 @@ wss.on('connection', (ws) => {
             msg.officerStars !== undefined ||
             msg.ownedFigureheads !== undefined ||
             msg.activeFigureheadId !== undefined ||
+            msg.shipCabins !== undefined ||
             msg.portInvestments !== undefined ||
             msg.completedQuests !== undefined)
         ) {
@@ -904,10 +946,24 @@ wss.on('connection', (ws) => {
               ship.maxHp = maxHpForShip(
                 ship.shipClass,
                 ship.hullUpgrade,
-                ship.activeFigureheadId
+                ship.activeFigureheadId,
+                ship.shipCabins
               );
               ship.hp = Math.min(ship.maxHp, ship.hp);
             }
+          }
+          if (msg.shipCabins !== undefined) {
+            ship.shipCabins = sanitizeShipCabins(msg.shipCabins, ship.shipClass);
+            ship.cargoCap = getShipCargoCapacity(ship);
+            ship.crewCap = getShipCrewCap(ship);
+            ship.crew = ship.crew.slice(0, ship.crewCap);
+            ship.maxHp = maxHpForShip(
+              ship.shipClass,
+              ship.hullUpgrade,
+              ship.activeFigureheadId,
+              ship.shipCabins
+            );
+            ship.hp = Math.min(ship.maxHp, ship.hp);
           }
           if (msg.portInvestments !== undefined) {
             const mergedInvestments = sanitizePortInvestments(ship.portInvestments);
@@ -985,6 +1041,7 @@ wss.on('connection', (ws) => {
         officerStars: joinOfficerStars,
         ownedFigureheads: joinFigureheads,
         activeFigureheadId: joinActiveFigurehead,
+        shipCabins: joinCabins,
         portInvestments: joinPortInvestments,
         completedQuests: joinCompletedQuests,
       });
@@ -1097,6 +1154,31 @@ wss.on('connection', (ws) => {
         });
         return;
       }
+      if (payload.action === 'install_cabin') {
+        if (!isCabinId(payload.cabinId)) {
+          sendJson(ws, {
+            type: 'port_action_result',
+            action: payload.action,
+            ok: false,
+            error: 'Unknown ship cabin module.',
+          });
+          return;
+        }
+        if (payload.cabinSlotIndex !== undefined) {
+          const slotIdx = Number(payload.cabinSlotIndex);
+          const maxSlots = SHIP_CLASSES[ship.shipClass]?.cabinSlots ?? 0;
+          if (!Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= maxSlots) {
+            sendJson(ws, {
+              type: 'port_action_result',
+              action: payload.action,
+              ok: false,
+              error: 'Invalid cabin slot index.',
+            });
+            return;
+          }
+          payload.cabinSlotIndex = slotIdx;
+        }
+      }
       const result = applyPortAction(world, ship, payload);
       if (result.event) {
         world.pendingEvents.push(result.event);
@@ -1139,12 +1221,14 @@ async function createOrRefreshPlayer(opts: {
   name: unknown;
   color: unknown;
   idToken: unknown;
+  shipClass?: unknown;
   recruitedOfficers?: unknown;
   activeOfficerId?: unknown;
   officerDeck?: unknown;
   officerStars?: unknown;
   ownedFigureheads?: unknown;
   activeFigureheadId?: unknown;
+  shipCabins?: unknown;
   portInvestments?: unknown;
   completedQuests?: unknown;
 }): Promise<ShipState> {
@@ -1161,6 +1245,12 @@ async function createOrRefreshPlayer(opts: {
     opts.activeFigureheadId,
     joinFigureheads
   );
+  const joinShipClass: ShipClassId =
+    typeof opts.shipClass === 'string' &&
+    Object.prototype.hasOwnProperty.call(SHIP_CLASSES, opts.shipClass)
+      ? (opts.shipClass as ShipClassId)
+      : 'skiff';
+  const joinCabins = sanitizeShipCabins(opts.shipCabins, joinShipClass);
   const joinPortInvestments = sanitizePortInvestments(opts.portInvestments);
   const joinCompletedQuests = sanitizeCompletedQuests(opts.completedQuests);
   if (opts.existingId && world.ships.has(opts.existingId)) {
@@ -1185,7 +1275,12 @@ async function createOrRefreshPlayer(opts: {
           ship.cannonUpgrade = p.cannonLevel;
           ship.sailUpgrade = p.sailLevel;
           applyExtendedSaveToShip(ship, ext);
-          ship.maxHp = maxHpForShip(ship.shipClass, p.hullLevel, ship.activeFigureheadId);
+          ship.maxHp = maxHpForShip(
+            ship.shipClass,
+            p.hullLevel,
+            ship.activeFigureheadId,
+            ship.shipCabins
+          );
           ship.hp = ship.maxHp;
         } catch (err) {
           console.warn('Auth hydrate warning:', (err as Error).message);
@@ -1199,6 +1294,7 @@ async function createOrRefreshPlayer(opts: {
         opts.officerStars !== undefined ||
         opts.ownedFigureheads !== undefined ||
         opts.activeFigureheadId !== undefined ||
+        opts.shipCabins !== undefined ||
         opts.portInvestments !== undefined ||
         opts.completedQuests !== undefined)
     ) {
@@ -1256,10 +1352,24 @@ async function createOrRefreshPlayer(opts: {
           ship.maxHp = maxHpForShip(
             ship.shipClass,
             ship.hullUpgrade,
-            ship.activeFigureheadId
+            ship.activeFigureheadId,
+            ship.shipCabins
           );
           ship.hp = Math.min(ship.maxHp, ship.hp);
         }
+      }
+      if (opts.shipCabins !== undefined) {
+        ship.shipCabins = sanitizeShipCabins(opts.shipCabins, ship.shipClass);
+        ship.cargoCap = getShipCargoCapacity(ship);
+        ship.crewCap = getShipCrewCap(ship);
+        ship.crew = ship.crew.slice(0, ship.crewCap);
+        ship.maxHp = maxHpForShip(
+          ship.shipClass,
+          ship.hullUpgrade,
+          ship.activeFigureheadId,
+          ship.shipCabins
+        );
+        ship.hp = Math.min(ship.maxHp, ship.hp);
       }
       if (opts.portInvestments !== undefined) {
         const mergedInvestments = sanitizePortInvestments(ship.portInvestments);
@@ -1336,6 +1446,7 @@ async function createOrRefreshPlayer(opts: {
     officerStars: joinOfficerStars,
     ownedFigureheads: joinFigureheads,
     activeFigureheadId: joinActiveFigurehead,
+    shipCabins: joinCabins,
     portInvestments: joinPortInvestments,
     completedQuests: joinCompletedQuests,
   });
@@ -1387,12 +1498,14 @@ app.post('/api/mp/join', async (req, res) => {
       name: req.body?.name,
       color: req.body?.color,
       idToken: req.body?.idToken,
+      shipClass: req.body?.shipClass,
       recruitedOfficers: req.body?.recruitedOfficers,
       activeOfficerId: req.body?.activeOfficerId,
       officerDeck: req.body?.officerDeck,
       officerStars: req.body?.officerStars,
       ownedFigureheads: req.body?.ownedFigureheads,
       activeFigureheadId: req.body?.activeFigureheadId,
+      shipCabins: req.body?.shipCabins,
       portInvestments: req.body?.portInvestments,
       completedQuests: req.body?.completedQuests,
     });
@@ -1496,6 +1609,21 @@ app.post('/api/mp/action', (req, res) => {
   ) {
     res.status(400).json({ ok: false, error: 'Unknown ship figurehead.' });
     return;
+  }
+  if (payload.action === 'install_cabin') {
+    if (!isCabinId(payload.cabinId)) {
+      res.status(400).json({ ok: false, error: 'Unknown ship cabin module.' });
+      return;
+    }
+    if (payload.cabinSlotIndex !== undefined) {
+      const slotIdx = Number(payload.cabinSlotIndex);
+      const maxSlots = SHIP_CLASSES[ship.shipClass]?.cabinSlots ?? 0;
+      if (!Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= maxSlots) {
+        res.status(400).json({ ok: false, error: 'Invalid cabin slot index.' });
+        return;
+      }
+      payload.cabinSlotIndex = slotIdx;
+    }
   }
   httpLastSeen.set(playerId, Date.now());
   const result = applyPortAction(world, ship, payload);

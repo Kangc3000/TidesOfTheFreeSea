@@ -2,6 +2,7 @@ import type {
   ActiveTreasureMap,
   AmmoType,
   BroadsideSide,
+  CabinId,
   ChestState,
   CrewId,
   EscortKind,
@@ -32,6 +33,7 @@ import type {
   WorldState,
 } from './types';
 import {
+  CABIN_DEFS,
   CANON_AI_FLEET,
   type CanonAiShipDef,
   CREW_DEFS,
@@ -219,6 +221,7 @@ export interface CreateShipOptions {
   officerStars?: Record<string, number>;
   ownedFigureheads?: FigureheadId[];
   activeFigureheadId?: FigureheadId | null;
+  shipCabins?: CabinId[];
   escorts?: EscortKind[];
   formation?: FleetFormation;
   sectSkill?: SectSkillId | null;
@@ -556,12 +559,66 @@ export function getActiveFigurehead(
   return FIGUREHEAD_DEFS[ship.activeFigureheadId] ?? null;
 }
 
+export interface CombinedCabinBonuses {
+  cargoBonus: number;
+  cannonDmgBonus: number;
+  reloadBonus: number;
+  crewCapBonus: number;
+  plunderBonus: number;
+  maxHpBonus: number;
+  dmgReduction: number;
+  regenPerSec: number;
+  braceHealBonus: number;
+  speedBonus: number;
+  skillCdBonus: number;
+}
+
+export function getCombinedCabinBonuses(cabins?: CabinId[]): CombinedCabinBonuses {
+  const totals: CombinedCabinBonuses = {
+    cargoBonus: 0,
+    cannonDmgBonus: 0,
+    reloadBonus: 0,
+    crewCapBonus: 0,
+    plunderBonus: 0,
+    maxHpBonus: 0,
+    dmgReduction: 0,
+    regenPerSec: 0,
+    braceHealBonus: 0,
+    speedBonus: 0,
+    skillCdBonus: 0,
+  };
+  if (!cabins || cabins.length === 0) return totals;
+  for (const id of cabins) {
+    const def = CABIN_DEFS[id];
+    if (!def) continue;
+    if (def.cargoBonus) totals.cargoBonus += def.cargoBonus;
+    if (def.cannonDmgBonus) totals.cannonDmgBonus += def.cannonDmgBonus;
+    if (def.reloadBonus) totals.reloadBonus += def.reloadBonus;
+    if (def.crewCapBonus) totals.crewCapBonus += def.crewCapBonus;
+    if (def.plunderBonus) totals.plunderBonus += def.plunderBonus;
+    if (def.maxHpBonus) totals.maxHpBonus += def.maxHpBonus;
+    if (def.dmgReduction) totals.dmgReduction += def.dmgReduction;
+    if (def.regenPerSec) totals.regenPerSec += def.regenPerSec;
+    if (def.braceHealBonus) totals.braceHealBonus += def.braceHealBonus;
+    if (def.speedBonus) totals.speedBonus += def.speedBonus;
+    if (def.skillCdBonus) totals.skillCdBonus += def.skillCdBonus;
+  }
+  return totals;
+}
+
+export function getShipCrewCap(
+  ship: Pick<ShipState | SerializedShip, 'shipClass' | 'shipCabins'>,
+): number {
+  return SHIP_CLASSES[ship.shipClass].crewCap + getCombinedCabinBonuses(ship.shipCabins).crewCapBonus;
+}
+
 export function cargoCapForShip(
   shipClass: ShipClassId,
   escorts: EscortKind[] = [],
   activeOfficerId: OfficerId | null = null,
   officerDeck?: OfficerDeck,
   officerStars?: Record<string, number>,
+  shipCabins?: CabinId[],
 ): number {
   const base = SHIP_CLASSES[shipClass].cargoCap;
   let bonus = 0;
@@ -575,12 +632,13 @@ export function cargoCapForShip(
     officerStars,
   });
   bonus += officerBonuses.holdBonus;
+  bonus += getCombinedCabinBonuses(shipCabins).cargoBonus;
   return base + bonus;
 }
 
 export function getShipCargoCapacity(
   ship: Pick<ShipState, 'shipClass' | 'escorts' | 'activeOfficerId'> &
-    Partial<Pick<ShipState, 'officerDeck' | 'officerStars'>>,
+    Partial<Pick<ShipState, 'officerDeck' | 'officerStars' | 'shipCabins'>>,
 ): number {
   return cargoCapForShip(
     ship.shipClass,
@@ -588,6 +646,7 @@ export function getShipCargoCapacity(
     ship.activeOfficerId,
     ship.officerDeck,
     ship.officerStars,
+    ship.shipCabins,
   );
 }
 
@@ -595,11 +654,18 @@ export function maxHpForShip(
   shipClass: ShipClassId,
   hullUpgrade: number,
   activeFigureheadId: FigureheadId | null = null,
+  shipCabins?: CabinId[],
 ): number {
   const fhBonus = activeFigureheadId
     ? (FIGUREHEAD_DEFS[activeFigureheadId]?.maxHpBonus ?? 0)
     : 0;
-  return SHIP_CLASSES[shipClass].maxHp + (Math.max(1, hullUpgrade) - 1) * HP_PER_HULL_LVL + fhBonus;
+  const cabinBonus = getCombinedCabinBonuses(shipCabins).maxHpBonus;
+  return (
+    SHIP_CLASSES[shipClass].maxHp +
+    (Math.max(1, hullUpgrade) - 1) * HP_PER_HULL_LVL +
+    fhBonus +
+    cabinBonus
+  );
 }
 
 export function maxHpForLevel(hullUpgrade: number, shipClass: ShipClassId = 'skiff'): number {
@@ -612,6 +678,7 @@ export function cannonDamageForShip(
     officerDeck?: OfficerDeck;
     officerStars?: Record<string, number>;
     activeFigureheadId?: FigureheadId | null;
+    shipCabins?: CabinId[];
   },
 ): number {
   const base = BASE_CANNON_DMG + (Math.max(1, ship.cannonUpgrade) - 1) * DMG_PER_CANNON_LVL;
@@ -620,7 +687,11 @@ export function cannonDamageForShip(
   const figurehead = ship.activeFigureheadId
     ? FIGUREHEAD_DEFS[ship.activeFigureheadId]
     : undefined;
-  const cannonBonus = officerBonuses.cannonDmgBonus + (figurehead?.cannonDmgBonus ?? 0);
+  const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins);
+  const cannonBonus =
+    officerBonuses.cannonDmgBonus +
+    (figurehead?.cannonDmgBonus ?? 0) +
+    cabinBonuses.cannonDmgBonus;
   return Math.round(base * (1 + veteranCount * 0.18 + cannonBonus));
 }
 
@@ -648,12 +719,20 @@ function plunderMultiplier(
     officerDeck?: OfficerDeck;
     officerStars?: Record<string, number>;
     activeFigureheadId?: FigureheadId | null;
+    shipCabins?: CabinId[];
   },
 ): number {
   const officerPlunder = getCombinedOfficerBonuses(ship).plunderBonus;
   const figureheadPlunder =
     (ship.activeFigureheadId ? FIGUREHEAD_DEFS[ship.activeFigureheadId]?.plunderBonus : 0) ?? 0;
-  return 1 + ship.crew.filter((c) => c === 'pcrew').length * 0.25 + officerPlunder + figureheadPlunder;
+  const cabinPlunder = getCombinedCabinBonuses(ship.shipCabins).plunderBonus;
+  return (
+    1 +
+    ship.crew.filter((c) => c === 'pcrew').length * 0.25 +
+    officerPlunder +
+    figureheadPlunder +
+    cabinPlunder
+  );
 }
 
 function sailorSpeedMultiplier(ship: Pick<ShipState, 'crew'>): number {
@@ -682,6 +761,7 @@ function damageReductionForShip(
     officerDeck?: OfficerDeck;
     officerStars?: Record<string, number>;
     activeFigureheadId?: FigureheadId | null;
+    shipCabins?: CabinId[];
   },
 ): number {
   const classRed = SHIP_CLASSES[ship.shipClass].dmgReduction;
@@ -690,8 +770,9 @@ function damageReductionForShip(
   const officerRed = getCombinedOfficerBonuses(ship).dmgReduction;
   const figureheadRed =
     (ship.activeFigureheadId ? FIGUREHEAD_DEFS[ship.activeFigureheadId]?.dmgReduction : 0) ?? 0;
+  const cabinRed = getCombinedCabinBonuses(ship.shipCabins).dmgReduction;
   const braceRed = ship.braceTimer > 0 ? 0.35 : 0;
-  return Math.min(0.6, classRed + formRed + guardRed + officerRed + figureheadRed + braceRed);
+  return Math.min(0.65, classRed + formRed + guardRed + officerRed + figureheadRed + cabinRed + braceRed);
 }
 
 function isClearOfPorts(x: number, z: number, pad: number, ports: PortDef[]): boolean {
@@ -871,7 +952,10 @@ export function createShip(opts: CreateShipOptions): ShipState {
     }
   }
 
-  const crewCap = classDef.crewCap;
+  const shipCabins: CabinId[] = (opts.shipCabins ?? [])
+    .filter((id): id is CabinId => Boolean(id && CABIN_DEFS[id]))
+    .slice(0, classDef.cabinSlots);
+  const crewCap = getShipCrewCap({ shipClass, shipCabins });
   const crew: CrewId[] = [...(opts.crew ?? [])].slice(0, crewCap);
   const recruitedOfficers: OfficerId[] = [
     ...new Set(
@@ -928,7 +1012,7 @@ export function createShip(opts: CreateShipOptions): ShipState {
     ownedFigureheads.includes(opts.activeFigureheadId)
       ? opts.activeFigureheadId
       : null;
-  const maxHp = maxHpForShip(shipClass, hullUpgrade, activeFigureheadId);
+  const maxHp = maxHpForShip(shipClass, hullUpgrade, activeFigureheadId, shipCabins);
   const escorts: EscortKind[] = [...(opts.escorts ?? [])]
     .filter((e): e is EscortKind => e === 'trade_escort' || e === 'war_escort')
     .slice(0, MAX_ESCORTS);
@@ -989,7 +1073,14 @@ export function createShip(opts: CreateShipOptions): ShipState {
     cargoGold: 0,
     treasuryGold: Math.max(0, Math.floor(opts.treasuryGold ?? defaultTreasury)),
     cargoItems,
-    cargoCap: cargoCapForShip(shipClass, escorts, activeOfficerId, officerDeck, officerStars),
+    cargoCap: cargoCapForShip(
+      shipClass,
+      escorts,
+      activeOfficerId,
+      officerDeck,
+      officerStars,
+      shipCabins,
+    ),
     crew,
     crewCap,
     recruitedOfficers,
@@ -998,6 +1089,7 @@ export function createShip(opts: CreateShipOptions): ShipState {
     officerStars,
     ownedFigureheads,
     activeFigureheadId,
+    shipCabins,
     sectSkill: opts.sectSkill ?? null,
     learnedSkills,
     skillCooldown: 0,
@@ -1679,10 +1771,13 @@ export function fireBroadside(world: WorldState, ship: ShipState, side: Broadsid
   const baseReload = reloadTimeForLevel(ship.cannonUpgrade);
   const officerBonuses = getCombinedOfficerBonuses(ship);
   const figurehead = getActiveFigurehead(ship);
+  const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins);
   const officerReloadMult = 1 + officerBonuses.reloadBonus;
   const figureheadReloadMult = 1 + (figurehead?.reloadBonus ?? 0);
+  const cabinReloadMult = 1 + cabinBonuses.reloadBonus;
   const feastReloadMult = ship.crewFeastTimer > 0 ? 1.15 : 1;
-  const reload = baseReload / (officerReloadMult * figureheadReloadMult * feastReloadMult);
+  const reload =
+    baseReload / (officerReloadMult * figureheadReloadMult * cabinReloadMult * feastReloadMult);
   if (side === 'port') ship.portCooldown = reload;
   else ship.starboardCooldown = reload;
 
@@ -1748,7 +1843,8 @@ export function activateSectSkill(
   if (ship.skillCooldown > 0) return { ok: false, error: 'Sect skill is on cooldown.' };
 
   const officerBonuses = getCombinedOfficerBonuses(ship);
-  const skillCdMult = Math.max(0.25, 1 - officerBonuses.skillCdBonus);
+  const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins);
+  const skillCdMult = Math.max(0.25, 1 - officerBonuses.skillCdBonus - cabinBonuses.skillCdBonus);
   ship.skillCooldown = skill.cooldown * skillCdMult;
   const vetMult = veteranMultiplier(ship);
 
@@ -1882,7 +1978,7 @@ export function applyUpgrade(
   const next = current + 1;
   if (kind === 'hull') {
     ship.hullUpgrade = next;
-    ship.maxHp = maxHpForShip(ship.shipClass, next, ship.activeFigureheadId);
+    ship.maxHp = maxHpForShip(ship.shipClass, next, ship.activeFigureheadId, ship.shipCabins);
     ship.hp = Math.min(ship.maxHp, ship.hp + HP_PER_HULL_LVL);
   } else if (kind === 'cannon') {
     ship.cannonUpgrade = next;
@@ -2030,12 +2126,14 @@ export function applyPortAction(
       if (ship.shipClass === nextClass) {
         return { ok: false, error: 'You already command this vessel class.' };
       }
+      const nextCabins = ship.shipCabins.slice(0, newDef.cabinSlots);
       const nextCargoCap = cargoCapForShip(
         newDef.id,
         ship.escorts,
         ship.activeOfficerId,
         ship.officerDeck,
         ship.officerStars,
+        nextCabins,
       );
       if (cargoUsedCount(ship.cargoItems) > nextCargoCap) {
         return { ok: false, error: 'Current cargo exceeds the new vessel capacity.' };
@@ -2048,12 +2146,18 @@ export function applyPortAction(
 
       ship.treasuryGold -= netCost;
       ship.shipClass = newDef.id;
+      ship.shipCabins = nextCabins;
       ship.cargoCap = nextCargoCap;
-      ship.crewCap = newDef.crewCap;
+      ship.crewCap = getShipCrewCap(ship);
       if (ship.crew.length > ship.crewCap) {
         ship.crew = ship.crew.slice(0, ship.crewCap);
       }
-      ship.maxHp = maxHpForShip(newDef.id, ship.hullUpgrade, ship.activeFigureheadId);
+      ship.maxHp = maxHpForShip(
+        newDef.id,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+      );
       ship.hp = ship.maxHp;
 
       const msg = trilingual(
@@ -2147,6 +2251,7 @@ export function applyPortAction(
       if (def.onlyPortId && port.id !== def.onlyPortId) {
         return { ok: false, error: 'This crew can only be recruited at their home port.' };
       }
+      ship.crewCap = getShipCrewCap(ship);
       if (ship.crew.length >= ship.crewCap) {
         return { ok: false, error: 'Crew quarters are full.' };
       }
@@ -2348,7 +2453,12 @@ export function applyPortAction(
       ship.ownedFigureheads.push(fh.id);
       const prevMaxHp = ship.maxHp;
       ship.activeFigureheadId = fh.id;
-      ship.maxHp = maxHpForShip(ship.shipClass, ship.hullUpgrade, ship.activeFigureheadId);
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+      );
       const hpDelta = ship.maxHp - prevMaxHp;
       if (hpDelta > 0) {
         ship.hp = Math.min(ship.maxHp, ship.hp + hpDelta);
@@ -2370,7 +2480,7 @@ export function applyPortAction(
       if (!port) return { ok: false, error: 'Must be docked at a port to equip a figurehead.' };
       if (payload.figureheadId === null) {
         ship.activeFigureheadId = null;
-        ship.maxHp = maxHpForShip(ship.shipClass, ship.hullUpgrade, null);
+        ship.maxHp = maxHpForShip(ship.shipClass, ship.hullUpgrade, null, ship.shipCabins);
         ship.hp = Math.min(ship.hp, ship.maxHp);
         callbacks.onCaptainStateChanged?.(ship);
         return {
@@ -2389,7 +2499,12 @@ export function applyPortAction(
         return { ok: false, error: 'You have not forged this figurehead yet.' };
       }
       ship.activeFigureheadId = fh.id;
-      ship.maxHp = maxHpForShip(ship.shipClass, ship.hullUpgrade, ship.activeFigureheadId);
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+      );
       ship.hp = Math.min(ship.hp, ship.maxHp);
       callbacks.onCaptainStateChanged?.(ship);
       return {
@@ -2398,6 +2513,57 @@ export function applyPortAction(
           `已安裝傳奇船首像【${fh.name['zh-TW']}】（${fh.perkLabel['zh-TW']}）`,
           `已安装传奇船首像【${fh.name['zh-CN']}】（${fh.perkLabel['zh-CN']}）`,
           `Mounted Legendary Figurehead: ${fh.name.en} (${fh.perkLabel.en})`,
+        ),
+      };
+    }
+
+    case 'install_cabin': {
+      if (!port) return { ok: false, error: 'Must be docked at a port to refit ship cabins.' };
+      const cabinId = payload.cabinId;
+      const cabin = cabinId ? CABIN_DEFS[cabinId] : undefined;
+      if (!cabinId || !cabin) return { ok: false, error: 'Unknown ship cabin module.' };
+      const maxSlots = SHIP_CLASSES[ship.shipClass].cabinSlots;
+      const requestedIdx =
+        payload.cabinSlotIndex !== undefined
+          ? Math.floor(payload.cabinSlotIndex)
+          : ship.shipCabins.length;
+      if (!Number.isFinite(requestedIdx) || requestedIdx < 0 || requestedIdx >= maxSlots) {
+        return {
+          ok: false,
+          error: `Cabin slot out of range (max ${maxSlots} slots on this vessel).`,
+        };
+      }
+      if (ship.treasuryGold < cabin.cost) {
+        return { ok: false, error: `Need ${cabin.cost} taels silver.` };
+      }
+      const targetIdx = Math.min(requestedIdx, ship.shipCabins.length);
+      ship.treasuryGold -= cabin.cost;
+      const prevMaxHp = ship.maxHp;
+      ship.shipCabins[targetIdx] = cabin.id;
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+      );
+      const hpDelta = ship.maxHp - prevMaxHp;
+      if (hpDelta > 0) {
+        ship.hp = Math.min(ship.maxHp, ship.hp + hpDelta);
+      } else {
+        ship.hp = Math.min(ship.maxHp, ship.hp);
+      }
+      ship.cargoCap = getShipCargoCapacity(ship);
+      ship.crewCap = getShipCrewCap(ship);
+      if (ship.crew.length > ship.crewCap) {
+        ship.crew = ship.crew.slice(0, ship.crewCap);
+      }
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `🔧 已改裝第 ${targetIdx + 1} 號船艙為【${cabin.name['zh-TW']}】（${cabin.perkLabel['zh-TW']}，花費 ${cabin.cost} 兩）`,
+          `🔧 已改装第 ${targetIdx + 1} 号船舱为【${cabin.name['zh-CN']}】（${cabin.perkLabel['zh-CN']}，花费 ${cabin.cost} 两）`,
+          `🔧 Refitted Cabin #${targetIdx + 1} to ${cabin.name.en} (${cabin.perkLabel.en}, ${cabin.cost} taels)`,
         ),
       };
     }
@@ -3192,13 +3358,10 @@ export function stepSimulation(
     }
 
     const activeFigurehead = getActiveFigurehead(ship);
-    if (
-      activeFigurehead?.regenPerSec &&
-      ship.alive &&
-      ship.hp < ship.maxHp &&
-      ship.burnTimer <= 0
-    ) {
-      ship.hp = Math.min(ship.maxHp, ship.hp + activeFigurehead.regenPerSec * clampedDt);
+    const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins);
+    const totalRegenPerSec = (activeFigurehead?.regenPerSec ?? 0) + cabinBonuses.regenPerSec;
+    if (totalRegenPerSec > 0 && ship.alive && ship.hp < ship.maxHp && ship.burnTimer <= 0) {
+      ship.hp = Math.min(ship.maxHp, ship.hp + totalRegenPerSec * clampedDt);
     }
 
     // Periodic Maritime Trade Guild Dividends for invested player captains
@@ -3305,7 +3468,10 @@ export function stepSimulation(
       const officerBonuses = getCombinedOfficerBonuses(ship);
       const moraleHealMult = ship.crewFeastTimer > 0 ? 1.2 : 1;
       const officerBraceMult = 1 + officerBonuses.braceHealBonus;
-      const heal = Math.round(ship.maxHp * BRACE_HEAL_RATIO * moraleHealMult * officerBraceMult);
+      const cabinBraceMult = 1 + cabinBonuses.braceHealBonus;
+      const heal = Math.round(
+        ship.maxHp * BRACE_HEAL_RATIO * moraleHealMult * officerBraceMult * cabinBraceMult,
+      );
       ship.hp = Math.min(ship.maxHp, ship.hp + heal);
       world.pendingEvents.push({
         type: 'brace',
@@ -3347,6 +3513,7 @@ export function stepSimulation(
     const moraleSpeedMult = ship.crewFeastTimer > 0 ? 1.12 : 1;
     const officerSpeedMult = 1 + getCombinedOfficerBonuses(ship).speedBonus;
     const figureheadSpeedMult = 1 + (activeFigurehead?.speedBonus ?? 0);
+    const cabinSpeedMult = 1 + cabinBonuses.speedBonus;
     const sailCrippleMult = ship.sailCrippleTimer > 0 ? CHAIN_SHOT_SLOW_MULT : 1;
     const targetSpeed =
       baseMax *
@@ -3357,6 +3524,7 @@ export function stepSimulation(
       moraleSpeedMult *
       officerSpeedMult *
       figureheadSpeedMult *
+      cabinSpeedMult *
       sailCrippleMult;
 
     const accelRate = targetSpeed > ship.speed ? 1.15 : 1.45;
@@ -3707,10 +3875,11 @@ export function stepSimulation(
           // Plunder chests already include sink-time plunderBonus; relics & regular flotsam apply officer & figurehead plunderBonus
           const officerPlunder = getCombinedOfficerBonuses(ship).plunderBonus;
           const figureheadPlunder = activeFigurehead?.plunderBonus ?? 0;
+          const cabinPlunder = cabinBonuses.plunderBonus;
           const gainedGold = c.isPlunder
             ? c.gold
             : c.isRelic
-              ? Math.round(c.gold * (1 + officerPlunder + figureheadPlunder))
+              ? Math.round(c.gold * (1 + officerPlunder + figureheadPlunder + cabinPlunder))
               : Math.round(c.gold * plunderMultiplier(ship));
           ship.cargoGold += gainedGold;
           if (c.isRelic) {
@@ -3972,6 +4141,7 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       officerStars: { ...s.officerStars },
       ownedFigureheads: [...s.ownedFigureheads],
       activeFigureheadId: s.activeFigureheadId,
+      shipCabins: [...s.shipCabins],
       sectSkill: s.sectSkill,
       learnedSkills: [...s.learnedSkills],
       skillCooldown: Math.round(s.skillCooldown * 100) / 100,

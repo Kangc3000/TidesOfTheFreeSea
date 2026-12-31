@@ -1,4 +1,6 @@
 import type {
+  CabinDef,
+  CabinId,
   CrewDef,
   CrewId,
   EscortDef,
@@ -147,15 +149,20 @@ export function getKingdomRank(rep: number): KingdomRankInfo {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Ship Classes (萬洋五艦種)
+// 3. Ship Classes (萬洋十艦譜)
 // ---------------------------------------------------------------------------
 
 export const SHIP_CLASS_ORDER: ShipClassId[] = [
   'skiff',
   'sloop',
+  'caravel',
   'junk',
+  'brigantine',
+  'merchant_galleon',
   'ironclad',
+  'crimson_frigate',
   'treasure',
+  'dragon_dreadnought',
 ];
 
 export const SHIP_CLASSES: Record<ShipClassId, ShipClassDef> = {
@@ -180,6 +187,7 @@ export const SHIP_CLASSES: Record<ShipClassId, ShipClassDef> = {
     cost: 0,
     turnBonus: 0.2,
     masts: 1,
+    cabinSlots: 1,
   },
   sloop: {
     id: 'sloop',
@@ -202,6 +210,30 @@ export const SHIP_CLASSES: Record<ShipClassId, ShipClassDef> = {
     cost: 300,
     turnBonus: 0.14,
     masts: 1,
+    cabinSlots: 2,
+  },
+  caravel: {
+    id: 'caravel',
+    name: {
+      'zh-TW': '月出輕快探險船',
+      'zh-CN': '月出轻快探险船',
+      en: 'Moonrise Caravel',
+    },
+    blurb: {
+      'zh-TW': '月出帝國月京船廠精造的雙桅遠洋探險船，船身修長破浪迅捷，極擅長途奇觀測繪與跨洋快運。',
+      'zh-CN': '月出帝国月京船厂精造的双桅远洋探险船，船身修长破浪迅捷，极擅长途奇观测绘与跨洋快运。',
+      en: 'A sleek two-masted exploration caravel built in Tsukikyo—blazing fast under open-sea winds and built for charting distant wonders.',
+    },
+    maxHp: 190,
+    cargoCap: 24,
+    crewCap: 2,
+    baseSpeed: 104,
+    cannonsPerSide: 3,
+    dmgReduction: 0.06,
+    cost: 520,
+    turnBonus: 0.18,
+    masts: 2,
+    cabinSlots: 2,
   },
   junk: {
     id: 'junk',
@@ -224,6 +256,53 @@ export const SHIP_CLASSES: Record<ShipClassId, ShipClassDef> = {
     cost: 800,
     turnBonus: 0.0,
     masts: 3,
+    cabinSlots: 2,
+  },
+  brigantine: {
+    id: 'brigantine',
+    name: {
+      'zh-TW': '黑潮雙桅獵艦',
+      'zh-CN': '黑潮双桅猎舰',
+      en: 'Blacktide Brigantine',
+    },
+    blurb: {
+      'zh-TW': '黑潮之港海盜王盟鍾愛的高速掠奪雙桅戰艦，兼具迅猛追擊航速、四席水手編制與五門重舷砲。',
+      'zh-CN': '黑潮之港海盗王盟钟爱的高速掠夺双桅战舰，兼具迅猛追击航速、四席水手编制与五门重舷炮。',
+      en: 'Favored raider of the Blacktide Pirate Kings—combining pursuit-grade speed, a four-berth fighting crew, and five-gun broadsides.',
+    },
+    maxHp: 270,
+    cargoCap: 20,
+    crewCap: 4,
+    baseSpeed: 102,
+    cannonsPerSide: 5,
+    dmgReduction: 0.1,
+    cost: 1150,
+    turnBonus: 0.1,
+    masts: 2,
+    cabinSlots: 3,
+  },
+  merchant_galleon: {
+    id: 'merchant_galleon',
+    name: {
+      'zh-TW': '金鼎萬商巨輪',
+      'zh-CN': '金鼎万商巨轮',
+      en: 'Jinding Grand Galleon',
+    },
+    blurb: {
+      'zh-TW': '商業共和金鼎總商會專造的三桅超大容量商運巨輪，滿載五十六艙珍貨橫行四國商路。',
+      'zh-CN': '商业共和金鼎总商会专造的三桅超大容量商运巨轮，满载五十六舱珍货横行四国商路。',
+      en: 'A towering three-masted Republic merchantman engineered for massive 56-unit cargo hauls across the Four Kingdoms.',
+    },
+    maxHp: 310,
+    cargoCap: 56,
+    crewCap: 3,
+    baseSpeed: 82,
+    cannonsPerSide: 3,
+    dmgReduction: 0.12,
+    cost: 1400,
+    turnBonus: -0.06,
+    masts: 3,
+    cabinSlots: 3,
   },
   ironclad: {
     id: 'ironclad',
@@ -246,6 +325,30 @@ export const SHIP_CLASSES: Record<ShipClassId, ShipClassDef> = {
     cost: 1600,
     turnBonus: -0.08,
     masts: 2,
+    cabinSlots: 3,
+  },
+  crimson_frigate: {
+    id: 'crimson_frigate',
+    name: {
+      'zh-TW': '春雨赤焰砲艦',
+      'zh-CN': '春雨赤焰炮舰',
+      en: 'Spring-Rain Fire Frigate',
+    },
+    blurb: {
+      'zh-TW': '長峰民國春雨工坊與霹靂堂聯手打造的朱漆三桅主力砲艦，六門火砲齊鳴如赤焰傾海。',
+      'zh-CN': '长峰民国春雨工坊与霹雳堂联手打造的朱漆三桅主力炮舰，六门火炮齐鸣如赤焰倾海。',
+      en: 'A crimson-lacquered three-masted warship forged by Chunyu artificers and Thunderbolt Hall, unleashing scorching six-gun salvos.',
+    },
+    maxHp: 360,
+    cargoCap: 26,
+    crewCap: 4,
+    baseSpeed: 96,
+    cannonsPerSide: 6,
+    dmgReduction: 0.16,
+    cost: 2200,
+    turnBonus: 0.02,
+    masts: 3,
+    cabinSlots: 3,
   },
   treasure: {
     id: 'treasure',
@@ -268,8 +371,179 @@ export const SHIP_CLASSES: Record<ShipClassId, ShipClassDef> = {
     cost: 3000,
     turnBonus: -0.05,
     masts: 4,
+    cabinSlots: 4,
+  },
+  dragon_dreadnought: {
+    id: 'dragon_dreadnought',
+    name: {
+      'zh-TW': '順天四海龍王旗艦',
+      'zh-CN': '顺天四海龙王旗舰',
+      en: 'Imperial Dragon Dreadnought',
+    },
+    blurb: {
+      'zh-TW': '順天王朝青州皇家船廠傾舉國之力督造的終極四桅龍首無畏艦，玄鐵重甲、七門鎮海重砲與四座改裝船艙威壓萬洋。',
+      'zh-CN': '顺天王朝青州皇家船厂倾举国之力督造的终极四桅龙首无畏舰，玄铁重甲、七门镇海重炮与四座改装船舱威压万洋。',
+      en: 'Supreme four-masted flagship of the Shuntian Imperial Navy—black-iron plating, seven-gun broadsides, five crew berths, and four customizable cabins.',
+    },
+    maxHp: 520,
+    cargoCap: 38,
+    crewCap: 5,
+    baseSpeed: 98,
+    cannonsPerSide: 7,
+    dmgReduction: 0.26,
+    cost: 4500,
+    turnBonus: -0.04,
+    masts: 4,
+    cabinSlots: 4,
   },
 };
+
+// ---------------------------------------------------------------------------
+// 3b. Customizable Functional Ship Cabins (六大功能船艙改裝)
+// ---------------------------------------------------------------------------
+
+export const CABIN_DEFS: Record<CabinId, CabinDef> = {
+  cargo_hold: {
+    id: 'cargo_hold',
+    icon: '📦',
+    cost: 120,
+    name: {
+      'zh-TW': '擴充貨艙',
+      'zh-CN': '扩充货舱',
+      en: 'Expanded Cargo Hold',
+    },
+    desc: {
+      'zh-TW': '加設雙層防潮隔艙與吊貨絞盤，大幅擴充遠洋商運載貨量。',
+      'zh-CN': '加设双层防潮隔舱与吊货绞盘，大幅扩充远洋商运载货量。',
+      en: 'Reinforced double-decked dry holds and cargo winches that expand trade capacity.',
+    },
+    perkLabel: {
+      'zh-TW': '貨艙上限 +10',
+      'zh-CN': '货舱上限 +10',
+      en: '+10 Cargo Capacity',
+    },
+    cargoBonus: 10,
+  },
+  gun_deck: {
+    id: 'gun_deck',
+    icon: '💥',
+    cost: 120,
+    name: {
+      'zh-TW': '重砲甲板',
+      'zh-CN': '重炮甲板',
+      en: 'Reinforced Gun Deck',
+    },
+    desc: {
+      'zh-TW': '改裝天工滑軌砲座與防潮火藥庫，提升舷側齊射威力與裝填效率。',
+      'zh-CN': '改装天工滑轨炮座与防潮火药库，提升舷侧齐射威力与装填效率。',
+      en: 'Precision recoil rails and dry powder magazines boosting cannon damage and reload speed.',
+    },
+    perkLabel: {
+      'zh-TW': '火砲傷害 +12%・裝填速度 +8%',
+      'zh-CN': '火炮伤害 +12%・装填速度 +8%',
+      en: '+12% Cannon DMG · +8% Reload Speed',
+    },
+    cannonDmgBonus: 0.12,
+    reloadBonus: 0.08,
+  },
+  crew_quarters: {
+    id: 'crew_quarters',
+    icon: '🛏️',
+    cost: 120,
+    name: {
+      'zh-TW': '水手起居艙',
+      'zh-CN': '水手起居舱',
+      en: 'Expanded Crew Quarters',
+    },
+    desc: {
+      'zh-TW': '增建吊床艙房與接舷戰備架，擴編水手席次並提升戰場搜刮收益。',
+      'zh-CN': '增建吊床舱房与接舷战备架，扩编水手席次并提升战场搜刮收益。',
+      en: 'Additional hammocks and boarding lockers adding a crew berth and richer battle plunder.',
+    },
+    perkLabel: {
+      'zh-TW': '水手上限 +1・劫掠打撈 +15%',
+      'zh-CN': '水手上限 +1・劫掠打捞 +15%',
+      en: '+1 Crew Cap · +15% Plunder & Salvage',
+    },
+    crewCapBonus: 1,
+    plunderBonus: 0.15,
+  },
+  armor_bulkhead: {
+    id: 'armor_bulkhead',
+    icon: '🛡️',
+    cost: 120,
+    name: {
+      'zh-TW': '玄鐵裝甲隔艙',
+      'zh-CN': '玄铁装甲隔舱',
+      en: 'Armored Bulkhead',
+    },
+    desc: {
+      'zh-TW': '以釜山玄鐵肋骨加固水密隔艙，顯著提高船體耐久並吸收砲火衝擊。',
+      'zh-CN': '以釜山玄铁肋骨加固水密隔舱，显著提高船体耐久并吸收炮火冲击。',
+      en: 'Black-iron watertight ribs reinforcing hull integrity and blunting incoming broadsides.',
+    },
+    perkLabel: {
+      'zh-TW': '耐久上限 +35・減傷 +6%',
+      'zh-CN': '耐久上限 +35・减伤 +6%',
+      en: '+35 Max Hull HP · +6% DMG Reduction',
+    },
+    maxHpBonus: 35,
+    dmgReduction: 0.06,
+  },
+  infirmary: {
+    id: 'infirmary',
+    icon: '🏥',
+    cost: 120,
+    name: {
+      'zh-TW': '醫務損管艙',
+      'zh-CN': '医务损管舱',
+      en: 'Ship Infirmary & Damage Control',
+    },
+    desc: {
+      'zh-TW': '配備靈藥材庫與損管木工坊，航行時持續修補船體並強化緊急搶修效果。',
+      'zh-CN': '配备灵药材库与损管木工坊，航行时持续修补船体并强化紧急抢修效果。',
+      en: 'Apothecary stores and shipwright benches providing steady hull regen and stronger Brace repairs.',
+    },
+    perkLabel: {
+      'zh-TW': '自癒 +2.5 HP/秒・搶修回復 +18%',
+      'zh-CN': '自愈 +2.5 HP/秒・抢修回复 +18%',
+      en: '+2.5 HP/s Regen · +18% Brace Heal',
+    },
+    regenPerSec: 2.5,
+    braceHealBonus: 0.18,
+  },
+  crows_nest: {
+    id: 'crows_nest',
+    icon: '🔭',
+    cost: 120,
+    name: {
+      'zh-TW': '瞭望觀風台',
+      'zh-CN': '瞭望观风台',
+      en: "Crow's Nest Observatory",
+    },
+    desc: {
+      'zh-TW': '高聳桅頂觀風測流台，助舵手搶佔順風並大幅縮短門派絕學冷卻。',
+      'zh-CN': '高耸桅顶观风测流台，助舵手抢占顺风并大幅缩短门派绝学冷却。',
+      en: 'High-mast wind lookout that boosts sailing speed and hastens sect skill cooldowns.',
+    },
+    perkLabel: {
+      'zh-TW': '航速 +8%・絕學冷卻 -10%',
+      'zh-CN': '航速 +8%・绝学冷却 -10%',
+      en: '+8% Speed · -10% Skill Cooldown',
+    },
+    speedBonus: 0.08,
+    skillCdBonus: 0.1,
+  },
+};
+
+export const CABIN_LIST: CabinDef[] = [
+  CABIN_DEFS.cargo_hold,
+  CABIN_DEFS.gun_deck,
+  CABIN_DEFS.crew_quarters,
+  CABIN_DEFS.armor_bulkhead,
+  CABIN_DEFS.infirmary,
+  CABIN_DEFS.crows_nest,
+];
 
 // ---------------------------------------------------------------------------
 // 4. Crew Roster Definitions (水手與客卿)

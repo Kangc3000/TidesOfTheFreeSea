@@ -4,7 +4,17 @@ export type LocalizedText = Record<LangCode, string>;
 export type ShipKind = 'player' | 'merchant' | 'pirate' | 'demon';
 export type WeatherKind = 'clear' | 'monsoon' | 'storm' | 'frost_mist';
 export type TimePhase = 'dawn' | 'day' | 'dusk' | 'night';
-export type ShipClassId = 'skiff' | 'sloop' | 'junk' | 'ironclad' | 'treasure';
+export type ShipClassId =
+  | 'skiff'
+  | 'sloop'
+  | 'caravel'
+  | 'junk'
+  | 'brigantine'
+  | 'merchant_galleon'
+  | 'ironclad'
+  | 'crimson_frigate'
+  | 'treasure'
+  | 'dragon_dreadnought';
 export type KingdomId = 'republic' | 'shuntian' | 'moonrise' | 'changfeng' | 'coalition' | 'outlaw';
 export type ArchStyle = 'republic' | 'shuntian' | 'moonrise' | 'changfeng' | 'coalition' | 'outlaw' | 'jianchao' | 'yingqian';
 
@@ -115,6 +125,35 @@ export interface ShipClassDef {
   cost: number;
   turnBonus: number;
   masts: number;
+  cabinSlots: number;
+}
+
+export type CabinId =
+  | 'cargo_hold'
+  | 'gun_deck'
+  | 'crew_quarters'
+  | 'armor_bulkhead'
+  | 'infirmary'
+  | 'crows_nest';
+
+export interface CabinDef {
+  id: CabinId;
+  icon: string;
+  cost: number;
+  name: LocalizedText;
+  desc: LocalizedText;
+  perkLabel: LocalizedText;
+  cargoBonus?: number;
+  cannonDmgBonus?: number;
+  reloadBonus?: number;
+  crewCapBonus?: number;
+  plunderBonus?: number;
+  maxHpBonus?: number;
+  dmgReduction?: number;
+  regenPerSec?: number;
+  braceHealBonus?: number;
+  speedBonus?: number;
+  skillCdBonus?: number;
 }
 
 export interface CrewDef {
@@ -355,6 +394,7 @@ export interface ShipState {
   officerStars: Record<string, number>;
   ownedFigureheads: FigureheadId[];
   activeFigureheadId: FigureheadId | null;
+  shipCabins: CabinId[];
   sectSkill: SectSkillId | null;
   learnedSkills: SectSkillId[];
   skillCooldown: number;
@@ -523,6 +563,7 @@ export interface SerializedShip {
   officerStars: Record<string, number>;
   ownedFigureheads: FigureheadId[];
   activeFigureheadId: FigureheadId | null;
+  shipCabins: CabinId[];
   sectSkill: SectSkillId | null;
   learnedSkills: SectSkillId[];
   skillCooldown: number;
@@ -605,6 +646,7 @@ export interface CaptainProfileData {
   officerStars?: Record<string, number>;
   ownedFigureheads?: FigureheadId[];
   activeFigureheadId?: FigureheadId | null;
+  shipCabins?: CabinId[];
   portInvestments?: Record<string, number>;
 }
 
@@ -618,6 +660,7 @@ export interface CaptainExtendedSave {
   officerStars?: Record<string, number>;
   ownedFigureheads?: FigureheadId[];
   activeFigureheadId?: FigureheadId | null;
+  shipCabins?: CabinId[];
   escorts?: EscortKind[];
   kingdomRep?: Partial<Record<KingdomId, number>>;
   storyProgress?: Record<string, number>;
@@ -655,7 +698,8 @@ export interface PortActionPayload {
     | 'invest_port'
     | 'buy_treasure_map'
     | 'buy_figurehead'
-    | 'equip_figurehead';
+    | 'equip_figurehead'
+    | 'install_cabin';
   goodId?: string;
   qty?: number;
   shipClass?: ShipClassId;
@@ -664,6 +708,8 @@ export interface PortActionPayload {
   officerId?: OfficerId | null;
   officerSlot?: OfficerSlotId;
   figureheadId?: FigureheadId | null;
+  cabinSlotIndex?: number;
+  cabinId?: CabinId;
   escortKind?: EscortKind;
   escortIndex?: number;
   formation?: FleetFormation;

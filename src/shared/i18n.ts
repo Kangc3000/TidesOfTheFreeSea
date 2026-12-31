@@ -1647,6 +1647,35 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '卸任',
     en: 'Remove',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 22 (v2.2): Custom Ship Cabins & 10 Ship Classes
+  // -------------------------------------------------------------------------
+  cabinsTitle: {
+    'zh-TW': '🏗️ 自由船艙改裝（大航海時代式配艙）',
+    'zh-CN': '🏗️ 自由船舱改装（大航海时代式配舱）',
+    en: '🏗️ Custom Ship Cabins',
+  },
+  cabinsSubtitle: {
+    'zh-TW': '依艦種艙位自由加裝貨艙、重砲艙、兵艙、裝甲艙、艦醫室或瞭望艙，同類船艙效果可疊加！',
+    'zh-CN': '依舰种舱位自由加装货舱、重炮舱、兵舱、装甲舱、舰医室或瞭望舱，同类船舱效果可叠加！',
+    en: 'Customize your ship’s cabin slots with Cargo, Gun Deck, Quarters, Armor, Infirmary, or Navigator modules—effects stack!',
+  },
+  cabinSlotLabel: {
+    'zh-TW': '艙位',
+    'zh-CN': '舱位',
+    en: 'Slot',
+  },
+  cabinEmpty: {
+    'zh-TW': '空置艙位（待改裝）',
+    'zh-CN': '空置舱位（待改装）',
+    en: 'Empty Slot',
+  },
+  cabinInstallBtn: {
+    'zh-TW': '改裝',
+    'zh-CN': '改装',
+    en: 'Install',
+  },
 };
 
 export function t(

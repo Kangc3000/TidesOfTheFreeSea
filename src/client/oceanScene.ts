@@ -218,9 +218,14 @@ interface TransientFx {
 const SHIP_CLASS_BADGE: Record<ShipClassId, Record<LangCode, string>> = {
   skiff: { 'zh-TW': '輕帆', 'zh-CN': '轻帆', en: 'Skiff' },
   sloop: { 'zh-TW': '三角帆', 'zh-CN': '三角帆', en: 'Sloop' },
+  caravel: { 'zh-TW': '探險船', 'zh-CN': '探险船', en: 'Caravel' },
+  brigantine: { 'zh-TW': '雙桅艦', 'zh-CN': '双桅舰', en: 'Brigantine' },
   junk: { 'zh-TW': '福船', 'zh-CN': '福船', en: 'Junk' },
   ironclad: { 'zh-TW': '鐵殼', 'zh-CN': '铁壳', en: 'Ironclad' },
+  merchant_galleon: { 'zh-TW': '萬商巨輪', 'zh-CN': '万商巨轮', en: 'Galleon' },
+  crimson_frigate: { 'zh-TW': '赤焰砲艦', 'zh-CN': '赤焰炮舰', en: 'Frigate' },
   treasure: { 'zh-TW': '寶船', 'zh-CN': '宝船', en: 'Treasure' },
+  dragon_dreadnought: { 'zh-TW': '龍王旗艦', 'zh-CN': '龙王旗舰', en: 'Dreadnought' },
 };
 
 function sampleWaveHeight(x: number, z: number, t: number, amp = 1): number {
@@ -4736,8 +4741,27 @@ export class OceanScene {
       rig.flagMat.color.set(ship.color);
     }
 
-    const isIron = shipClass === 'ironclad' && !isDemon;
-    const usesJunkSail = shipClass === 'junk' || shipClass === 'treasure' || isDemon || ship.kind === 'merchant';
+    const isIron = (shipClass === 'ironclad' || shipClass === 'dragon_dreadnought') && !isDemon;
+    const isDreadnought = shipClass === 'dragon_dreadnought' && !isDemon;
+    const usesJunkSail =
+      shipClass === 'junk' ||
+      shipClass === 'treasure' ||
+      shipClass === 'dragon_dreadnought' ||
+      isDemon ||
+      ship.kind === 'merchant';
+
+    const woodHullColor =
+      shipClass === 'treasure'
+        ? 0xa34c38
+        : shipClass === 'crimson_frigate'
+          ? 0x8e2420
+          : shipClass === 'caravel'
+            ? 0xa87648
+            : shipClass === 'brigantine'
+              ? 0x6f4a2e
+              : shipClass === 'merchant_galleon'
+                ? 0x8c5c34
+                : 0x9c6e44;
 
     const hullMat = new THREE.MeshStandardMaterial(
       isDemon
@@ -4753,15 +4777,15 @@ export class OceanScene {
           }
         : isIron
           ? {
-              color: 0x7b8590,
+              color: isDreadnought ? 0x3a3546 : 0x7b8590,
               map: this.texPack.ironPlateMap,
               bumpMap: this.texPack.ironPlateBump,
               bumpScale: 0.5,
-              roughness: 0.38,
-              metalness: 0.68,
+              roughness: isDreadnought ? 0.34 : 0.38,
+              metalness: isDreadnought ? 0.74 : 0.68,
             }
           : {
-              color: shipClass === 'treasure' ? 0xa34c38 : 0x9c6e44,
+              color: woodHullColor,
               map: this.texPack.woodPlankMap,
               bumpMap: this.texPack.woodPlankBump,
               bumpScale: 0.45,
@@ -4772,7 +4796,7 @@ export class OceanScene {
     const deckMat = new THREE.MeshStandardMaterial(
       isIron
         ? {
-            color: 0x707984,
+            color: isDreadnought ? 0x4b3f4e : 0x707984,
             map: this.texPack.ironPlateMap,
             bumpMap: this.texPack.ironPlateBump,
             bumpScale: 0.35,
@@ -4789,7 +4813,7 @@ export class OceanScene {
           }
     );
     const mastMat = new THREE.MeshStandardMaterial({
-      color: isDemon ? 0x241934 : isIron ? 0x3b4148 : 0x4a2d15,
+      color: isDemon ? 0x241934 : isDreadnought ? 0x2c242e : isIron ? 0x3b4148 : 0x4a2d15,
       roughness: 0.85,
       metalness: isIron ? 0.55 : 0.05,
     });
@@ -4811,7 +4835,10 @@ export class OceanScene {
       roughness: 0.25,
     });
     const cannonMat = new THREE.MeshStandardMaterial({
-      color: shipClass === 'treasure' || shipClass === 'skiff' ? 0xb58938 : 0x2c3136,
+      color:
+        shipClass === 'treasure' || shipClass === 'skiff' || shipClass === 'dragon_dreadnought'
+          ? 0xc4943a
+          : 0x2c3136,
       metalness: 0.82,
       roughness: 0.32,
     });
@@ -4820,11 +4847,19 @@ export class OceanScene {
       ? 0x4e3970
       : isPirate
         ? 0x463d3f
-        : shipClass === 'treasure'
-          ? 0xe26952
-          : shipClass === 'junk'
-            ? 0xf0c27b
-            : 0xffffff;
+        : shipClass === 'dragon_dreadnought'
+          ? 0xd44b3e
+          : shipClass === 'crimson_frigate'
+            ? 0xe85a4a
+            : shipClass === 'treasure'
+              ? 0xe26952
+              : shipClass === 'merchant_galleon'
+                ? 0xfff2d6
+                : shipClass === 'junk'
+                  ? 0xf0c27b
+                  : shipClass === 'caravel'
+                    ? 0xfff8ea
+                    : 0xffffff;
     const sailMat = new THREE.MeshStandardMaterial({
       color: sailColor,
       map: usesJunkSail ? this.texPack.junkSailMap : this.texPack.canvasSailMap,
@@ -5144,6 +5179,183 @@ export class OceanScene {
       rig.bowWakeOffset = 11.4;
       rig.halfBeam = 3.7;
       rig.braceRing.scale.setScalar(0.95);
+    } else if (shipClass === 'caravel') {
+      // 3. CARAVEL (探險船): Twin-masted explorer with raised forecastle, sloped quarterdeck, crow's nest, fore square sail + aft lateen sail, 3 cannons/side
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(7.8, 4.0, 19.6), hullMat);
+      hull.position.y = 1.9;
+      hull.castShadow = true;
+      hull.receiveShadow = true;
+      hp.add(hull);
+
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(5.5, 8.2, 4), hullMat);
+      bow.rotation.set(Math.PI / 2, Math.PI / 4, 0);
+      bow.position.set(0, 2.15, 13.0);
+      bow.scale.set(1, 1, 0.56);
+      bow.castShadow = true;
+      hp.add(bow);
+
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.85, 19.9), rig.hullTrimMat);
+      trim.position.y = 3.75;
+      hp.add(trim);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(7.3, 0.4, 19.0), deckMat);
+      deck.position.y = 4.05;
+      hp.add(deck);
+
+      // Raised explorer forecastle & stern quarterdeck cabin
+      const forecastle = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.5, 4.6), hullMat);
+      forecastle.position.set(0, 4.8, 7.2);
+      forecastle.castShadow = true;
+      hp.add(forecastle);
+
+      const quarterdeck = new THREE.Mesh(new THREE.BoxGeometry(7.2, 2.8, 6.4), hullMat);
+      quarterdeck.position.set(0, 5.45, -6.5);
+      quarterdeck.castShadow = true;
+      hp.add(quarterdeck);
+
+      const cabinTrim = new THREE.Mesh(new THREE.BoxGeometry(7.45, 0.42, 6.6), goldMat);
+      cabinTrim.position.set(0, 6.85, -6.5);
+      hp.add(cabinTrim);
+
+      addBroadsides(3, 4.2, 3.4, 9.2, 0.32);
+
+      // Foremast: square exploration sail + lookout crow's nest
+      addRiggedMast(5.4, 19.5, 10.2, 8.8, 13.4, false);
+      const crowsNest = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.85, 1.2, 8), mastMat);
+      crowsNest.position.set(0, 19.4, 5.4);
+      hp.add(crowsNest);
+
+      // Aft mainmast: sweeping triangular lateen sail
+      const aftMast = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 22.8, 8), mastMat);
+      aftMast.position.set(0, 14.9, -3.4);
+      aftMast.castShadow = true;
+      hp.add(aftMast);
+
+      const lateenGroup = new THREE.Group();
+      lateenGroup.position.set(0, 14.6, -3.4);
+      const lateenSpar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 17.5, 6), mastMat);
+      lateenSpar.rotation.z = Math.PI * 0.28;
+      lateenSpar.position.set(-0.9, 1.8, 0);
+      lateenGroup.add(lateenSpar);
+
+      const aftLateen = new THREE.Mesh(createLateenSailGeometry(12.2, 13.8), sailMat);
+      aftLateen.castShadow = true;
+      lateenGroup.add(aftLateen);
+      rig.sailMeshes.push(aftLateen);
+      rig.sailYards.push(lateenGroup);
+      hp.add(lateenGroup);
+
+      const pennant = new THREE.Mesh(createPennantGeometry(6.4, 2.1), rig.flagMat);
+      pennant.position.set(0, 26.3, -3.4);
+      hp.add(pennant);
+      rig.pennantMesh = pennant;
+
+      addMaritimeRiggingAndRails({
+        halfW: 3.85,
+        deckY: 4.15,
+        railStartZ: -9.3,
+        railEndZ: 9.3,
+        transomZ: -9.75,
+        transomY: 6.9,
+        transomW: 7.1,
+        mainMastZ: -3.4,
+        mainMastTopY: 25.6,
+        foreStayMastZ: 5.4,
+        foreStayMastY: 22.4,
+        bowspritTipY: 6.1,
+        bowspritTipZ: 19.6,
+        addBowsprit: { baseY: 4.5, baseZ: 15.2, length: 9.0, tilt: Math.PI * 0.41 },
+      });
+
+      rig.hpSprite.position.y = 32.5;
+      rig.sternWakeOffset = 11.8;
+      rig.bowWakeOffset = 12.2;
+      rig.halfBeam = 3.9;
+      rig.braceRing.scale.setScalar(0.98);
+    } else if (shipClass === 'brigantine') {
+      // 4. BRIGANTINE (雙桅艦): Sleek twin-masted fast warship with double-tiered square sails, clipper bow, raised helm deck, 5 cannons/side
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(8.4, 4.3, 21.8), hullMat);
+      hull.position.y = 2.0;
+      hull.castShadow = true;
+      hull.receiveShadow = true;
+      hp.add(hull);
+
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(5.9, 9.6, 4), hullMat);
+      bow.rotation.set(Math.PI / 2, Math.PI / 4, 0);
+      bow.position.set(0, 2.25, 14.5);
+      bow.scale.set(1, 0.96, 0.56);
+      bow.castShadow = true;
+      hp.add(bow);
+
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.9, 22.1), rig.hullTrimMat);
+      trim.position.y = 3.95;
+      hp.add(trim);
+
+      const goldStripe = new THREE.Mesh(new THREE.BoxGeometry(8.65, 0.32, 21.9), goldMat);
+      goldStripe.position.y = 2.85;
+      hp.add(goldStripe);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.42, 21.2), deckMat);
+      deck.position.y = 4.28;
+      hp.add(deck);
+
+      // Sleek elevated stern helm deck
+      const helmDeck = new THREE.Mesh(new THREE.BoxGeometry(7.8, 2.3, 6.2), hullMat);
+      helmDeck.position.set(0, 5.45, -7.6);
+      helmDeck.castShadow = true;
+      hp.add(helmDeck);
+
+      addBroadsides(5, 4.5, 3.5, 13.0, 0.35);
+
+      // 2 Tall square-rigged warship masts with upper topsails
+      addRiggedMast(6.2, 22.5, 11.4, 8.6, 12.6, false);
+      addRiggedMast(-3.8, 25.5, 13.0, 9.6, 13.8, false);
+
+      // Upper topsails on both masts for unmistakable brigantine silhouette
+      const addTopsail = (zPos: number, yPos: number, w: number, h: number) => {
+        const tg = new THREE.Group();
+        tg.position.set(0, yPos, zPos);
+        const ty = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, w + 1.2, 6), mastMat);
+        ty.rotation.z = Math.PI / 2;
+        ty.position.y = h * 0.5;
+        tg.add(ty);
+        const ts = new THREE.Mesh(createBillowedSailGeometry(w, h, 1.45), sailMat);
+        ts.castShadow = true;
+        tg.add(ts);
+        rig.sailMeshes.push(ts);
+        rig.sailYards.push(tg);
+        hp.add(tg);
+      };
+      addTopsail(6.2, 20.6, 8.2, 5.6);
+      addTopsail(-3.8, 22.8, 9.2, 6.2);
+
+      const pennant = new THREE.Mesh(createPennantGeometry(7.2, 2.3), rig.flagMat);
+      pennant.position.set(0, 29.1, -3.8);
+      hp.add(pennant);
+      rig.pennantMesh = pennant;
+
+      addMaritimeRiggingAndRails({
+        halfW: 4.15,
+        deckY: 4.4,
+        railStartZ: -10.5,
+        railEndZ: 10.4,
+        transomZ: -10.8,
+        transomY: 6.65,
+        transomW: 7.7,
+        mainMastZ: -3.8,
+        mainMastTopY: 28.4,
+        foreStayMastZ: 6.2,
+        foreStayMastY: 25.4,
+        bowspritTipY: 6.6,
+        bowspritTipZ: 22.6,
+        addBowsprit: { baseY: 4.8, baseZ: 17.6, length: 10.6, tilt: Math.PI * 0.40 },
+      });
+
+      rig.hpSprite.position.y = 35.0;
+      rig.sternWakeOffset = 13.0;
+      rig.bowWakeOffset = 13.8;
+      rig.halfBeam = 4.2;
+      rig.braceRing.scale.setScalar(1.08);
     } else if (shipClass === 'junk') {
       // 3. JUNK (福船): Iconic high-stern Chinese/Shuntian hull with upturned bow/poop deck, 3 battened junk masts, stern lanterns, 4 cannons/side
       const hull = new THREE.Mesh(new THREE.BoxGeometry(8.8, 4.5, 20.5), hullMat);
@@ -5316,8 +5528,240 @@ export class OceanScene {
       rig.bowWakeOffset = 14.0;
       rig.halfBeam = 4.7;
       rig.braceRing.scale.setScalar(1.14);
-    } else {
-      // 5. TREASURE SHIP (九桅寶船): Grand flagship hull (~1.35x longer/wider), gilded dragon prow, multi-tier vermilion/gold 樓船 pavilion, 4+ staggered imperial battened masts, glowing paper lanterns, 6 heavy brass cannons/side
+    } else if (shipClass === 'merchant_galleon') {
+      // 7. MERCHANT GALLEON (萬商巨輪): Broad-beamed high-freeboard trade galleon, towering multi-window stern castle, deck cargo crates, 3 square masts + main topsail, 5 cannons/side
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(11.2, 5.6, 25.4), hullMat);
+      hull.position.y = 2.55;
+      hull.castShadow = true;
+      hull.receiveShadow = true;
+      hp.add(hull);
+
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(7.6, 9.2, 4), hullMat);
+      bow.rotation.set(Math.PI / 2, Math.PI / 4, 0);
+      bow.position.set(0, 2.95, 16.0);
+      bow.scale.set(1.04, 0.96, 0.62);
+      bow.castShadow = true;
+      hp.add(bow);
+
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(11.6, 1.05, 25.8), rig.hullTrimMat);
+      trim.position.y = 5.0;
+      hp.add(trim);
+
+      const goldBelt = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.45, 25.6), goldMat);
+      goldBelt.position.y = 3.65;
+      hp.add(goldBelt);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.48, 24.6), deckMat);
+      deck.position.y = 5.42;
+      hp.add(deck);
+
+      // High forecastle & stacked merchant cargo crates midships
+      const forecastle = new THREE.Mesh(new THREE.BoxGeometry(9.6, 2.6, 5.4), hullMat);
+      forecastle.position.set(0, 6.8, 9.6);
+      forecastle.castShadow = true;
+      hp.add(forecastle);
+
+      const crateMat = new THREE.MeshStandardMaterial({ color: 0xb8864b, roughness: 0.86, metalness: 0.04 });
+      for (const [cx, cz, cw, ch] of [
+        [-2.4, 3.8, 2.2, 1.5],
+        [2.5, 3.5, 2.4, 1.6],
+        [-2.2, -2.4, 2.0, 1.4],
+        [2.3, -2.0, 2.3, 1.5],
+      ] as [number, number, number, number][]) {
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(cw, ch, cw), crateMat);
+        crate.position.set(cx, 5.65 + ch * 0.5, cz);
+        crate.castShadow = true;
+        hp.add(crate);
+      }
+
+      // Tall ornate multi-tier stern galleon castle with gold galleries & glowing stern cabin windows
+      const castleLower = new THREE.Mesh(new THREE.BoxGeometry(10.4, 3.8, 8.2), hullMat);
+      castleLower.position.set(0, 7.45, -8.4);
+      castleLower.castShadow = true;
+      hp.add(castleLower);
+
+      const castleUpper = new THREE.Mesh(new THREE.BoxGeometry(9.2, 3.0, 6.2), rig.hullTrimMat);
+      castleUpper.position.set(0, 10.75, -9.3);
+      castleUpper.castShadow = true;
+      hp.add(castleUpper);
+
+      const galleryRail = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.55, 6.6), goldMat);
+      galleryRail.position.set(0, 12.2, -9.3);
+      hp.add(galleryRail);
+
+      const winMat = new THREE.MeshBasicMaterial({ color: isDemon ? 0x67f7ff : 0xffd275 });
+      for (const wx of [-3.2, -1.1, 1.1, 3.2]) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.45, 0.3), winMat);
+        win.position.set(wx, 10.4, -12.45);
+        hp.add(win);
+      }
+      for (const lx of [-3.6, 3.6]) {
+        const sideLantern = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 8), winMat);
+        sideLantern.position.set(lx, 12.6, -12.6);
+        hp.add(sideLantern);
+      }
+
+      addBroadsides(5, 5.9, 4.0, 15.0, 0.38);
+
+      // 3 Tall square-rigged masts + main topsail
+      addRiggedMast(8.4, 21.5, 11.4, 9.2, 14.5, false);
+      addRiggedMast(0.6, 28.0, 14.8, 11.6, 16.4, false);
+      addRiggedMast(-7.6, 20.5, 10.2, 8.2, 17.6, false);
+
+      const mainTopGroup = new THREE.Group();
+      mainTopGroup.position.set(0, 25.4, 0.6);
+      const mainTopYard = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 11.2, 6), mastMat);
+      mainTopYard.rotation.z = Math.PI / 2;
+      mainTopYard.position.y = 3.2;
+      mainTopGroup.add(mainTopYard);
+      const mainTopSail = new THREE.Mesh(createBillowedSailGeometry(10.0, 6.4, 1.5), sailMat);
+      mainTopSail.castShadow = true;
+      mainTopGroup.add(mainTopSail);
+      rig.sailMeshes.push(mainTopSail);
+      rig.sailYards.push(mainTopGroup);
+      hp.add(mainTopGroup);
+
+      const pennant = new THREE.Mesh(createPennantGeometry(8.0, 2.6), rig.flagMat);
+      pennant.position.set(0, 31.6, 0.6);
+      hp.add(pennant);
+      rig.pennantMesh = pennant;
+
+      addMaritimeRiggingAndRails({
+        halfW: 5.55,
+        deckY: 5.55,
+        railStartZ: -12.2,
+        railEndZ: 12.2,
+        transomZ: -12.6,
+        transomY: 12.2,
+        transomW: 9.2,
+        mainMastZ: 0.6,
+        mainMastTopY: 30.8,
+        foreStayMastZ: 8.4,
+        foreStayMastY: 24.4,
+        bowspritTipY: 8.2,
+        bowspritTipZ: 23.4,
+        addBowsprit: { baseY: 6.2, baseZ: 18.6, length: 9.8, tilt: Math.PI * 0.40 },
+      });
+
+      rig.hpSprite.position.y = 38.0;
+      rig.sternWakeOffset = 14.8;
+      rig.bowWakeOffset = 15.6;
+      rig.halfBeam = 5.6;
+      rig.braceRing.scale.setScalar(1.28);
+    } else if (shipClass === 'crimson_frigate') {
+      // 8. CRIMSON FRIGATE (赤焰砲艦): Sleek 3-masted crimson-lacquered heavy fire-frigate with flame-brass beakhead, furnace braziers, gold stern rails, 6 cannons/side
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(9.6, 4.9, 25.2), hullMat);
+      hull.position.y = 2.25;
+      hull.castShadow = true;
+      hull.receiveShadow = true;
+      hp.add(hull);
+
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(6.6, 10.2, 4), hullMat);
+      bow.rotation.set(Math.PI / 2, Math.PI / 4, 0);
+      bow.position.set(0, 2.55, 16.4);
+      bow.scale.set(0.98, 0.94, 0.58);
+      bow.castShadow = true;
+      hp.add(bow);
+
+      // Flame-brass reinforced beakhead prow
+      const beakSpur = new THREE.Mesh(new THREE.ConeGeometry(1.4, 5.2, 6), goldMat);
+      beakSpur.rotation.x = Math.PI / 2 - 0.14;
+      beakSpur.position.set(0, 3.6, 20.4);
+      hp.add(beakSpur);
+
+      const gunmetalStrake = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.95, 25.5), cannonMat);
+      gunmetalStrake.position.y = 4.35;
+      hp.add(gunmetalStrake);
+
+      const crimsonTrim = new THREE.Mesh(new THREE.BoxGeometry(9.9, 0.55, 25.4), goldMat);
+      crimsonTrim.position.y = 3.25;
+      hp.add(crimsonTrim);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.44, 24.4), deckMat);
+      deck.position.y = 4.78;
+      hp.add(deck);
+
+      // Elevated stern gun-deck with ornate gold railing
+      const sternDeck = new THREE.Mesh(new THREE.BoxGeometry(8.8, 3.1, 7.4), hullMat);
+      sternDeck.position.set(0, 6.4, -8.8);
+      sternDeck.castShadow = true;
+      hp.add(sternDeck);
+
+      const sternGoldCrown = new THREE.Mesh(new THREE.BoxGeometry(9.1, 0.52, 7.6), goldMat);
+      sternGoldCrown.position.set(0, 8.0, -8.8);
+      hp.add(sternGoldCrown);
+
+      // Twin midship fire-furnace vents (for fiery broadside identity & subtle smoke)
+      const furnaceMat = new THREE.MeshStandardMaterial({
+        color: 0x261d1c,
+        emissive: isDemon ? 0x24b8ff : 0xc23812,
+        emissiveIntensity: 0.55,
+        metalness: 0.72,
+        roughness: 0.36,
+      });
+      for (const side of [-2.4, 2.4]) {
+        const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.88, 3.8, 8), furnaceMat);
+        vent.position.set(side, 6.8, -3.6);
+        vent.castShadow = true;
+        hp.add(vent);
+
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.55, 8), goldMat);
+        collar.position.set(side, 8.3, -3.6);
+        hp.add(collar);
+
+        rig.smokestacks.push(new THREE.Vector3(side, 9.0, -3.6));
+      }
+
+      // 6 Heavy cannons per side
+      addBroadsides(6, 5.15, 3.8, 16.0, 0.4);
+
+      // 3 Raked warship masts + main topsail
+      addRiggedMast(8.2, 22.0, 11.4, 9.0, 14.2, false);
+      addRiggedMast(0.4, 27.5, 14.2, 11.0, 15.8, false);
+      addRiggedMast(-7.8, 20.5, 10.2, 8.4, 16.2, false);
+
+      const frigateTopGroup = new THREE.Group();
+      frigateTopGroup.position.set(0, 24.4, 0.4);
+      const frigateTopYard = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 10.6, 6), mastMat);
+      frigateTopYard.rotation.z = Math.PI / 2;
+      frigateTopYard.position.y = 3.0;
+      frigateTopGroup.add(frigateTopYard);
+      const frigateTopSail = new THREE.Mesh(createBillowedSailGeometry(9.6, 6.0, 1.5), sailMat);
+      frigateTopSail.castShadow = true;
+      frigateTopGroup.add(frigateTopSail);
+      rig.sailMeshes.push(frigateTopSail);
+      rig.sailYards.push(frigateTopGroup);
+      hp.add(frigateTopGroup);
+
+      const pennant = new THREE.Mesh(createPennantGeometry(8.2, 2.6), rig.flagMat);
+      pennant.position.set(0, 31.1, 0.4);
+      hp.add(pennant);
+      rig.pennantMesh = pennant;
+
+      addMaritimeRiggingAndRails({
+        halfW: 4.75,
+        deckY: 4.92,
+        railStartZ: -12.1,
+        railEndZ: 12.1,
+        transomZ: -12.55,
+        transomY: 8.15,
+        transomW: 8.8,
+        mainMastZ: 0.4,
+        mainMastTopY: 30.2,
+        foreStayMastZ: 8.2,
+        foreStayMastY: 24.8,
+        bowspritTipY: 7.4,
+        bowspritTipZ: 24.6,
+        addBowsprit: { baseY: 5.5, baseZ: 19.2, length: 11.2, tilt: Math.PI * 0.41 },
+      });
+
+      rig.hpSprite.position.y = 37.5;
+      rig.sternWakeOffset = 14.6;
+      rig.bowWakeOffset = 15.8;
+      rig.halfBeam = 4.8;
+      rig.braceRing.scale.setScalar(1.22);
+    } else if (shipClass === 'treasure') {
+      // 9. TREASURE SHIP (九桅寶船): Grand flagship hull (~1.35x longer/wider), gilded dragon prow, multi-tier vermilion/gold 樓船 pavilion, 4+ staggered imperial battened masts, glowing paper lanterns, 6 heavy brass cannons/side
       const hull = new THREE.Mesh(new THREE.BoxGeometry(11.6, 5.4, 26.8), hullMat);
       hull.position.y = 2.45;
       hull.castShadow = true;
@@ -5434,30 +5878,159 @@ export class OceanScene {
       rig.bowWakeOffset = 16.5;
       rig.halfBeam = 5.8;
       rig.braceRing.scale.setScalar(1.38);
+    } else {
+      // 10. DRAGON DREADNOUGHT (龍王旗艦): Colossal obsidian-iron & imperial-gold dragon battleship, twin dragon-horn armored prow, grand double-eaved stern citadel with gold dragon railings, twin battle smokestacks, 4 towering battened war masts, 7 heavy brass cannons/side
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(12.8, 6.2, 30.6), hullMat);
+      hull.position.y = 2.8;
+      hull.castShadow = true;
+      hull.receiveShadow = true;
+      hp.add(hull);
+
+      // Armored dragon-ram prow
+      const bow = new THREE.Mesh(new THREE.BoxGeometry(10.4, 5.4, 8.2), hullMat);
+      bow.position.set(0, 4.1, 17.6);
+      bow.rotation.x = -0.26;
+      bow.castShadow = true;
+      hp.add(bow);
+
+      const ramSpur = new THREE.Mesh(new THREE.ConeGeometry(2.1, 6.4, 6), goldMat);
+      ramSpur.rotation.x = Math.PI / 2;
+      ramSpur.position.set(0, 1.5, 22.4);
+      hp.add(ramSpur);
+
+      // Swept golden dragon-horn ribs flanking the prow
+      for (const side of [-1, 1]) {
+        const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.95, 7.6, 7), goldMat);
+        horn.position.set(side * 4.4, 7.0, 20.6);
+        horn.rotation.set(0.68, 0, -side * 0.28);
+        hp.add(horn);
+      }
+
+      // Imperial gold armor belt + captain faction strake
+      const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(13.4, 1.25, 31.0), goldMat);
+      goldTrim.position.y = 5.55;
+      hp.add(goldTrim);
+
+      const factionBand = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.95, 30.8), rig.hullTrimMat);
+      factionBand.position.y = 4.2;
+      hp.add(factionBand);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(12.0, 0.55, 29.8), deckMat);
+      deck.position.y = 6.0;
+      hp.add(deck);
+
+      // Armored midship citadel casemate + twin battle smokestacks
+      const citadelBase = new THREE.Mesh(new THREE.BoxGeometry(10.6, 3.0, 10.4), hullMat);
+      citadelBase.position.set(0, 7.6, 0.4);
+      citadelBase.castShadow = true;
+      hp.add(citadelBase);
+
+      const stackMat = new THREE.MeshStandardMaterial({ color: 0x1b1922, metalness: 0.78, roughness: 0.34 });
+      for (const side of [-3.2, 3.2]) {
+        const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 9.2, 10), stackMat);
+        stack.position.set(side, 12.6, 1.2);
+        stack.castShadow = true;
+        hp.add(stack);
+
+        const stackGoldBand = new THREE.Mesh(new THREE.CylinderGeometry(1.04, 1.04, 1.15, 10), goldMat);
+        stackGoldBand.position.set(side, 15.6, 1.2);
+        hp.add(stackGoldBand);
+
+        rig.smokestacks.push(new THREE.Vector3(side, 17.5, 1.2));
+      }
+
+      // Grand 2-tier Dragon-King stern fortress with ornate gold dragon railings & pagoda eaves
+      const sternTier1 = new THREE.Mesh(new THREE.BoxGeometry(11.8, 4.4, 10.4), hullMat);
+      sternTier1.position.set(0, 8.3, -10.2);
+      sternTier1.castShadow = true;
+      hp.add(sternTier1);
+
+      const sternGoldRail1 = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.7, 10.8), goldMat);
+      sternGoldRail1.position.set(0, 10.6, -10.2);
+      hp.add(sternGoldRail1);
+
+      const eave1 = new THREE.Mesh(new THREE.ConeGeometry(9.8, 3.0, 4), goldMat);
+      eave1.position.set(0, 12.1, -10.2);
+      eave1.rotation.y = Math.PI / 4;
+      eave1.scale.set(1.08, 1.0, 1.02);
+      hp.add(eave1);
+
+      const sternTier2 = new THREE.Mesh(new THREE.BoxGeometry(9.0, 3.6, 7.6), rig.hullTrimMat);
+      sternTier2.position.set(0, 14.0, -10.8);
+      sternTier2.castShadow = true;
+      hp.add(sternTier2);
+
+      const eave2 = new THREE.Mesh(new THREE.ConeGeometry(7.8, 3.4, 4), goldMat);
+      eave2.position.set(0, 17.1, -10.8);
+      eave2.rotation.y = Math.PI / 4;
+      hp.add(eave2);
+
+      // Glowing imperial stern & prow lanterns
+      const imperialLanternMat = new THREE.MeshBasicMaterial({ color: isDemon ? 0x67f7ff : 0xffcc54 });
+      for (const [lx, ly, lz] of [
+        [-5.4, 11.2, -15.4],
+        [5.4, 11.2, -15.4],
+        [-4.2, 15.8, -14.6],
+        [4.2, 15.8, -14.6],
+      ] as [number, number, number][]) {
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.92, 8, 8), imperialLanternMat);
+        orb.position.set(lx, ly, lz);
+        hp.add(orb);
+      }
+
+      // 7 Heavy gold-bronze dreadnought cannons per side
+      addBroadsides(7, 6.8, 4.2, 20.6, 0.46);
+
+      // 4 Towering imperial battened war masts
+      addRiggedMast(11.8, 22.5, 12.4, 10.0, 15.5, true);
+      addRiggedMast(4.4, 29.0, 16.0, 13.0, 18.4, true);
+      addRiggedMast(-3.2, 32.5, 17.6, 14.4, 20.2, true);
+      addRiggedMast(-10.4, 24.0, 12.6, 10.2, 19.6, true);
+
+      const pennant = new THREE.Mesh(createPennantGeometry(10.2, 3.4), rig.flagMat);
+      pennant.position.set(0, 36.1, -3.2);
+      hp.add(pennant);
+      rig.pennantMesh = pennant;
+
+      addMaritimeRiggingAndRails({
+        halfW: 6.35,
+        deckY: 6.2,
+        railStartZ: -14.8,
+        railEndZ: 14.8,
+        transomZ: -15.4,
+        transomY: 11.0,
+        transomW: 11.6,
+        mainMastZ: -3.2,
+        mainMastTopY: 35.2,
+        foreStayMastZ: 11.8,
+        foreStayMastY: 25.5,
+        bowspritTipY: 9.2,
+        bowspritTipZ: 28.4,
+        addBowsprit: { baseY: 7.4, baseZ: 23.6, length: 11.4, tilt: Math.PI * 0.42 },
+      });
+
+      rig.hpSprite.position.y = 44.0;
+      rig.sternWakeOffset = 17.8;
+      rig.bowWakeOffset = 19.2;
+      rig.halfBeam = 6.4;
+      rig.braceRing.scale.setScalar(1.54);
     }
 
     // Glowing stern lantern orb + silky soft-glow sprite on EVERY ship (warm amber for normal, frost cyan for demon/boss)
     const lanternColor = isDemon || isBoss ? 0x68f4ff : 0xffca68;
-    const sternZ =
-      shipClass === 'skiff'
-        ? -6.6
-        : shipClass === 'sloop'
-          ? -9.2
-          : shipClass === 'junk'
-            ? -11.0
-            : shipClass === 'ironclad'
-              ? -11.2
-              : -14.0;
-    const sternY =
-      shipClass === 'skiff'
-        ? 5.6
-        : shipClass === 'sloop'
-          ? 7.2
-          : shipClass === 'junk'
-            ? 10.2
-            : shipClass === 'ironclad'
-              ? 6.6
-              : 14.6;
+    const sternAnchorByClass: Record<ShipClassId, [number, number, number]> = {
+      skiff: [-6.6, 5.6, 8.0],
+      sloop: [-9.2, 7.2, 8.0],
+      caravel: [-9.9, 7.6, 8.2],
+      brigantine: [-11.0, 7.4, 8.8],
+      junk: [-11.0, 10.2, 9.2],
+      ironclad: [-11.2, 6.6, 9.2],
+      merchant_galleon: [-13.0, 12.6, 10.0],
+      crimson_frigate: [-12.8, 9.4, 9.8],
+      treasure: [-14.0, 14.6, 10.4],
+      dragon_dreadnought: [-15.8, 16.4, 11.8],
+    };
+    const [sternZ, sternY, baseSternHaloScale] = sternAnchorByClass[shipClass] ?? [-9.2, 7.2, 8.0];
     rig.sternLanternY = sternY;
     rig.sternLanternZ = sternZ;
 
@@ -5472,13 +6045,7 @@ export class OceanScene {
     sternOrb.position.set(0, sternY, sternZ);
     hp.add(sternOrb);
 
-    const sternHaloScale = isBoss
-      ? 11.0
-      : shipClass === 'treasure'
-        ? 10.4
-        : shipClass === 'ironclad' || shipClass === 'junk'
-          ? 9.2
-          : 8.0;
+    const sternHaloScale = isBoss ? Math.max(11.0, baseSternHaloScale) : baseSternHaloScale;
     const sternHaloMat = new THREE.SpriteMaterial({
       map: this.texPack.softGlowMap,
       color: lanternColor,
@@ -5561,23 +6128,21 @@ export class OceanScene {
     }
 
     // Position & mount the 3D bow figurehead anchor on the ship's prow
-    if (shipClass === 'skiff') {
-      rig.figureheadGroup.position.set(0, 4.1, 10.6);
-      rig.figureheadGroup.scale.setScalar(0.84);
-    } else if (shipClass === 'sloop') {
-      rig.figureheadGroup.position.set(0, 4.3, 14.4);
-      rig.figureheadGroup.scale.setScalar(0.95);
-    } else if (shipClass === 'junk') {
-      rig.figureheadGroup.position.set(0, 5.2, 14.8);
-      rig.figureheadGroup.scale.setScalar(1.06);
-    } else if (shipClass === 'ironclad') {
-      rig.figureheadGroup.position.set(0, 5.0, 15.8);
-      rig.figureheadGroup.scale.setScalar(1.1);
-    } else {
-      // Treasure Ship (九桅寶船)
-      rig.figureheadGroup.position.set(0, 8.2, 21.4);
-      rig.figureheadGroup.scale.setScalar(1.26);
-    }
+    const figureheadMountByClass: Record<ShipClassId, [number, number, number]> = {
+      skiff: [4.1, 10.6, 0.84],
+      sloop: [4.3, 14.4, 0.95],
+      caravel: [4.6, 14.8, 0.98],
+      brigantine: [4.8, 16.4, 1.04],
+      junk: [5.2, 14.8, 1.06],
+      ironclad: [5.0, 15.8, 1.1],
+      merchant_galleon: [6.2, 18.6, 1.18],
+      crimson_frigate: [5.6, 18.8, 1.16],
+      treasure: [8.2, 21.4, 1.26],
+      dragon_dreadnought: [8.6, 24.4, 1.38],
+    };
+    const [figY, figZ, figScale] = figureheadMountByClass[shipClass] ?? [4.3, 14.4, 0.95];
+    rig.figureheadGroup.position.set(0, figY, figZ);
+    rig.figureheadGroup.scale.setScalar(figScale);
     hp.add(rig.figureheadGroup);
   }
 
@@ -8008,7 +8573,20 @@ export class OceanScene {
       this.camFocus.lerp(this.scratchVecA, 1 - Math.exp(-7 * dt));
 
       const camAngle = localRig.root.rotation.y + this.camYawOffset;
-      const classZoomBonus = localRig.lastShipClass === 'treasure' ? 16 : localRig.lastShipClass === 'ironclad' ? 8 : 0;
+      const classZoomBonus =
+        localRig.lastShipClass === 'dragon_dreadnought'
+          ? 22
+          : localRig.lastShipClass === 'treasure'
+            ? 16
+            : localRig.lastShipClass === 'merchant_galleon'
+              ? 12
+              : localRig.lastShipClass === 'crimson_frigate'
+                ? 10
+                : localRig.lastShipClass === 'ironclad'
+                  ? 8
+                  : localRig.lastShipClass === 'brigantine'
+                    ? 4
+                    : 0;
       const effectiveDist = this.camDist + classZoomBonus;
       const horiz = Math.cos(this.camPitch) * effectiveDist;
       const vert = Math.sin(this.camPitch) * effectiveDist;

@@ -18,6 +18,7 @@ import {
   getCombinedOfficerBonuses,
   getOfficerPromoteCost,
   getOfficerStarMultiplier,
+  getShipCrewCap,
   getTimePhase,
   normalizeAngle,
   reloadTimeForLevel,
@@ -28,6 +29,7 @@ import {
   DEFAULT_SHIP_COLORS,
   UPGRADE_LABELS,
   type AmmoType,
+  type CabinId,
   type CaptainProfileData,
   type CrewId,
   type FigureheadId,
@@ -53,6 +55,8 @@ import {
   type WorldSnapshot,
 } from '../shared/types';
 import {
+  CABIN_DEFS,
+  CABIN_LIST,
   CREW_LIST,
   ESCORT_DEFS,
   ESCORT_LIST,
@@ -445,10 +449,15 @@ const repairCard = document.createElement('div');
 repairCard.className = 'repair-card';
 shipyardPanel.insertBefore(repairCard, shipyardClassList);
 
-// Phase 19 (v1.9): Legendary Bow Figureheads section inside Shipyard tab (right below repair card)
+// Phase 22 (v2.2): Custom Ship Cabins section inside Shipyard tab (right below repair card, above figureheads)
+const cabinsSection = document.createElement('section');
+cabinsSection.className = 'cabins-section';
+repairCard.insertAdjacentElement('afterend', cabinsSection);
+
+// Phase 19 (v1.9): Legendary Bow Figureheads section inside Shipyard tab (right below cabins)
 const figureheadsSection = document.createElement('section');
 figureheadsSection.className = 'figureheads-section';
-repairCard.insertAdjacentElement('afterend', figureheadsSection);
+cabinsSection.insertAdjacentElement('afterend', figureheadsSection);
 
 // Phase 16 (v1.6): Port Guild Investment card at top of Town tab
 const townPanel = reqEl('port-panel-town');
@@ -547,6 +556,7 @@ let cachedTavernPosts: TavernPostRecord[] = [];
 // Port modal & UI state
 let activePortTab: PortTabId = 'town';
 let activeOfficerFilter: 'here' | 'all' | OfficerRarity | 'recruited' = 'here';
+let selectedCabinSlot = 0;
 let selectedBuildingId: string | null = null;
 let lastNpcResult: { text: string; ok: boolean; seq: number } | null = null;
 let npcResultSeq = 0;
@@ -2509,7 +2519,9 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     me.cannonUpgrade,
     me.sailUpgrade,
     me.crew.join(','),
-    me.crewCap,
+    getShipCrewCap(me),
+    (me.shipCabins ?? []).join(','),
+    selectedCabinSlot,
     me.activeOfficerId ?? '',
     JSON.stringify(me.officerDeck ?? {}),
     JSON.stringify(me.officerStars ?? {}),
@@ -3225,6 +3237,9 @@ function renderShipyardTab(me: SerializedShip, port: PortDef | null): void {
   }
   repairCard.append(repairInfo, repairBtn);
 
+  // Phase 22 (v2.2): Custom Ship Cabins Refitting
+  renderCabinsSection(me, port);
+
   // Phase 19 (v1.9): Legendary Bow Figureheads Forging & Mounting
   renderFigureheadsSection(me, port);
 
@@ -3274,16 +3289,22 @@ function renderShipyardTab(me: SerializedShip, port: PortDef | null): void {
     blurb.textContent = loc(def.blurb, currentLang);
 
     const stats = document.createElement('div');
-    stats.className = 'small';
-    stats.style.cssText = 'color:#e6c87a;line-height:1.45;';
-    stats.textContent = t(currentLang, 'ship_stats_line', {
-      hp: def.maxHp,
-      cargo: def.cargoCap,
-      crew: def.crewCap,
-      guns: def.cannonsPerSide,
-      spd: def.baseSpeed,
-      dr: Math.round(def.dmgReduction * 100),
-    });
+    stats.className = 'ship-stat-badges';
+    const statItems: { text: string; highlight?: boolean }[] = [
+      { text: `❤️ ${def.maxHp}` },
+      { text: `⚡ ${def.baseSpeed}` },
+      { text: `👥 ${def.crewCap}` },
+      { text: `💥 ${def.cannonsPerSide}×2` },
+      { text: `📦 ${def.cargoCap}` },
+      { text: `🛡️ ${Math.round(def.dmgReduction * 100)}%` },
+      { text: `🏗️ ${def.cabinSlots}`, highlight: true },
+    ];
+    for (const st of statItems) {
+      const pill = document.createElement('span');
+      pill.className = `ship-stat-badge${st.highlight ? ' is-highlight' : ''}`;
+      pill.textContent = st.text;
+      stats.appendChild(pill);
+    }
 
     top.append(head, blurb, stats);
 
@@ -3477,6 +3498,153 @@ function renderShipyardTab(me: SerializedShip, port: PortDef | null): void {
   } else {
     escortSection.classList.add('hidden');
   }
+}
+
+function renderCabinsSection(me: SerializedShip, port: PortDef | null): void {
+  const cls = SHIP_CLASSES[me.shipClass];
+  const maxSlots = Math.max(1, cls.cabinSlots);
+  selectedCabinSlot = Math.max(0, Math.min(selectedCabinSlot, maxSlots - 1));
+  const installed = (me.shipCabins ?? []).slice(0, maxSlots);
+  const installedCount = installed.filter(Boolean).length;
+
+  cabinsSection.innerHTML = '';
+
+  const header = document.createElement('div');
+  header.className = 'row-between';
+  header.style.cssText = 'align-items:flex-start;gap:8px;flex-wrap:wrap;';
+
+  const titleWrap = document.createElement('div');
+  titleWrap.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+  const h3 = document.createElement('h3');
+  h3.className = 'cabins-section-title';
+  h3.textContent = t(currentLang, 'cabinsTitle');
+  const subtitle = document.createElement('p');
+  subtitle.className = 'cabins-section-subtitle';
+  subtitle.textContent = t(currentLang, 'cabinsSubtitle');
+  titleWrap.append(h3, subtitle);
+
+  const counterBadge = document.createElement('span');
+  counterBadge.className = installedCount === maxSlots ? 'badge badge-harbor' : 'ship-chip';
+  counterBadge.textContent = `${installedCount} / ${maxSlots}`;
+
+  header.append(titleWrap, counterBadge);
+  cabinsSection.appendChild(header);
+
+  const slotsStrip = document.createElement('div');
+  slotsStrip.className = 'cabin-slots-strip';
+
+  for (let idx = 0; idx < maxSlots; idx++) {
+    const cabinId = installed[idx];
+    const cabinDef = cabinId ? CABIN_DEFS[cabinId] : undefined;
+    const isSelected = idx === selectedCabinSlot;
+
+    const slotBtn = document.createElement('button');
+    slotBtn.type = 'button';
+    slotBtn.className = `cabin-slot-card ${cabinDef ? 'is-filled' : 'is-empty'}${
+      isSelected ? ' is-selected' : ''
+    }`;
+    slotBtn.dataset.cabinSlot = String(idx);
+
+    const slotLabel = document.createElement('span');
+    slotLabel.className = 'cabin-slot-label';
+    slotLabel.textContent = `${t(currentLang, 'cabinSlotLabel')} ${idx + 1}`;
+
+    const slotName = document.createElement('div');
+    slotName.className = 'cabin-slot-name';
+    slotName.textContent = cabinDef
+      ? `${cabinDef.icon} ${loc(cabinDef.name, currentLang)}`
+      : t(currentLang, 'cabinEmpty');
+
+    slotBtn.append(slotLabel, slotName);
+
+    if (cabinDef) {
+      const slotPerk = document.createElement('div');
+      slotPerk.className = 'cabin-slot-perk';
+      slotPerk.textContent = loc(cabinDef.perkLabel, currentLang);
+      slotBtn.appendChild(slotPerk);
+    }
+
+    slotBtn.addEventListener('click', () => {
+      selectedCabinSlot = idx;
+      lastPortRenderSig = computePortRenderSig(me, port);
+      renderCabinsSection(me, port);
+    });
+
+    slotsStrip.appendChild(slotBtn);
+  }
+  cabinsSection.appendChild(slotsStrip);
+
+  const catalogGrid = document.createElement('div');
+  catalogGrid.className = 'cabin-catalog-grid';
+
+  for (const cab of CABIN_LIST) {
+    const isInstalledInSelected = installed[selectedCabinSlot] === cab.id;
+    const countInstalled = installed.filter((id) => id === cab.id).length;
+
+    const card = document.createElement('article');
+    card.className = `cabin-module-card${isInstalledInSelected ? ' is-installed' : ''}`;
+
+    const head = document.createElement('div');
+    head.className = 'cabin-module-head';
+
+    const titleWrapCard = document.createElement('div');
+    titleWrapCard.className = 'cabin-module-title-wrap';
+
+    const iconEl = document.createElement('span');
+    iconEl.className = 'cabin-module-icon';
+    iconEl.textContent = cab.icon;
+
+    const nameEl = document.createElement('strong');
+    nameEl.className = 'cabin-module-name';
+    nameEl.textContent = loc(cab.name, currentLang);
+
+    titleWrapCard.append(iconEl, nameEl);
+
+    const costPill = document.createElement('span');
+    costPill.className = countInstalled > 0 ? 'badge badge-harbor' : 'ship-chip';
+    costPill.textContent = `${cab.cost} ${t(currentLang, 'unit_tael')}${
+      countInstalled > 0 ? ` · ×${countInstalled}` : ''
+    }`;
+
+    head.append(titleWrapCard, costPill);
+
+    const desc = document.createElement('p');
+    desc.className = 'cabin-module-desc';
+    desc.textContent = loc(cab.desc, currentLang);
+
+    const perk = document.createElement('span');
+    perk.className = 'cabin-module-perk';
+    perk.textContent = loc(cab.perkLabel, currentLang);
+
+    const foot = document.createElement('div');
+    foot.className = 'cabin-module-foot';
+
+    const installBtn = document.createElement('button');
+    installBtn.type = 'button';
+    installBtn.className = 'btn btn-xs btn-primary';
+    installBtn.dataset.cabinInstall = cab.id;
+    installBtn.disabled = !port || me.treasuryGold < cab.cost;
+    installBtn.textContent = `${t(currentLang, 'cabinInstallBtn')} → ${t(
+      currentLang,
+      'cabinSlotLabel',
+    )} ${selectedCabinSlot + 1} (${cab.cost} ${t(currentLang, 'unit_tael')})`;
+    installBtn.addEventListener('click', () => {
+      audio.unlock();
+      void sendPortAction({
+        action: 'install_cabin',
+        cabinId: cab.id as CabinId,
+        cabinSlotIndex: selectedCabinSlot,
+      });
+      audio.playInvestChime();
+      triggerHaptic(16);
+    });
+
+    foot.appendChild(installBtn);
+    card.append(head, desc, perk, foot);
+    catalogGrid.appendChild(card);
+  }
+
+  cabinsSection.appendChild(catalogGrid);
 }
 
 function renderFigureheadsSection(me: SerializedShip, port: PortDef | null): void {
@@ -4032,13 +4200,14 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
 function renderCrewTab(me: SerializedShip, port: PortDef | null): void {
   renderOfficersSection(me, port);
 
+  const crewCap = getShipCrewCap(me);
   crewSlotsSummary.textContent = t(currentLang, 'crew_slots_fmt', {
     used: me.crew.length,
-    cap: me.crewCap,
+    cap: crewCap,
   });
   crewListEl.innerHTML = '';
 
-  const rosterFull = me.crew.length >= me.crewCap;
+  const rosterFull = me.crew.length >= crewCap;
 
   for (const def of CREW_LIST) {
     const ownedCount = me.crew.filter((id) => id === def.id).length;
