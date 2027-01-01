@@ -35,6 +35,7 @@ import {
   type CabinId,
   type CaptainProfileData,
   type CrewId,
+  type EscortDef,
   type FigureheadId,
   type FleetFormation,
   type KingdomId,
@@ -1052,6 +1053,7 @@ function applyLanguage(): void {
   respawnTitle.textContent = lt('座艦沉沒！', '座舰沉没！', 'Vessel Sunk!');
   hudConnPill.textContent = `● ${getConnLabel()}`;
   hudEscortChip.textContent = `⚓ ${t(currentLang, 'escortHudLabel')} ${lastSelfShip?.escorts?.length ?? 0}/${MAX_ESCORTS}`;
+  hudEscortChip.title = `${t(currentLang, 'escortArmadaSummary')} (${lastSelfShip?.escorts?.length ?? 0}/${MAX_ESCORTS})`;
 
   // Phase 3: Boss Banner, Auto-Sail, Weather Pill & Sea Chart labels
   bossBannerTitle.textContent = t(currentLang, 'bossBannerTitle');
@@ -3710,49 +3712,96 @@ function renderShipyardTab(me: SerializedShip, port: PortDef | null): void {
     upgradeList.appendChild(row);
   }
 
-  // Phase 4: Shipyard Escort Fleet Section
+  // Phase 4 & Phase 28 (v2.8): Shipyard 4-Ship Armada Escort Fleet Section (3 slots, 5 classes)
   escortSection.innerHTML = '';
   if (port && hasDrydock) {
     escortSection.classList.remove('hidden');
     const escorts = me.escorts ?? [];
 
+    const buildEscortStatBadges = (def: EscortDef): HTMLElement => {
+      const badges = document.createElement('div');
+      badges.className = 'ship-stat-badges';
+      const items: { text: string; highlight?: boolean }[] = [
+        { text: `📦 +${def.cargoBonus} ${t(currentLang, 'hud_cargo_hold')}` },
+        { text: `💥 ${lt('砲傷', '炮伤', 'DMG')} ${def.cannonDmg}` },
+      ];
+      if (def.range) {
+        items.push({ text: `🎯 ${lt('射程', '射程', 'Range')} ${def.range}` });
+      }
+      if (def.speedBonus) {
+        items.push({
+          text: `⚡ +${Math.round(def.speedBonus * 100)}% ${lt('航速', '航速', 'Speed')}`,
+          highlight: true,
+        });
+      }
+      if (def.inflictsBurnSec) {
+        items.push({
+          text: `🔥 ${lt('火油燃燒彈', '火油燃烧弹', 'Fire-Shot Burn')} (${def.inflictsBurnSec}s)`,
+          highlight: true,
+        });
+      }
+      if (def.maxHpBonus || def.dmgReduction) {
+        const hpPart = def.maxHpBonus ? `+${def.maxHpBonus} ${lt('耐久', '耐久', 'HP')}` : '';
+        const drPart = def.dmgReduction
+          ? `-${Math.round(def.dmgReduction * 100)}% ${lt('減傷', '减伤', 'DMG')}`
+          : '';
+        items.push({
+          text: `🛡️ ${[hpPart, drPart].filter(Boolean).join(' / ')}`,
+          highlight: true,
+        });
+      }
+      for (const st of items) {
+        const pill = document.createElement('span');
+        pill.className = `ship-stat-badge${st.highlight ? ' is-highlight' : ''}`;
+        pill.textContent = st.text;
+        badges.appendChild(pill);
+      }
+      return badges;
+    };
+
     const header = document.createElement('div');
     header.style.cssText = 'display:flex;flex-direction:column;gap:4px;';
+    const headerRow = document.createElement('div');
+    headerRow.className = 'row-between';
+    headerRow.style.cssText = 'gap:8px;flex-wrap:wrap;align-items:center;';
     const title = document.createElement('h3');
     title.textContent = `${t(currentLang, 'escortSectionTitle')} (${escorts.length}/${MAX_ESCORTS})`;
+    const armadaPill = document.createElement('span');
+    armadaPill.className = escorts.length >= MAX_ESCORTS ? 'badge badge-harbor' : 'ship-chip';
+    armadaPill.textContent = t(currentLang, 'escortArmadaSummary');
+    headerRow.append(title, armadaPill);
+
     const hint = document.createElement('p');
     hint.className = 'muted small';
     hint.style.marginTop = '0';
-    hint.textContent = t(currentLang, 'escortSectionHint');
-    header.append(title, hint);
+    hint.textContent = `${t(currentLang, 'escortSectionHint')} ${t(currentLang, 'escortArmadaClassesHint')}`;
+    header.append(headerRow, hint);
     escortSection.appendChild(header);
 
-    // Current commissioned escort roster
+    // Current commissioned escort roster (all MAX_ESCORTS = 3 active slots)
     const roster = document.createElement('div');
     roster.className = 'escort-roster';
-    if (escorts.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'muted small';
-      empty.style.gridColumn = '1 / -1';
-      empty.textContent = t(currentLang, 'escortNone');
-      roster.appendChild(empty);
-    } else {
-      escorts.forEach((kind, i) => {
-        const def = ESCORT_DEFS[kind];
-        if (!def) return;
-        const card = document.createElement('div');
+    for (let i = 0; i < MAX_ESCORTS; i++) {
+      const kind = escorts[i];
+      const def = kind ? ESCORT_DEFS[kind] : undefined;
+      const card = document.createElement('div');
+
+      if (def) {
         card.className = 'escort-card active';
 
         const top = document.createElement('div');
-        top.className = 'row-between';
+        top.style.cssText = 'display:flex;flex-direction:column;gap:5px;';
+        const head = document.createElement('div');
+        head.className = 'row-between';
         const nameEl = document.createElement('strong');
         nameEl.style.cssText = 'font-size:14px;color:#fff6e3;';
         nameEl.textContent = `⚓ ${loc(def.name, currentLang)}`;
-        const statsEl = document.createElement('span');
-        statsEl.className = 'muted small';
-        statsEl.style.marginTop = '0';
-        statsEl.textContent = `+${def.cargoBonus} ${t(currentLang, 'hud_cargo_hold')} · ${def.cannonDmg} ${lt('砲傷', '炮伤', 'DMG')}`;
-        top.append(nameEl, statsEl);
+        const slotBadge = document.createElement('span');
+        slotBadge.className = 'badge badge-harbor';
+        slotBadge.textContent = t(currentLang, 'escortSlotFmt', { slot: i + 1 });
+        head.append(nameEl, slotBadge);
+
+        top.append(head, buildEscortStatBadges(def));
 
         const dismissBtn = document.createElement('button');
         dismissBtn.type = 'button';
@@ -3763,12 +3812,36 @@ function renderShipyardTab(me: SerializedShip, port: PortDef | null): void {
         });
 
         card.append(top, dismissBtn);
-        roster.appendChild(card);
-      });
+      } else {
+        card.className = 'escort-card';
+        card.style.borderStyle = 'dashed';
+        card.style.opacity = '0.78';
+
+        const head = document.createElement('div');
+        head.className = 'row-between';
+        const slotTitle = document.createElement('strong');
+        slotTitle.style.cssText = 'font-size:13.5px;color:#cbd5e1;';
+        slotTitle.textContent = `⚓ ${t(currentLang, 'escortSlotFmt', { slot: i + 1 })}`;
+        const openBadge = document.createElement('span');
+        openBadge.className = 'ship-chip';
+        openBadge.textContent = lt('空缺', '空缺', 'Open');
+        head.append(slotTitle, openBadge);
+
+        const emptyNote = document.createElement('p');
+        emptyNote.className = 'muted small';
+        emptyNote.style.marginTop = '0';
+        emptyNote.textContent = escorts.length === 0 && i === 0
+          ? t(currentLang, 'escortNone')
+          : lt('可於下方編組任一護航副艦', '可于下方编组任一护航副舰', 'Select an escort class below to fill this slot');
+
+        card.append(head, emptyNote);
+      }
+
+      roster.appendChild(card);
     }
     escortSection.appendChild(roster);
 
-    // Commissionable escort cards
+    // Commissionable escort cards (all 5 escort classes)
     const grid = document.createElement('div');
     grid.className = 'escort-grid';
     for (const def of ESCORT_LIST) {
@@ -3793,12 +3866,7 @@ function renderShipyardTab(me: SerializedShip, port: PortDef | null): void {
       desc.style.marginTop = '0';
       desc.textContent = loc(def.desc, currentLang);
 
-      const stats = document.createElement('div');
-      stats.className = 'small';
-      stats.style.color = '#e6c87a';
-      stats.textContent = `${t(currentLang, 'hud_cargo_hold')} +${def.cargoBonus} · ${lt('砲擊傷害', '炮击伤害', 'Cannon DMG')} ${def.cannonDmg}`;
-
-      top.append(head, desc, stats);
+      top.append(head, desc, buildEscortStatBadges(def));
 
       const buyBtn = document.createElement('button');
       buyBtn.type = 'button';
@@ -5530,11 +5598,18 @@ function updateHud(snap: WorldSnapshot): void {
     hudCombatLock.classList.add('hidden');
   }
 
-  // Phase 4: HUD Escort Chip & Codex Summary
-  hudEscortChip.textContent = `⚓ ${t(currentLang, 'escortHudLabel')} ${me?.escorts?.length ?? 0}/${MAX_ESCORTS}`;
+  // Phase 4 & Phase 28 (v2.8): HUD Escort Chip & Codex Summary
+  const escortCount = me?.escorts?.length ?? 0;
+  hudEscortChip.textContent = `⚓ ${t(currentLang, 'escortHudLabel')} ${escortCount}/${MAX_ESCORTS}`;
+  hudEscortChip.title =
+    escortCount > 0 && me?.escorts
+      ? `${t(currentLang, 'escortArmadaSummary')} — ${me.escorts
+          .map((k) => (ESCORT_DEFS[k] ? loc(ESCORT_DEFS[k].name, currentLang) : k))
+          .join(' · ')}`
+      : `${t(currentLang, 'escortArmadaSummary')} (${escortCount}/${MAX_ESCORTS})`;
   codexPortsVal.textContent = `${Math.max(1, me?.discoveries?.length ?? 1)} / ${PORTS.length}`;
   codexSectsVal.textContent = `${me?.learnedSkills?.length ?? 0} / 7`;
-  codexFleetVal.textContent = `${me?.escorts?.length ?? 0} / ${MAX_ESCORTS}`;
+  codexFleetVal.textContent = `${escortCount} / ${MAX_ESCORTS}`;
 
   // Phase 8: Tactical Fleet Formation & Maritime Honors
   updateFormationButton(me?.formation ?? 'line');

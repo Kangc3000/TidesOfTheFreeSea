@@ -894,9 +894,9 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     en: 'Escort Fleet (Wingmen)',
   },
   escortSectionHint: {
-    'zh-TW': '可於船塢編組最多 2 艘護航副艦，隨旗艦列陣航行、擴充艙容並自動砲擊敵艦。',
-    'zh-CN': '可于船坞编组最多 2 艘护航副舰，随旗舰列阵航行、扩充舱容并自动炮击敌舰。',
-    en: 'Commission up to 2 escort ships at shipyards to sail in formation, expand cargo hold, and provide broadside cover.',
+    'zh-TW': '可於船塢編組最多 3 艘護航副艦組成四艦大艦隊，隨旗艦列陣航行、擴充艙容與護航火力。',
+    'zh-CN': '可于船坞编组最多 3 艘护航副舰组成四舰大舰队，随旗舰列阵航行、扩充舱容与护航火力。',
+    en: 'Commission up to 3 escort ships at shipyards for a 4-ship armada—sail in formation, expand cargo hold, and deliver broadside cover.',
   },
   escortBuyBtn: {
     'zh-TW': '編組出航',
@@ -909,9 +909,9 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     en: 'Dismiss (+40%)',
   },
   escortFull: {
-    'zh-TW': '副艦編制已滿（2 / 2）',
-    'zh-CN': '副舰编制已满（2 / 2）',
-    en: 'Escort Slots Full (2 / 2)',
+    'zh-TW': '副艦編制已滿（3 / 3）',
+    'zh-CN': '副舰编制已满（3 / 3）',
+    en: 'Escort Slots Full (3 / 3)',
   },
   escortHudLabel: {
     'zh-TW': '副艦',
@@ -1836,6 +1836,25 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-TW': '🛡️ 惜敗退守',
     'zh-CN': '🛡️ 惜败退守',
     en: '🛡️ PUSHED BACK',
+  },
+
+  // -------------------------------------------------------------------------
+  // Phase 28 (v2.8): 3 Escort Slots & 5 Escort Classes (4-Ship Armada)
+  // -------------------------------------------------------------------------
+  escortArmadaSummary: {
+    'zh-TW': '⚓ 四艦大艦隊編組（最多 3 艘副艦）',
+    'zh-CN': '⚓ 四舰大舰队编组（最多 3 艘副舰）',
+    en: '⚓ 4-Ship Armada (Up to 3 Escorts)',
+  },
+  escortSlotFmt: {
+    'zh-TW': '副艦第 {slot} 號位',
+    'zh-CN': '副舰第 {slot} 号位',
+    en: 'Escort Slot #{slot}',
+  },
+  escortArmadaClassesHint: {
+    'zh-TW': '五大專業副艦艦種：商運鏢船、戰列護艦、疾風快帆、春雨火艦、玄鐵堡壘',
+    'zh-CN': '五大专业副舰舰种：商运镖船、战列护舰、疾风快帆、春雨火舰、玄铁堡垒',
+    en: '5 Specialized Escort Classes: Merchant, War Frigate, Fast Clipper, Fire Frigate & Iron Bastion',
   },
 };
 

@@ -300,6 +300,18 @@ export function sanitizeCabinOfficers(
   });
 }
 
+export function isEscortKind(raw: unknown): raw is EscortKind {
+  return (
+    typeof raw === 'string' &&
+    Object.prototype.hasOwnProperty.call(ESCORT_DEFS, raw)
+  );
+}
+
+export function sanitizeEscorts(raw: unknown): EscortKind[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isEscortKind).slice(0, MAX_ESCORTS);
+}
+
 export function sanitizePortInvestments(raw: unknown): Record<string, number> {
   const result: Record<string, number> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -518,14 +530,7 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
       )
     : [];
 
-  const escorts: EscortKind[] = Array.isArray(d.escorts)
-    ? (
-        d.escorts.filter(
-          (e): e is EscortKind =>
-            typeof e === 'string' && Object.prototype.hasOwnProperty.call(ESCORT_DEFS, e)
-        ) as EscortKind[]
-      ).slice(0, MAX_ESCORTS)
-    : [];
+  const escorts = sanitizeEscorts(d.escorts);
 
   const kingdomRep = createDefaultKingdomRep();
   if (d.kingdomRep && typeof d.kingdomRep === 'object' && !Array.isArray(d.kingdomRep)) {

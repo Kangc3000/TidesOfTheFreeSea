@@ -61,7 +61,12 @@ export type FigureheadId =
   | 'sakura_phoenix'
   | 'jade_qilin'
   | 'boreal_leviathan';
-export type EscortKind = 'trade_escort' | 'war_escort';
+export type EscortKind =
+  | 'trade_escort'
+  | 'war_escort'
+  | 'fast_clipper'
+  | 'fire_frigate'
+  | 'iron_bastion';
 export type FleetFormation = 'line' | 'wedge' | 'crane';
 export type UpgradeKind = 'hull' | 'cannon' | 'sail';
 export type BroadsideSide = 'port' | 'starboard';
@@ -76,6 +81,11 @@ export interface EscortDef {
   cargoBonus: number;
   cannonDmg: number;
   fireInterval: number;
+  range?: number;
+  speedBonus?: number;
+  maxHpBonus?: number;
+  dmgReduction?: number;
+  inflictsBurnSec?: number;
 }
 
 export interface MarketEventState {

@@ -6941,8 +6941,42 @@ export class OceanScene {
     rig.hpSprite.scale.set(25, 6.0, 1);
   }
 
+  private getEscortFormationOffset(formation: FleetFormation, index: number): { x: number; z: number } {
+    if (formation === 'wedge') {
+      // V-formation: left flank (0), right flank (1), rear-center anchor (2)
+      if (index === 0) return { x: -16.5, z: -7.5 };
+      if (index === 1) return { x: 16.5, z: -7.5 };
+      return { x: 0, z: -22.5 };
+    }
+    if (formation === 'crane') {
+      // Wide Crescent Wing: wide port wing (0), wide starboard wing (1), forward-guard vanguard (2)
+      if (index === 0) return { x: -21.5, z: 4.5 };
+      if (index === 1) return { x: 21.5, z: 4.5 };
+      return { x: 0, z: 30.5 };
+    }
+    // Line (Column): trailing directly astern at -1x, -2x, -3x spacing
+    return { x: 0, z: -19.5 - index * 15.0 };
+  }
+
   private rebuildShipEscorts(rig: ShipRig, escorts: EscortKind[]): void {
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+    const disposedMats = new Set<THREE.Material>();
     for (const em of rig.escortMeshes) {
+      em.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+            obj.geometry.dispose();
+            disposedGeos.add(obj.geometry);
+          }
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) {
+            if (m && m !== rig.flagMat && !disposedMats.has(m)) {
+              m.dispose();
+              disposedMats.add(m);
+            }
+          }
+        }
+      });
       rig.root.remove(em);
     }
     rig.escortMeshes.length = 0;
@@ -6951,22 +6985,11 @@ export class OceanScene {
     }
     rig.escortLanternHalos.length = 0;
 
-    const count = Math.min(2, escorts.length);
+    const count = Math.min(3, escorts.length);
     for (let i = 0; i < count; i++) {
       const kind = escorts[i];
       const escortGroup = this.buildEscortShipMesh(kind, rig);
-      let initX: number;
-      let initZ: number;
-      if (rig.formation === 'wedge') {
-        initX = i === 0 ? -16.5 : 16.5;
-        initZ = -6.5;
-      } else if (rig.formation === 'crane') {
-        initX = i === 0 ? -12.5 : 12.5;
-        initZ = -10.5;
-      } else {
-        initX = 0;
-        initZ = i === 0 ? -19.5 : -34.5;
-      }
+      const { x: initX, z: initZ } = this.getEscortFormationOffset(rig.formation, i);
       escortGroup.position.set(initX, 0, initZ);
       rig.root.add(escortGroup);
       rig.escortMeshes.push(escortGroup);
@@ -7396,6 +7419,441 @@ export class OceanScene {
 
   private buildEscortShipMesh(kind: EscortKind, rig: ShipRig): THREE.Group {
     const g = new THREE.Group();
+
+    const addGlowHalo = (
+      x: number,
+      y: number,
+      z: number,
+      hex: number,
+      scale: number,
+      baseOpacity = 0.25
+    ): void => {
+      const haloMat = new THREE.SpriteMaterial({
+        map: this.texPack.softGlowMap,
+        color: hex,
+        transparent: true,
+        opacity: baseOpacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const halo = new THREE.Sprite(haloMat);
+      halo.position.set(x, y, z);
+      halo.scale.setScalar(scale);
+      g.add(halo);
+      rig.escortLanternHalos.push({ mesh: halo, mat: haloMat, baseScale: scale });
+    };
+
+    const addSternLantern = (hex: number, y = 3.6, z = -4.35, haloScale = 7.5): void => {
+      const sternOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.45, 8, 8),
+        new THREE.MeshBasicMaterial({ color: hex })
+      );
+      sternOrb.position.set(0, y, z);
+      g.add(sternOrb);
+      addGlowHalo(0, y, z, hex, haloScale);
+    };
+
+    if (kind === 'fast_clipper') {
+      // Fast Clipper: sleek honey-teak twin-mast lateen clipper with tall triangular wind-catching sails & gold pennant
+      const hullMat = new THREE.MeshStandardMaterial({
+        color: 0xc68b44,
+        map: this.texPack.woodPlankMap,
+        bumpMap: this.texPack.woodPlankBump,
+        bumpScale: 0.4,
+        roughness: 0.72,
+      });
+      const deckMat = new THREE.MeshStandardMaterial({
+        color: 0xdfb678,
+        map: this.texPack.woodPlankMap,
+        bumpMap: this.texPack.woodPlankBump,
+        bumpScale: 0.35,
+        roughness: 0.76,
+      });
+      const goldTrimMat = new THREE.MeshStandardMaterial({
+        color: 0xf0bd4e,
+        roughness: 0.34,
+        metalness: 0.58,
+      });
+      const mastMat = new THREE.MeshStandardMaterial({
+        color: 0x6e431f,
+        roughness: 0.78,
+        metalness: 0.08,
+      });
+      const sailMat = new THREE.MeshStandardMaterial({
+        color: 0xfff6dc,
+        map: this.texPack.canvasSailMap,
+        roughness: 0.74,
+        side: THREE.DoubleSide,
+      });
+      const goldPennantMat = new THREE.MeshStandardMaterial({
+        color: 0xf7c948,
+        emissive: 0x7a5600,
+        emissiveIntensity: 0.28,
+        metalness: 0.42,
+        roughness: 0.34,
+        side: THREE.DoubleSide,
+      });
+
+      // Narrow, elongated sleek clipper hull
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(3.15, 1.75, 9.6), hullMat);
+      hull.position.y = 0.95;
+      hull.castShadow = true;
+      hull.receiveShadow = true;
+      g.add(hull);
+
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(2.25, 4.8, 4), hullMat);
+      bow.rotation.set(Math.PI / 2, Math.PI / 4, 0);
+      bow.position.set(0, 1.1, 6.7);
+      bow.scale.set(0.95, 1, 0.5);
+      bow.castShadow = true;
+      g.add(bow);
+
+      // Sweeping bowsprit for aerodynamic silhouette
+      const bowsprit = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.17, 4.2, 6), mastMat);
+      bowsprit.rotation.x = Math.PI / 2 - 0.26;
+      bowsprit.position.set(0, 2.35, 8.35);
+      g.add(bowsprit);
+
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(3.42, 0.36, 9.8), goldTrimMat);
+      trim.position.y = 1.82;
+      g.add(trim);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.22, 9.2), deckMat);
+      deck.position.y = 1.98;
+      g.add(deck);
+
+      // Low stern cabin & gold rail
+      const sternCabin = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.95, 2.2), hullMat);
+      sternCabin.position.set(0, 2.5, -3.3);
+      sternCabin.castShadow = true;
+      g.add(sternCabin);
+
+      const cabinTrim = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.22, 2.35), goldTrimMat);
+      cabinTrim.position.set(0, 3.02, -3.3);
+      g.add(cabinTrim);
+
+      // Twin lateen masts + tall triangular wind-catching sails
+      const addLateenRig = (zPos: number, mastH: number, sailW: number, sailH: number, sparLen: number): void => {
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.27, mastH, 7), mastMat);
+        mast.position.set(0, mastH * 0.5 + 1.9, zPos);
+        mast.castShadow = true;
+        g.add(mast);
+
+        const spar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, sparLen, 6), mastMat);
+        spar.rotation.z = Math.PI * 0.28;
+        spar.position.set(-0.45, mastH * 0.62 + 2.4, zPos + 0.12);
+        g.add(spar);
+
+        const lateenSail = new THREE.Mesh(createLateenSailGeometry(sailW, sailH), sailMat);
+        lateenSail.position.set(0, mastH * 0.55 + 2.2, zPos + 0.15);
+        lateenSail.castShadow = true;
+        g.add(lateenSail);
+      };
+
+      addLateenRig(2.55, 10.4, 5.4, 7.6, 9.2);
+      addLateenRig(-1.35, 12.6, 6.4, 9.2, 11.0);
+
+      // Flowing gold pennants on both masts
+      const mainPennant = new THREE.Mesh(createPennantGeometry(3.8, 1.15), goldPennantMat);
+      mainPennant.position.set(0, 14.5, -1.35);
+      g.add(mainPennant);
+
+      const forePennant = new THREE.Mesh(createPennantGeometry(2.5, 0.8), goldPennantMat);
+      forePennant.position.set(0, 12.3, 2.55);
+      g.add(forePennant);
+
+      addSternLantern(0xffdf78, 3.55, -4.85, 7.2);
+      return g;
+    }
+
+    if (kind === 'fire_frigate') {
+      // Fire Frigate: crimson-lacquered war frigate with 3 brass guns/side, flame-red sails, and glowing orange bow brazier
+      const hullMat = new THREE.MeshStandardMaterial({
+        color: 0x9e1f1c,
+        map: this.texPack.woodPlankMap,
+        bumpMap: this.texPack.woodPlankBump,
+        bumpScale: 0.44,
+        roughness: 0.52,
+        metalness: 0.18,
+      });
+      const deckMat = new THREE.MeshStandardMaterial({
+        color: 0x4e3528,
+        map: this.texPack.woodPlankMap,
+        bumpMap: this.texPack.woodPlankBump,
+        bumpScale: 0.4,
+        roughness: 0.82,
+      });
+      const charcoalMat = new THREE.MeshStandardMaterial({
+        color: 0x261a18,
+        roughness: 0.46,
+        metalness: 0.58,
+      });
+      const brassMat = new THREE.MeshStandardMaterial({
+        color: 0xe0ae3f,
+        metalness: 0.84,
+        roughness: 0.24,
+      });
+      const mastMat = new THREE.MeshStandardMaterial({
+        color: 0x2d1a18,
+        roughness: 0.78,
+        metalness: 0.18,
+      });
+      const flameSailMat = new THREE.MeshStandardMaterial({
+        color: 0xd92b1e,
+        emissive: 0x4a0b04,
+        emissiveIntensity: 0.22,
+        map: this.texPack.canvasSailMap,
+        roughness: 0.76,
+        side: THREE.DoubleSide,
+      });
+
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(4.1, 2.15, 9.4), hullMat);
+      hull.position.y = 1.1;
+      hull.castShadow = true;
+      hull.receiveShadow = true;
+      g.add(hull);
+
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(2.9, 4.1, 4), hullMat);
+      bow.rotation.set(Math.PI / 2, Math.PI / 4, 0);
+      bow.position.set(0, 1.25, 6.25);
+      bow.scale.set(1, 1, 0.54);
+      bow.castShadow = true;
+      g.add(bow);
+
+      const strake = new THREE.Mesh(new THREE.BoxGeometry(4.36, 0.44, 9.6), charcoalMat);
+      strake.position.y = 2.08;
+      g.add(strake);
+
+      const goldBelt = new THREE.Mesh(new THREE.BoxGeometry(4.32, 0.24, 9.5), brassMat);
+      goldBelt.position.y = 1.52;
+      g.add(goldBelt);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.24, 8.9), deckMat);
+      deck.position.y = 2.25;
+      g.add(deck);
+
+      // Elevated crimson stern quarterdeck with brass crown
+      const sternDeck = new THREE.Mesh(new THREE.BoxGeometry(3.7, 1.15, 2.6), hullMat);
+      sternDeck.position.set(0, 2.85, -3.3);
+      sternDeck.castShadow = true;
+      g.add(sternDeck);
+
+      const sternCrown = new THREE.Mesh(new THREE.BoxGeometry(3.92, 0.26, 2.75), brassMat);
+      sternCrown.position.set(0, 3.48, -3.3);
+      g.add(sternCrown);
+
+      // Brass flame-beak spur + glowing orange bow brazier
+      const beakSpur = new THREE.Mesh(new THREE.ConeGeometry(0.58, 2.35, 6), brassMat);
+      beakSpur.rotation.x = Math.PI / 2 - 0.14;
+      beakSpur.position.set(0, 1.35, 8.1);
+      g.add(beakSpur);
+
+      const brazierBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.36, 0.65, 8), charcoalMat);
+      brazierBowl.position.set(0, 2.55, 5.95);
+      g.add(brazierBowl);
+
+      const brazierRim = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.09, 6, 12), brassMat);
+      brazierRim.rotation.x = Math.PI / 2;
+      brazierRim.position.set(0, 2.86, 5.95);
+      g.add(brazierRim);
+
+      const emberCore = new THREE.Mesh(
+        new THREE.SphereGeometry(0.48, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xff6a1a })
+      );
+      emberCore.position.set(0, 3.05, 5.95);
+      g.add(emberCore);
+
+      const flameTip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.36, 1.05, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffc845 })
+      );
+      flameTip.position.set(0, 3.55, 5.95);
+      g.add(flameTip);
+
+      addGlowHalo(0, 3.25, 5.95, 0xff6e1a, 8.6, 0.36);
+
+      // 3 Brass guns per side
+      for (const zOff of [-2.5, 0.0, 2.5]) {
+        for (const side of [-1, 1]) {
+          const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 1.35, 6), brassMat);
+          gun.rotation.z = Math.PI / 2;
+          gun.position.set(side * 2.28, 2.3, zOff);
+          g.add(gun);
+        }
+      }
+
+      // Twin masts with flame-red billowed sails
+      const addFireMast = (zPos: number, mastH: number, yardW: number, sailW: number, sailH: number): void => {
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.32, mastH, 7), mastMat);
+        mast.position.set(0, mastH * 0.5 + 2.15, zPos);
+        mast.castShadow = true;
+        g.add(mast);
+
+        const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, yardW, 6), mastMat);
+        yard.rotation.z = Math.PI / 2;
+        yard.position.set(0, mastH * 0.78 + 2.15, zPos);
+        g.add(yard);
+
+        const sail = new THREE.Mesh(createBillowedSailGeometry(sailW, sailH, 1.25), flameSailMat);
+        sail.position.set(0, mastH * 0.54 + 2.05, zPos);
+        sail.castShadow = true;
+        g.add(sail);
+      };
+
+      addFireMast(2.15, 10.0, 5.2, 4.6, 4.8);
+      addFireMast(-1.15, 12.2, 6.4, 5.6, 5.9);
+
+      const miniPennant = new THREE.Mesh(createPennantGeometry(3.3, 1.1), rig.flagMat);
+      miniPennant.position.set(0, 14.35, -1.15);
+      g.add(miniPennant);
+
+      addSternLantern(0xff8b38, 4.15, -4.7, 7.8);
+      return g;
+    }
+
+    if (kind === 'iron_bastion') {
+      // Iron Bastion: dark gunmetal armored ironclad escort with thick steel bulwarks, twin miniature smokestacks, and icy-gold trim
+      const armorMat = new THREE.MeshStandardMaterial({
+        color: 0x3a434e,
+        map: this.texPack.ironPlateMap,
+        bumpMap: this.texPack.ironPlateBump,
+        bumpScale: 0.58,
+        roughness: 0.36,
+        metalness: 0.78,
+      });
+      const deckMat = new THREE.MeshStandardMaterial({
+        color: 0x2f3740,
+        map: this.texPack.ironPlateMap,
+        bumpMap: this.texPack.ironPlateBump,
+        bumpScale: 0.4,
+        roughness: 0.46,
+        metalness: 0.62,
+      });
+      const stackMat = new THREE.MeshStandardMaterial({
+        color: 0x1b2026,
+        roughness: 0.34,
+        metalness: 0.82,
+      });
+      const icyGoldMat = new THREE.MeshStandardMaterial({
+        color: 0xe6e4a8,
+        emissive: 0x364234,
+        emissiveIntensity: 0.18,
+        roughness: 0.22,
+        metalness: 0.86,
+      });
+      const sailMat = new THREE.MeshStandardMaterial({
+        color: 0x5c6878,
+        map: this.texPack.canvasSailMap,
+        roughness: 0.72,
+        side: THREE.DoubleSide,
+      });
+
+      // Heavy broad armored hull
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.35, 9.2), armorMat);
+      hull.position.y = 1.2;
+      hull.castShadow = true;
+      hull.receiveShadow = true;
+      g.add(hull);
+
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(3.2, 3.6, 4), armorMat);
+      bow.rotation.set(Math.PI / 2, Math.PI / 4, 0);
+      bow.position.set(0, 1.25, 6.0);
+      bow.scale.set(1, 0.94, 0.58);
+      bow.castShadow = true;
+      g.add(bow);
+
+      // Heavy icy-gold armored ram
+      const ram = new THREE.Mesh(new THREE.ConeGeometry(0.76, 2.35, 6), icyGoldMat);
+      ram.rotation.x = Math.PI / 2;
+      ram.position.set(0, 0.95, 7.65);
+      g.add(ram);
+
+      // Icy-gold armor belt
+      const armorBelt = new THREE.Mesh(new THREE.BoxGeometry(4.86, 0.34, 9.4), icyGoldMat);
+      armorBelt.position.y = 1.85;
+      g.add(armorBelt);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.24, 8.8), deckMat);
+      deck.position.y = 2.4;
+      g.add(deck);
+
+      // Thick steel bulwarks along port, starboard & bow
+      for (const side of [-1, 1]) {
+        const bulwark = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.98, 8.9), armorMat);
+        bulwark.position.set(side * 2.16, 2.82, 0);
+        bulwark.castShadow = true;
+        g.add(bulwark);
+
+        const bulwarkCap = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.18, 9.0), icyGoldMat);
+        bulwarkCap.position.set(side * 2.16, 3.36, 0);
+        g.add(bulwarkCap);
+      }
+      const bowBulwark = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.92, 0.55), armorMat);
+      bowBulwark.position.set(0, 2.8, 4.3);
+      g.add(bowBulwark);
+
+      // Sloped armored casemate citadel
+      const casemate = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.55, 1.55, 4), armorMat);
+      casemate.rotation.y = Math.PI / 4;
+      casemate.scale.set(1.0, 1.0, 1.55);
+      casemate.position.set(0, 3.2, -0.55);
+      casemate.castShadow = true;
+      g.add(casemate);
+
+      // Twin miniature smokestacks with icy-gold collar bands
+      for (const side of [-1.02, 1.02]) {
+        const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.46, 4.2, 8), stackMat);
+        stack.position.set(side, 5.2, -0.8);
+        stack.castShadow = true;
+        g.add(stack);
+
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.48, 8), icyGoldMat);
+        collar.position.set(side, 6.45, -0.8);
+        g.add(collar);
+      }
+
+      // 2 Heavy armored casemate guns per side
+      for (const zOff of [-1.7, 1.7]) {
+        for (const side of [-1, 1]) {
+          const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 1.45, 6), stackMat);
+          gun.rotation.z = Math.PI / 2;
+          gun.position.set(side * 2.55, 2.65, zOff);
+          g.add(gun);
+
+          const muzzleRing = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.2, 6), icyGoldMat);
+          muzzleRing.rotation.z = Math.PI / 2;
+          muzzleRing.position.set(side * 3.18, 2.65, zOff);
+          g.add(muzzleRing);
+        }
+      }
+
+      // Compact armored auxiliary mast & storm sail
+      const mastH = 9.4;
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, mastH, 7), stackMat);
+      mast.position.set(0, mastH * 0.5 + 2.35, 2.25);
+      mast.castShadow = true;
+      g.add(mast);
+
+      const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 5.4, 6), icyGoldMat);
+      yard.rotation.z = Math.PI / 2;
+      yard.position.set(0, 9.5, 2.25);
+      g.add(yard);
+
+      const sail = new THREE.Mesh(createBillowedSailGeometry(4.6, 4.5, 0.95), sailMat);
+      sail.position.set(0, 7.1, 2.25);
+      sail.castShadow = true;
+      g.add(sail);
+
+      const miniPennant = new THREE.Mesh(createPennantGeometry(3.0, 1.0), rig.flagMat);
+      miniPennant.position.set(0, mastH + 2.35, 2.25);
+      g.add(miniPennant);
+
+      addSternLantern(0xeef6b8, 3.85, -4.65, 7.6);
+      return g;
+    }
+
+    // Trade Escort & War Escort (existing warm timber merchant sloop & gunboat sloop)
     const isWar = kind === 'war_escort';
 
     const hullMat = new THREE.MeshStandardMaterial(
@@ -7549,28 +8007,7 @@ export class OceanScene {
     g.add(miniPennant);
 
     // Warm amber stern lantern orb + silky soft-glow sprite
-    const lanternHex = isWar ? 0xffe082 : 0xffca68;
-    const sternOrb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.45, 8, 8),
-      new THREE.MeshBasicMaterial({ color: lanternHex })
-    );
-    sternOrb.position.set(0, 3.6, -4.35);
-    g.add(sternOrb);
-
-    const escortHaloScale = 7.5;
-    const escortHaloMat = new THREE.SpriteMaterial({
-      map: this.texPack.softGlowMap,
-      color: lanternHex,
-      transparent: true,
-      opacity: 0.25,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const sternHalo = new THREE.Sprite(escortHaloMat);
-    sternHalo.position.set(0, 3.6, -4.35);
-    sternHalo.scale.setScalar(escortHaloScale);
-    g.add(sternHalo);
-    rig.escortLanternHalos.push({ mesh: sternHalo, mat: escortHaloMat, baseScale: escortHaloScale });
+    addSternLantern(isWar ? 0xffe082 : 0xffca68, 3.6, -4.35, 7.5);
 
     return g;
   }
@@ -8358,22 +8795,11 @@ export class OceanScene {
         rig.pennantMesh.rotation.y = rig.pennantAngle + flutter;
       }
 
-      // Smooth tactical formation positioning & independent wave bobbing/roll for escort ships
+      // Smooth tactical formation positioning & independent wave bobbing/roll for escort ships (up to 3 wingmen)
       const formationLerp = Math.min(1, dt * 4.2);
       for (let ei = 0; ei < rig.escortMeshes.length; ei++) {
         const esc = rig.escortMeshes[ei];
-        let targetEscortX: number;
-        let targetEscortZ: number;
-        if (rig.formation === 'wedge') {
-          targetEscortX = ei === 0 ? -16.5 : 16.5;
-          targetEscortZ = -6.5;
-        } else if (rig.formation === 'crane') {
-          targetEscortX = ei === 0 ? -12.5 : 12.5;
-          targetEscortZ = -10.5;
-        } else {
-          targetEscortX = 0;
-          targetEscortZ = ei === 0 ? -19.5 : -34.5;
-        }
+        const { x: targetEscortX, z: targetEscortZ } = this.getEscortFormationOffset(rig.formation, ei);
         esc.position.x += (targetEscortX - esc.position.x) * formationLerp;
         esc.position.z += (targetEscortZ - esc.position.z) * formationLerp;
 

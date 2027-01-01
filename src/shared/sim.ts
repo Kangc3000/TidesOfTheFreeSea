@@ -668,6 +668,32 @@ export function getShipCrewCap(
   );
 }
 
+export interface CombinedEscortBonuses {
+  cargoBonus: number;
+  speedBonus: number;
+  maxHpBonus: number;
+  dmgReduction: number;
+}
+
+export function getCombinedEscortBonuses(escorts?: EscortKind[]): CombinedEscortBonuses {
+  const totals: CombinedEscortBonuses = {
+    cargoBonus: 0,
+    speedBonus: 0,
+    maxHpBonus: 0,
+    dmgReduction: 0,
+  };
+  if (!escorts || escorts.length === 0) return totals;
+  for (const e of escorts) {
+    const def = ESCORT_DEFS[e];
+    if (!def) continue;
+    totals.cargoBonus += def.cargoBonus;
+    if (def.speedBonus) totals.speedBonus += def.speedBonus;
+    if (def.maxHpBonus) totals.maxHpBonus += def.maxHpBonus;
+    if (def.dmgReduction) totals.dmgReduction += def.dmgReduction;
+  }
+  return totals;
+}
+
 export function cargoCapForShip(
   shipClass: ShipClassId,
   escorts: EscortKind[] = [],
@@ -678,11 +704,7 @@ export function cargoCapForShip(
   cabinOfficers?: (OfficerId | null)[],
 ): number {
   const base = SHIP_CLASSES[shipClass].cargoCap;
-  let bonus = 0;
-  for (const e of escorts) {
-    const def = ESCORT_DEFS[e];
-    if (def) bonus += def.cargoBonus;
-  }
+  let bonus = getCombinedEscortBonuses(escorts).cargoBonus;
   const officerBonuses = getCombinedOfficerBonuses({
     officerDeck,
     activeOfficerId,
@@ -715,16 +737,19 @@ export function maxHpForShip(
   shipCabins?: CabinId[],
   cabinOfficers?: (OfficerId | null)[],
   officerStars?: Record<string, number>,
+  escorts?: EscortKind[],
 ): number {
   const fhBonus = activeFigureheadId
     ? (FIGUREHEAD_DEFS[activeFigureheadId]?.maxHpBonus ?? 0)
     : 0;
   const cabinBonus = getCombinedCabinBonuses(shipCabins, cabinOfficers, officerStars).maxHpBonus;
+  const escortBonus = getCombinedEscortBonuses(escorts).maxHpBonus;
   return (
     SHIP_CLASSES[shipClass].maxHp +
     (Math.max(1, hullUpgrade) - 1) * HP_PER_HULL_LVL +
     fhBonus +
-    cabinBonus
+    cabinBonus +
+    escortBonus
   );
 }
 
@@ -829,6 +854,7 @@ function damageReductionForShip(
     activeFigureheadId?: FigureheadId | null;
     shipCabins?: CabinId[];
     cabinOfficers?: (OfficerId | null)[];
+    escorts?: EscortKind[];
   },
 ): number {
   const classRed = SHIP_CLASSES[ship.shipClass].dmgReduction;
@@ -842,8 +868,12 @@ function damageReductionForShip(
     ship.cabinOfficers,
     ship.officerStars,
   ).dmgReduction;
+  const escortRed = getCombinedEscortBonuses(ship.escorts).dmgReduction;
   const braceRed = ship.braceTimer > 0 ? 0.35 : 0;
-  return Math.min(0.65, classRed + formRed + guardRed + officerRed + figureheadRed + cabinRed + braceRed);
+  return Math.min(
+    0.68,
+    classRed + formRed + guardRed + officerRed + figureheadRed + cabinRed + escortRed + braceRed,
+  );
 }
 
 function isClearOfPorts(x: number, z: number, pad: number, ports: PortDef[]): boolean {
@@ -1138,6 +1168,10 @@ export function createShip(opts: CreateShipOptions): ShipState {
     ownedFigureheads.includes(opts.activeFigureheadId)
       ? opts.activeFigureheadId
       : null;
+  const escorts: EscortKind[] = [...(opts.escorts ?? [])]
+    .filter((e): e is EscortKind => Boolean(e && Object.prototype.hasOwnProperty.call(ESCORT_DEFS, e)))
+    .slice(0, MAX_ESCORTS);
+  const escortCooldowns: number[] = escorts.map(() => 0);
   const maxHp = maxHpForShip(
     shipClass,
     hullUpgrade,
@@ -1145,11 +1179,8 @@ export function createShip(opts: CreateShipOptions): ShipState {
     shipCabins,
     cabinOfficers,
     officerStars,
+    escorts,
   );
-  const escorts: EscortKind[] = [...(opts.escorts ?? [])]
-    .filter((e): e is EscortKind => e === 'trade_escort' || e === 'war_escort')
-    .slice(0, MAX_ESCORTS);
-  const escortCooldowns: number[] = escorts.map(() => 0);
   const learnedSkills: SectSkillId[] = [...new Set(opts.learnedSkills ?? [])];
   const discoveries: string[] = [...new Set(opts.discoveries ?? [])];
   const completedQuests: string[] = [...new Set(opts.completedQuests ?? [])];
@@ -2724,6 +2755,7 @@ export function applyUpgrade(
       ship.shipCabins,
       ship.cabinOfficers,
       ship.officerStars,
+      ship.escorts,
     );
     ship.hp = Math.min(ship.maxHp, ship.hp + HP_PER_HULL_LVL);
   } else if (kind === 'cannon') {
@@ -2929,6 +2961,7 @@ export function applyPortAction(
         ship.shipCabins,
         ship.cabinOfficers,
         ship.officerStars,
+        ship.escorts,
       );
       ship.hp = ship.maxHp;
 
@@ -3203,6 +3236,7 @@ export function applyPortAction(
         ship.shipCabins,
         ship.cabinOfficers,
         ship.officerStars,
+        ship.escorts,
       );
       const hpDelta = ship.maxHp - prevMaxHp;
       if (hpDelta > 0) {
@@ -3250,6 +3284,7 @@ export function applyPortAction(
         ship.shipCabins,
         ship.cabinOfficers,
         ship.officerStars,
+        ship.escorts,
       );
       const hpDelta = ship.maxHp - prevMaxHp;
       if (hpDelta > 0) {
@@ -3279,6 +3314,7 @@ export function applyPortAction(
           ship.shipCabins,
           ship.cabinOfficers,
           ship.officerStars,
+          ship.escorts,
         );
         ship.hp = Math.min(ship.hp, ship.maxHp);
         callbacks.onCaptainStateChanged?.(ship);
@@ -3305,6 +3341,7 @@ export function applyPortAction(
         ship.shipCabins,
         ship.cabinOfficers,
         ship.officerStars,
+        ship.escorts,
       );
       ship.hp = Math.min(ship.hp, ship.maxHp);
       callbacks.onCaptainStateChanged?.(ship);
@@ -3351,6 +3388,7 @@ export function applyPortAction(
         ship.shipCabins,
         ship.cabinOfficers,
         ship.officerStars,
+        ship.escorts,
       );
       const hpDelta = ship.maxHp - prevMaxHp;
       if (hpDelta > 0) {
@@ -3400,6 +3438,7 @@ export function applyPortAction(
           ship.shipCabins,
           ship.cabinOfficers,
           ship.officerStars,
+          ship.escorts,
         );
         ship.hp = Math.min(ship.maxHp, ship.hp);
         ship.cargoCap = getShipCargoCapacity(ship);
@@ -3436,6 +3475,7 @@ export function applyPortAction(
         ship.shipCabins,
         ship.cabinOfficers,
         ship.officerStars,
+        ship.escorts,
       );
       const hpDelta = ship.maxHp - prevMaxHp;
       if (hpDelta > 0) {
@@ -3472,7 +3512,7 @@ export function applyPortAction(
       }
       const escortKind = payload.escortKind;
       const def =
-        escortKind === 'trade_escort' || escortKind === 'war_escort'
+        escortKind && Object.prototype.hasOwnProperty.call(ESCORT_DEFS, escortKind)
           ? ESCORT_DEFS[escortKind]
           : undefined;
       if (!escortKind || !def) return { ok: false, error: 'Invalid escort vessel type.' };
@@ -3483,9 +3523,23 @@ export function applyPortAction(
         return { ok: false, error: `Need ${def.cost} taels silver.` };
       }
       ship.treasuryGold -= def.cost;
+      const prevMaxHp = ship.maxHp;
       ship.escorts.push(escortKind);
       ship.escortCooldowns.push(0);
       ship.cargoCap = getShipCargoCapacity(ship);
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+        ship.escorts,
+      );
+      const hpDelta = ship.maxHp - prevMaxHp;
+      if (hpDelta > 0) {
+        ship.hp = Math.min(ship.maxHp, ship.hp + hpDelta);
+      }
 
       const msg = trilingual(
         `已編入護航艦【${def.name['zh-TW']}】（艙容 +${def.cargoBonus}，花費 ${def.cost} 兩）`,
@@ -3523,6 +3577,16 @@ export function applyPortAction(
       ship.escorts.splice(idx, 1);
       ship.escortCooldowns.splice(idx, 1);
       ship.cargoCap = getShipCargoCapacity(ship);
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+        ship.escorts,
+      );
+      ship.hp = Math.min(ship.hp, ship.maxHp);
       const refund = Math.floor(def.cost * 0.4);
       ship.treasuryGold += refund;
 
@@ -4613,6 +4677,7 @@ export function stepSimulation(
     const officerSpeedMult = 1 + getCombinedOfficerBonuses(ship).speedBonus;
     const figureheadSpeedMult = 1 + (activeFigurehead?.speedBonus ?? 0);
     const cabinSpeedMult = 1 + cabinBonuses.speedBonus;
+    const escortSpeedMult = 1 + getCombinedEscortBonuses(ship.escorts).speedBonus;
     const sailCrippleMult = ship.sailCrippleTimer > 0 ? CHAIN_SHOT_SLOW_MULT : 1;
     const targetSpeed =
       baseMax *
@@ -4624,6 +4689,7 @@ export function stepSimulation(
       officerSpeedMult *
       figureheadSpeedMult *
       cabinSpeedMult *
+      escortSpeedMult *
       sailCrippleMult;
 
     const accelRate = targetSpeed > ship.speed ? 1.15 : 1.45;
@@ -4911,8 +4977,12 @@ export function stepSimulation(
         ship.escortCooldowns[ei] = Math.max(0, ship.escortCooldowns[ei] - clampedDt);
         if (ship.escortCooldowns[ei] > 0) continue;
 
+        const escortDef = ESCORT_DEFS[ship.escorts[ei]];
+        if (!escortDef) continue;
+        const engageRange = escortDef.range ?? 165;
+
         let nearestHostile: ShipState | null = null;
-        let bestDistSq = 165 * 165;
+        let bestDistSq = engageRange * engageRange;
         for (const other of world.ships.values()) {
           if (!other.alive || other.inSafeHarbor) continue;
           if (other.kind !== 'pirate' && other.kind !== 'demon') continue;
@@ -4926,15 +4996,19 @@ export function stepSimulation(
         }
 
         if (nearestHostile) {
-          const escortDef = ESCORT_DEFS[ship.escorts[ei]];
           ship.escortCooldowns[ei] = escortDef.fireInterval;
-          const sideSign = ei === 0 ? -1 : 1;
-          const ex = ship.x + star.x * (sideSign * 14) - fwdEsc.x * 10;
-          const ez = ship.z + star.z * (sideSign * 14) - fwdEsc.z * 10;
+          const lateralOffset = ei === 0 ? -14 : ei === 1 ? 14 : 0;
+          const rearOffset = ei === 2 ? 20 : 10;
+          const ex = ship.x + star.x * lateralOffset - fwdEsc.x * rearOffset;
+          const ez = ship.z + star.z * lateralOffset - fwdEsc.z * rearOffset;
           const dx = nearestHostile.x - ex;
           const dz = nearestHostile.z - ez;
           const dist = Math.max(1, Math.hypot(dx, dz));
           const escortBallSpeed = 115;
+          const flightTime = dist / escortBallSpeed;
+          const escortVy = Math.max(5, 0.5 * BALL_GRAVITY * flightTime);
+          const projAmmoType: AmmoType | undefined =
+            escortDef.inflictsBurnSec && escortDef.inflictsBurnSec > 0 ? 'fire' : undefined;
 
           world.projectiles.push({
             id: world.nextProjectileId++,
@@ -4943,7 +5017,7 @@ export function stepSimulation(
             y: 2.8,
             z: ez,
             vx: (dx / dist) * escortBallSpeed,
-            vy: 5,
+            vy: escortVy,
             vz: (dz / dist) * escortBallSpeed,
             damage: Math.round(
               escortDef.cannonDmg *
@@ -4952,7 +5026,8 @@ export function stepSimulation(
                   (activeFigurehead?.cannonDmgBonus ?? 0)) *
                 getFormationModifiers(ship.formation).dmgMult,
             ),
-            life: 2.2,
+            life: Math.max(2.2, engageRange / escortBallSpeed + 0.45),
+            ammoType: projAmmoType,
           });
           world.pendingEvents.push({
             type: 'fire',
@@ -4960,7 +5035,7 @@ export function stepSimulation(
             y: 2.8,
             z: ez,
             shipId: ship.id,
-            side: sideSign > 0 ? 'starboard' : 'port',
+            side: lateralOffset < 0 ? 'port' : 'starboard',
           });
         }
       }

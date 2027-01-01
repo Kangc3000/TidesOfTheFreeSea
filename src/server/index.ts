@@ -242,6 +242,18 @@ function sanitizeCabinOfficers(
   });
 }
 
+function isEscortKind(raw: unknown): raw is EscortKind {
+  return (
+    typeof raw === 'string' &&
+    Object.prototype.hasOwnProperty.call(ESCORT_DEFS, raw)
+  );
+}
+
+function sanitizeEscorts(raw: unknown): EscortKind[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isEscortKind).slice(0, MAX_ESCORTS);
+}
+
 function sanitizePortInvestments(raw: unknown): Record<string, number> {
   const result: Record<string, number> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -553,14 +565,7 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
       )
     : [];
 
-  const escorts: EscortKind[] = Array.isArray(d.escorts)
-    ? (
-        d.escorts.filter(
-          (e): e is EscortKind =>
-            typeof e === 'string' && Object.prototype.hasOwnProperty.call(ESCORT_DEFS, e)
-        ) as EscortKind[]
-      ).slice(0, MAX_ESCORTS)
-    : [];
+  const escorts = sanitizeEscorts(d.escorts);
 
   const kingdomRep = createDefaultKingdomRep();
   if (d.kingdomRep && typeof d.kingdomRep === 'object' && !Array.isArray(d.kingdomRep)) {
@@ -649,7 +654,7 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
       activeFigureheadId,
       shipCabins,
       cabinOfficers,
-      escorts: [...ship.escorts],
+      escorts: sanitizeEscorts(ship.escorts),
       kingdomRep: { ...ship.kingdomRep },
       storyProgress: { ...ship.storyProgress },
       portInvestments,
@@ -688,11 +693,7 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
   const activeFigureheadId = sanitizeActiveFigureheadId(ext.activeFigureheadId, ownedFigureheads);
   const shipCabins = sanitizeShipCabins(ext.shipCabins, cls);
   const cabinOfficers = sanitizeCabinOfficers(ext.cabinOfficers, shipCabins, recruitedOfficers);
-  const escorts: EscortKind[] = Array.isArray(ext.escorts)
-    ? ext.escorts
-        .filter((e): e is EscortKind => e === 'trade_escort' || e === 'war_escort')
-        .slice(0, MAX_ESCORTS)
-    : [];
+  const escorts = sanitizeEscorts(ext.escorts);
   const kingdomRep = createDefaultKingdomRep();
   if (ext.kingdomRep) {
     for (const k of Object.keys(kingdomRep) as KingdomId[]) {
@@ -745,7 +746,15 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
   ship.completedQuests = sanitizeCompletedQuests(ext.completedQuests);
   ship.visitedEvents = [...ext.visitedEvents];
   ship.demonCores = ext.demonCores;
-  ship.maxHp = maxHpForShip(cls, ship.hullUpgrade, activeFigureheadId, shipCabins);
+  ship.maxHp = maxHpForShip(
+    cls,
+    ship.hullUpgrade,
+    activeFigureheadId,
+    shipCabins,
+    cabinOfficers,
+    officerStars,
+    escorts,
+  );
   ship.hp = Math.min(ship.maxHp, ship.hp || ship.maxHp);
 }
 
@@ -1015,7 +1024,10 @@ wss.on('connection', (ws) => {
                 ship.shipClass,
                 p.hullLevel,
                 ship.activeFigureheadId,
-                ship.shipCabins
+                ship.shipCabins,
+                ship.cabinOfficers,
+                ship.officerStars,
+                ship.escorts,
               );
               ship.hp = ship.maxHp;
             } catch (err) {
@@ -1093,7 +1105,10 @@ wss.on('connection', (ws) => {
                 ship.shipClass,
                 ship.hullUpgrade,
                 ship.activeFigureheadId,
-                ship.shipCabins
+                ship.shipCabins,
+                ship.cabinOfficers,
+                ship.officerStars,
+                ship.escorts,
               );
               ship.hp = Math.min(ship.maxHp, ship.hp);
             }
@@ -1118,7 +1133,10 @@ wss.on('connection', (ws) => {
               ship.shipClass,
               ship.hullUpgrade,
               ship.activeFigureheadId,
-              ship.shipCabins
+              ship.shipCabins,
+              ship.cabinOfficers,
+              ship.officerStars,
+              ship.escorts,
             );
             ship.hp = Math.min(ship.maxHp, ship.hp);
           }
@@ -1399,7 +1417,10 @@ async function createOrRefreshPlayer(opts: {
             ship.shipClass,
             p.hullLevel,
             ship.activeFigureheadId,
-            ship.shipCabins
+            ship.shipCabins,
+            ship.cabinOfficers,
+            ship.officerStars,
+            ship.escorts,
           );
           ship.hp = ship.maxHp;
         } catch (err) {
@@ -1477,7 +1498,10 @@ async function createOrRefreshPlayer(opts: {
             ship.shipClass,
             ship.hullUpgrade,
             ship.activeFigureheadId,
-            ship.shipCabins
+            ship.shipCabins,
+            ship.cabinOfficers,
+            ship.officerStars,
+            ship.escorts,
           );
           ship.hp = Math.min(ship.maxHp, ship.hp);
         }
@@ -1502,7 +1526,10 @@ async function createOrRefreshPlayer(opts: {
           ship.shipClass,
           ship.hullUpgrade,
           ship.activeFigureheadId,
-          ship.shipCabins
+          ship.shipCabins,
+          ship.cabinOfficers,
+          ship.officerStars,
+          ship.escorts,
         );
         ship.hp = Math.min(ship.maxHp, ship.hp);
       }
@@ -1746,6 +1773,18 @@ function sanitizePortActionPayload(
     } else {
       delete payload.skillId;
     }
+  }
+  if (actionStr === 'buy_escort') {
+    if (!isEscortKind(payload.escortKind)) {
+      return { ok: false, action: actionStr, error: 'Invalid escort vessel type.' };
+    }
+  }
+  if (actionStr === 'dismiss_escort' && payload.escortIndex !== undefined) {
+    const idx = Number(payload.escortIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_ESCORTS) {
+      return { ok: false, action: actionStr, error: 'Invalid escort index.' };
+    }
+    payload.escortIndex = idx;
   }
   return { ok: true, payload };
 }

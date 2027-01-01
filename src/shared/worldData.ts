@@ -861,7 +861,7 @@ export const FIGUREHEAD_LIST: FigureheadDef[] = [
 // 4b. Escort Fleet Definitions (護航艦隊)
 // ---------------------------------------------------------------------------
 
-export const MAX_ESCORTS = 2;
+export const MAX_ESCORTS = 3;
 
 export const ESCORT_DEFS: Record<EscortKind, EscortDef> = {
   trade_escort: {
@@ -898,11 +898,72 @@ export const ESCORT_DEFS: Record<EscortKind, EscortDef> = {
     cannonDmg: 26,
     fireInterval: 3.2,
   },
+  fast_clipper: {
+    id: 'fast_clipper',
+    name: {
+      'zh-TW': '疾風斥候飛帆',
+      'zh-CN': '疾风斥候飞帆',
+      en: 'Swift Clipper Escort',
+    },
+    desc: {
+      'zh-TW': '輕捷斥候飛帆領航，艦隊航速 +8%、艙容 +10，遠距游擊掩護',
+      'zh-CN': '轻捷斥候飞帆领航，舰队航速 +8%、舱容 +10，远距游击掩护',
+      en: 'Fleet speed +8%, +10 cargo hold & long-range skirmish cover',
+    },
+    cost: 480,
+    cargoBonus: 10,
+    cannonDmg: 10,
+    fireInterval: 4.5,
+    range: 220,
+    speedBonus: 0.08,
+  },
+  fire_frigate: {
+    id: 'fire_frigate',
+    name: {
+      'zh-TW': '春雨火油砲艦',
+      'zh-CN': '春雨火油炮舰',
+      en: 'Fire-Shot Frigate Escort',
+    },
+    desc: {
+      'zh-TW': '滿載春雨樓猛火油彈，遠距自動齊射點燃敵艦，艙容 +6',
+      'zh-CN': '满载春雨楼猛火油弹，远距自动齐射点燃敌舰，舱容 +6',
+      en: 'Auto-fires incendiary fire-shot volleys up to 280m (+6 hold)',
+    },
+    cost: 680,
+    cargoBonus: 6,
+    cannonDmg: 26,
+    fireInterval: 3.4,
+    range: 280,
+    inflictsBurnSec: 3.5,
+  },
+  iron_bastion: {
+    id: 'iron_bastion',
+    name: {
+      'zh-TW': '靖北鐵甲護衛艦',
+      'zh-CN': '靖北铁甲护卫舰',
+      en: 'Ironclad Bastion Escort',
+    },
+    desc: {
+      'zh-TW': '重甲鐵艦護衛側翼，艦隊耐久 +60、減傷 +8%、艙容 +8',
+      'zh-CN': '重甲铁舰护卫侧翼，舰队耐久 +60、减伤 +8%、舱容 +8',
+      en: 'Fleet Max HP +60, incoming DMG -8%, +8 cargo hold & heavy broadsides',
+    },
+    cost: 760,
+    cargoBonus: 8,
+    cannonDmg: 24,
+    fireInterval: 3.6,
+    range: 260,
+    maxHpBonus: 60,
+    dmgReduction: 0.08,
+  },
 };
 
 export const ESCORT_LIST: EscortDef[] = [
   ESCORT_DEFS.trade_escort,
   ESCORT_DEFS.war_escort,
+  ESCORT_DEFS.fast_clipper,
+  ESCORT_DEFS.fire_frigate,
+  ESCORT_DEFS.iron_bastion,
 ];
 
 // ---------------------------------------------------------------------------

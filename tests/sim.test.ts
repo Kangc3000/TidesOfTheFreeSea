@@ -40,6 +40,7 @@ import {
   fireBroadside,
   fireLongShot,
   getCombinedCabinBonuses,
+  getCombinedEscortBonuses,
   getCombinedOfficerBonuses,
   getFormationModifiers,
   getOfficerPromoteCost,
@@ -64,6 +65,7 @@ import {
   CABIN_DEFS,
   CABIN_LIST,
   ESCORT_DEFS,
+  ESCORT_LIST,
   FIGUREHEAD_DEFS,
   FIGUREHEAD_LIST,
   MARKET_EVENT_POOL,
@@ -759,7 +761,7 @@ function testSeaRelicChestPickup(): void {
 function testEscortFleetCommissionAndCargo(): void {
   const jinding = PORT_BY_ID.jinding;
   assert.ok(jinding, 'jinding port must exist');
-  assert.equal(MAX_ESCORTS, 2, 'MAX_ESCORTS must be 2');
+  assert.equal(MAX_ESCORTS, 3, 'MAX_ESCORTS must be 3');
 
   const world = createWorld(0);
   world.ships.clear();
@@ -770,7 +772,7 @@ function testEscortFleetCommissionAndCargo(): void {
     color: '#c9962a',
     x: jinding.x + 100,
     z: jinding.z,
-    treasuryGold: 2000,
+    treasuryGold: 3000,
   });
   world.ships.set(ship.id, ship);
   stepSimulation(world, 0.05);
@@ -786,7 +788,7 @@ function testEscortFleetCommissionAndCargo(): void {
   assert.equal(tradeRes.ok, true, `buy_escort trade_escort failed: ${tradeRes.error}`);
   assert.equal(ship.escorts.length, 1);
   assert.equal(ship.cargoCap, baseCap + ESCORT_DEFS.trade_escort.cargoBonus);
-  assert.equal(ship.treasuryGold, 2000 - ESCORT_DEFS.trade_escort.cost);
+  assert.equal(ship.treasuryGold, 3000 - ESCORT_DEFS.trade_escort.cost);
 
   // Commission 'war_escort'
   const warRes = applyPortAction(world, ship, {
@@ -798,15 +800,23 @@ function testEscortFleetCommissionAndCargo(): void {
   assert.equal(ship.cargoCap, baseCap + 16 + 6);
   assert.equal(
     ship.treasuryGold,
-    2000 - ESCORT_DEFS.trade_escort.cost - ESCORT_DEFS.war_escort.cost,
+    3000 - ESCORT_DEFS.trade_escort.cost - ESCORT_DEFS.war_escort.cost,
   );
 
-  // Attempt a 3rd commission -> must fail (MAX_ESCORTS = 2)
+  // Commission 3rd escort ('fast_clipper') -> succeeds (MAX_ESCORTS = 3)
   const thirdRes = applyPortAction(world, ship, {
+    action: 'buy_escort',
+    escortKind: 'fast_clipper',
+  });
+  assert.equal(thirdRes.ok, true, `buy_escort fast_clipper failed: ${thirdRes.error}`);
+  assert.equal(ship.escorts.length, MAX_ESCORTS);
+
+  // Attempt a 4th commission -> must fail (MAX_ESCORTS = 3)
+  const fourthRes = applyPortAction(world, ship, {
     action: 'buy_escort',
     escortKind: 'trade_escort',
   });
-  assert.equal(thirdRes.ok, false, 'Commissioning beyond MAX_ESCORTS must fail');
+  assert.equal(fourthRes.ok, false, 'Commissioning beyond MAX_ESCORTS must fail');
   assert.equal(ship.escorts.length, MAX_ESCORTS);
 
   // Dismiss escort index 0 ('trade_escort')
@@ -816,13 +826,16 @@ function testEscortFleetCommissionAndCargo(): void {
     escortIndex: 0,
   });
   assert.equal(dismissRes.ok, true, `dismiss_escort failed: ${dismissRes.error}`);
-  assert.equal(ship.escorts.length, 1);
-  assert.equal(ship.escorts[0], 'war_escort');
+  assert.equal(ship.escorts.length, 2);
+  assert.deepStrictEqual(ship.escorts, ['war_escort', 'fast_clipper']);
   assert.equal(
     ship.treasuryGold,
     goldBeforeDismiss + Math.floor(ESCORT_DEFS.trade_escort.cost * 0.4),
   );
-  assert.equal(ship.cargoCap, baseCap + ESCORT_DEFS.war_escort.cargoBonus);
+  assert.equal(
+    ship.cargoCap,
+    baseCap + ESCORT_DEFS.war_escort.cargoBonus + ESCORT_DEFS.fast_clipper.cargoBonus,
+  );
 }
 
 function testEscortCombatVolley(): void {
@@ -4667,6 +4680,209 @@ function testBoardingEventIncludesDuelBannerMetadata(): void {
   );
 }
 
+function testThreeEscortArmadaAndNewEscortPerks(): void {
+  assert.strictEqual(MAX_ESCORTS, 3, 'MAX_ESCORTS must be 3 for 4-Ship Armada');
+  assert.strictEqual(ESCORT_LIST.length, 5, 'ESCORT_LIST must contain all 5 escort ship classes');
+
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  const armada = createShip({
+    id: 'p-armada-4ship',
+    name: 'FourShipAdmiral',
+    color: '#c9962a',
+    shipClass: 'sloop',
+    x: jinding.x + 100,
+    z: jinding.z,
+    treasuryGold: 5000,
+  });
+  world.ships.set(armada.id, armada);
+  stepSimulation(world, 0.05);
+  assert.strictEqual(armada.dockedPortId, 'jinding');
+
+  const baseCap = armada.cargoCap;
+  const baseMaxHp = armada.maxHp;
+
+  // 1) Hire 3 distinct escorts: fast_clipper (+8% speed, +10 hold), iron_bastion (+60 HP, -8% dmg, +8 hold), trade_escort (+16 hold)
+  const res1 = applyPortAction(world, armada, { action: 'buy_escort', escortKind: 'fast_clipper' });
+  assert.strictEqual(res1.ok, true, `buy_escort fast_clipper failed: ${res1.error}`);
+  const res2 = applyPortAction(world, armada, { action: 'buy_escort', escortKind: 'iron_bastion' });
+  assert.strictEqual(res2.ok, true, `buy_escort iron_bastion failed: ${res2.error}`);
+  const res3 = applyPortAction(world, armada, { action: 'buy_escort', escortKind: 'trade_escort' });
+  assert.strictEqual(res3.ok, true, `buy_escort trade_escort failed: ${res3.error}`);
+
+  assert.deepStrictEqual(armada.escorts, ['fast_clipper', 'iron_bastion', 'trade_escort']);
+
+  // 2) 4th escort must be rejected (MAX_ESCORTS = 3)
+  const res4 = applyPortAction(world, armada, { action: 'buy_escort', escortKind: 'war_escort' });
+  assert.strictEqual(res4.ok, false, '4th escort hire must fail when MAX_ESCORTS is 3');
+  assert.strictEqual(armada.escorts.length, 3);
+
+  // 3) Verify stacked bonuses via helper & ship fields
+  const bonuses = getCombinedEscortBonuses(armada.escorts);
+  assert.ok(Math.abs(bonuses.speedBonus - 0.08) < 1e-6, `Expected +0.08 speedBonus, got ${bonuses.speedBonus}`);
+  assert.strictEqual(bonuses.maxHpBonus, 60, `Expected +60 maxHpBonus, got ${bonuses.maxHpBonus}`);
+  assert.ok(Math.abs(bonuses.dmgReduction - 0.08) < 1e-6, `Expected +0.08 dmgReduction, got ${bonuses.dmgReduction}`);
+  assert.strictEqual(bonuses.cargoBonus, 34, `Expected +34 cargoBonus, got ${bonuses.cargoBonus}`);
+
+  assert.strictEqual(armada.cargoCap, baseCap + 34, 'Armada cargoCap must increase by +34');
+  assert.strictEqual(armada.maxHp, baseMaxHp + 60, 'Armada maxHp must increase by +60 from iron_bastion');
+  assert.strictEqual(armada.hp, baseMaxHp + 60, 'Armada hp must heal the +60 maxHp delta on hire');
+
+  // 4) Verify serializeWorld preserves all 3 escorts
+  const snap = serializeWorld(world, []);
+  const serializedArmada = snap.ships.find((s) => s.id === armada.id);
+  assert.deepStrictEqual(
+    serializedArmada?.escorts,
+    ['fast_clipper', 'iron_bastion', 'trade_escort'],
+    'serializeWorld must include all 3 escorts',
+  );
+
+  // 5) Verify +8% fleet speed at sea vs identical plain sloop
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const plainSloop = createShip({
+    id: 'p-armada-plain',
+    name: 'PlainSloop',
+    color: '#236ea8',
+    shipClass: 'sloop',
+    x: openSea.x,
+    z: openSea.z,
+    heading: 0,
+  });
+  armada.x = openSea.x + 120;
+  armada.z = openSea.z;
+  armada.heading = 0;
+  armada.inSafeHarbor = false;
+  armada.dockedPortId = null;
+  plainSloop.sailLevel = 2;
+  armada.sailLevel = 2;
+  world.ships.set(plainSloop.id, plainSloop);
+
+  for (let i = 0; i < 40; i++) {
+    stepSimulation(world, 0.05);
+  }
+  const speedRatio = armada.speed / plainSloop.speed;
+  assert.ok(
+    Math.abs(speedRatio - 1.08) < 0.02,
+    `fast_clipper armada speed ratio (${speedRatio.toFixed(3)}) must be ~1.08 (+8% speed)`,
+  );
+
+  // 6) Verify -8% incoming damage from iron_bastion vs plain sloop
+  world.projectiles = [];
+  plainSloop.hp = plainSloop.maxHp;
+  armada.hp = armada.maxHp;
+  const rawHit = 100;
+  world.projectiles.push(
+    {
+      id: world.nextProjectileId++,
+      ownerId: 'pirate-tester',
+      x: plainSloop.x,
+      y: 2,
+      z: plainSloop.z,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      damage: rawHit,
+      life: 1,
+    },
+    {
+      id: world.nextProjectileId++,
+      ownerId: 'pirate-tester',
+      x: armada.x,
+      y: 2,
+      z: armada.z,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      damage: rawHit,
+      life: 1,
+    },
+  );
+  stepSimulation(world, 0.05);
+  const plainDmgTaken = plainSloop.maxHp - plainSloop.hp;
+  const armadaDmgTaken = armada.maxHp - armada.hp;
+  assert.ok(
+    armadaDmgTaken < plainDmgTaken,
+    `iron_bastion must reduce incoming damage (armada=${armadaDmgTaken} vs plain=${plainDmgTaken})`,
+  );
+  assert.strictEqual(
+    armadaDmgTaken,
+    Math.round(rawHit * (1 - (0.04 + 0.08))), // sloop base 0.04 + iron_bastion 0.08 = 0.12 -> 88
+    `Expected armada damage taken to be 88 (got ${armadaDmgTaken})`,
+  );
+}
+
+function testFireFrigateEscortAutoFiresIncendiaryVolley(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+  world.projectiles = [];
+  world.seaEncounter = null;
+
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const player = createShip({
+    id: 'p-fire-frigate',
+    name: 'ChunyuCaptain',
+    color: '#ff6b35',
+    x: openSea.x,
+    z: openSea.z,
+    heading: 0,
+    escorts: ['fire_frigate'],
+  });
+  player.escortCooldowns = [0];
+  assert.strictEqual(player.inSafeHarbor, false, 'Player must be outside safe harbor');
+
+  // Place enemy pirate at 200m (inside fire_frigate 280m range, beyond legacy 165m range)
+  const piratePos = findNearestWater(openSea.x + 200, openSea.z);
+  const pirate = createShip({
+    id: 'pirate-fire-target',
+    name: 'BurnTargetRaider',
+    kind: 'pirate',
+    color: '#2e343c',
+    x: piratePos.x,
+    z: piratePos.z,
+    heading: Math.PI,
+  });
+  pirate.inSafeHarbor = false;
+  pirate.sailLevel = 0;
+
+  world.ships.set(player.id, player);
+  world.ships.set(pirate.id, pirate);
+
+  // First tick triggers fire_frigate auto-broadside
+  stepSimulation(world, 0.1);
+  const fireProj = world.projectiles.find(
+    (p) =>
+      p.ownerId === player.id &&
+      p.ammoType === 'fire' &&
+      p.damage === ESCORT_DEFS.fire_frigate.cannonDmg,
+  );
+  assert.ok(
+    fireProj,
+    'fire_frigate must auto-fire a projectile tagged with ammoType === "fire" at 200m range',
+  );
+
+  // Advance simulation until the incendiary projectile impacts the pirate
+  let ignited = false;
+  for (let i = 0; i < 40; i++) {
+    pirate.sailLevel = 0;
+    pirate.speed = 0;
+    stepSimulation(world, 0.08);
+    if (pirate.burnTimer > 0) {
+      ignited = true;
+      break;
+    }
+  }
+  assert.strictEqual(ignited, true, 'fire_frigate incendiary volley must ignite burnTimer > 0 on hit');
+  assert.ok(
+    pirate.burnTimer >= (ESCORT_DEFS.fire_frigate.inflictsBurnSec ?? 3.5),
+    `Expected pirate.burnTimer (${pirate.burnTimer.toFixed(2)}) >= ${ESCORT_DEFS.fire_frigate.inflictsBurnSec}`,
+  );
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -4719,4 +4935,6 @@ testCabinOfficerAssignmentAndRoomSynergy();
 testThreeKingdomsBoardingDuelAndSectMartialArt();
 testWantedPirateLordsSpawnAndBountyClaim();
 testBoardingEventIncludesDuelBannerMetadata();
-console.log('ALL_SIM_TESTS_PASSED (52/52)');
+testThreeEscortArmadaAndNewEscortPerks();
+testFireFrigateEscortAutoFiresIncendiaryVolley();
+console.log('ALL_SIM_TESTS_PASSED (54/54)');
