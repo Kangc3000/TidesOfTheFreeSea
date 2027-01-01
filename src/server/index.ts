@@ -40,6 +40,7 @@ import type {
 } from '../shared/types';
 import {
   CABIN_DEFS,
+  CAPTAIN_TITLE_BY_ID,
   CREW_DEFS,
   ESCORT_DEFS,
   FIGUREHEAD_DEFS,
@@ -356,6 +357,23 @@ function sanitizeCompletedQuests(raw: unknown): string[] {
   );
 }
 
+function isCaptainTitleId(raw: unknown): raw is string {
+  return (
+    typeof raw === 'string' &&
+    Object.prototype.hasOwnProperty.call(CAPTAIN_TITLE_BY_ID, raw)
+  );
+}
+
+function sanitizeClaimedTitles(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(new Set(raw.filter(isCaptainTitleId)));
+}
+
+function sanitizeActiveTitleId(raw: unknown, claimed: string[]): string | null {
+  if (!isCaptainTitleId(raw)) return null;
+  return claimed.includes(raw) ? raw : null;
+}
+
 async function verifyBearerToken(authHeader: unknown): Promise<DecodedIdToken | null> {
   if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
@@ -411,6 +429,8 @@ async function loadOrCreateCaptainDoc(
       portAffinity: {},
       kingdomAffinity: createDefaultKingdomAffinity(),
       sectAffinity: createDefaultSectAffinity(),
+      claimedTitles: [],
+      activeTitleId: null,
     };
   }
   const d = snap.data() ?? {};
@@ -426,6 +446,8 @@ async function loadOrCreateCaptainDoc(
   const portAffinity = sanitizePortAffinity(d.portAffinity);
   const kingdomAffinity = sanitizeKingdomAffinity(d.kingdomAffinity);
   const sectAffinity = sanitizeSectAffinity(d.sectAffinity);
+  const claimedTitles = sanitizeClaimedTitles(d.claimedTitles);
+  const activeTitleId = sanitizeActiveTitleId(d.activeTitleId, claimedTitles);
   return {
     uid,
     captainName: String(d.captainName ?? fallbackName).slice(0, 32),
@@ -448,6 +470,8 @@ async function loadOrCreateCaptainDoc(
     portAffinity,
     kingdomAffinity,
     sectAffinity,
+    claimedTitles,
+    activeTitleId,
   };
 }
 
@@ -477,6 +501,8 @@ function defaultExtendedSave(): CaptainExtendedSave {
     completedQuests: [],
     visitedEvents: [],
     demonCores: 0,
+    claimedTitles: [],
+    activeTitleId: null,
   };
 }
 
@@ -599,6 +625,9 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
   const rawCores = Math.floor(Number(d.demonCores ?? 0));
   const demonCores = Number.isFinite(rawCores) && rawCores > 0 ? rawCores : 0;
 
+  const claimedTitles = sanitizeClaimedTitles(d.claimedTitles);
+  const activeTitleId = sanitizeActiveTitleId(d.activeTitleId, claimedTitles);
+
   return {
     shipClass,
     cargoItems,
@@ -624,6 +653,8 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
     completedQuests,
     visitedEvents,
     demonCores,
+    claimedTitles,
+    activeTitleId,
   };
 }
 
@@ -643,6 +674,8 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
     const kingdomAffinity = sanitizeKingdomAffinity(ship.kingdomAffinity);
     const sectAffinity = sanitizeSectAffinity(ship.sectAffinity);
     const completedQuests = sanitizeCompletedQuests(ship.completedQuests);
+    const claimedTitles = sanitizeClaimedTitles(ship.claimedTitles);
+    const activeTitleId = sanitizeActiveTitleId(ship.activeTitleId, claimedTitles);
     const payload: CaptainExtendedSave = {
       shipClass: ship.shipClass,
       cargoItems: { ...ship.cargoItems },
@@ -668,6 +701,8 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
       completedQuests,
       visitedEvents: [...ship.visitedEvents],
       demonCores: ship.demonCores,
+      claimedTitles,
+      activeTitleId,
     };
     await adminDb
       .collection('captain_saves')
@@ -719,6 +754,8 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
   const portAffinity = sanitizePortAffinity(ext.portAffinity);
   const kingdomAffinity = sanitizeKingdomAffinity(ext.kingdomAffinity);
   const sectAffinity = sanitizeSectAffinity(ext.sectAffinity);
+  const claimedTitles = sanitizeClaimedTitles(ext.claimedTitles);
+  const activeTitleId = sanitizeActiveTitleId(ext.activeTitleId, claimedTitles);
   ship.shipClass = cls;
   ship.escorts = escorts;
   ship.escortCooldowns = escorts.map(() => 0);
@@ -747,6 +784,8 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
   ship.completedQuests = sanitizeCompletedQuests(ext.completedQuests);
   ship.visitedEvents = [...ext.visitedEvents];
   ship.demonCores = ext.demonCores;
+  ship.claimedTitles = claimedTitles;
+  ship.activeTitleId = activeTitleId;
   ship.maxHp = maxHpForShip(
     cls,
     ship.hullUpgrade,
@@ -850,6 +889,8 @@ app.post('/api/captain/sync', async (req, res) => {
         portAffinity: ext.portAffinity ?? {},
         kingdomAffinity: ext.kingdomAffinity ?? createDefaultKingdomAffinity(),
         sectAffinity: ext.sectAffinity ?? createDefaultSectAffinity(),
+        claimedTitles: ext.claimedTitles ?? [],
+        activeTitleId: ext.activeTitleId ?? null,
       },
       extended: ext,
     });
@@ -998,6 +1039,8 @@ wss.on('connection', (ws) => {
       const joinKingdomAffinity = sanitizeKingdomAffinity(msg.kingdomAffinity);
       const joinSectAffinity = sanitizeSectAffinity(msg.sectAffinity);
       const joinCompletedQuests = sanitizeCompletedQuests(msg.completedQuests);
+      const joinClaimedTitles = sanitizeClaimedTitles(msg.claimedTitles);
+      const joinActiveTitleId = sanitizeActiveTitleId(msg.activeTitleId, joinClaimedTitles);
       const existingId = shipIdBySocket.get(ws);
       if (existingId && world.ships.has(existingId)) {
         const ship = world.ships.get(existingId)!;
@@ -1049,7 +1092,9 @@ wss.on('connection', (ws) => {
             msg.portAffinity !== undefined ||
             msg.kingdomAffinity !== undefined ||
             msg.sectAffinity !== undefined ||
-            msg.completedQuests !== undefined)
+            msg.completedQuests !== undefined ||
+            msg.claimedTitles !== undefined ||
+            msg.activeTitleId !== undefined)
         ) {
           if (
             msg.recruitedOfficers !== undefined ||
@@ -1179,6 +1224,17 @@ wss.on('connection', (ws) => {
               ...joinCompletedQuests,
             ]);
           }
+          if (msg.claimedTitles !== undefined || msg.activeTitleId !== undefined) {
+            const mergedTitles = sanitizeClaimedTitles([
+              ...ship.claimedTitles,
+              ...joinClaimedTitles,
+            ]);
+            ship.claimedTitles = mergedTitles;
+            ship.activeTitleId = sanitizeActiveTitleId(
+              msg.activeTitleId !== undefined ? msg.activeTitleId : ship.activeTitleId,
+              mergedTitles
+            );
+          }
         }
         sendJson(ws, { type: 'welcome', playerId: existingId });
         return;
@@ -1249,6 +1305,8 @@ wss.on('connection', (ws) => {
         kingdomAffinity: joinKingdomAffinity,
         sectAffinity: joinSectAffinity,
         completedQuests: joinCompletedQuests,
+        claimedTitles: joinClaimedTitles,
+        activeTitleId: joinActiveTitleId,
       });
       if (ext) {
         applyExtendedSaveToShip(ship, ext);
@@ -1362,6 +1420,8 @@ async function createOrRefreshPlayer(opts: {
   kingdomAffinity?: unknown;
   sectAffinity?: unknown;
   completedQuests?: unknown;
+  claimedTitles?: unknown;
+  activeTitleId?: unknown;
 }): Promise<ShipState> {
   const joinOfficers = sanitizeRecruitedOfficers(opts.recruitedOfficers);
   const joinActiveOfficer = sanitizeActiveOfficerId(opts.activeOfficerId, joinOfficers);
@@ -1392,6 +1452,8 @@ async function createOrRefreshPlayer(opts: {
   const joinKingdomAffinity = sanitizeKingdomAffinity(opts.kingdomAffinity);
   const joinSectAffinity = sanitizeSectAffinity(opts.sectAffinity);
   const joinCompletedQuests = sanitizeCompletedQuests(opts.completedQuests);
+  const joinClaimedTitles = sanitizeClaimedTitles(opts.claimedTitles);
+  const joinActiveTitleId = sanitizeActiveTitleId(opts.activeTitleId, joinClaimedTitles);
   if (opts.existingId && world.ships.has(opts.existingId)) {
     const ship = world.ships.get(opts.existingId)!;
     ship.name = sanitizeName(opts.name);
@@ -1442,7 +1504,9 @@ async function createOrRefreshPlayer(opts: {
         opts.portAffinity !== undefined ||
         opts.kingdomAffinity !== undefined ||
         opts.sectAffinity !== undefined ||
-        opts.completedQuests !== undefined)
+        opts.completedQuests !== undefined ||
+        opts.claimedTitles !== undefined ||
+        opts.activeTitleId !== undefined)
     ) {
       if (
         opts.recruitedOfficers !== undefined ||
@@ -1572,6 +1636,17 @@ async function createOrRefreshPlayer(opts: {
           ...joinCompletedQuests,
         ]);
       }
+      if (opts.claimedTitles !== undefined || opts.activeTitleId !== undefined) {
+        const mergedTitles = sanitizeClaimedTitles([
+          ...ship.claimedTitles,
+          ...joinClaimedTitles,
+        ]);
+        ship.claimedTitles = mergedTitles;
+        ship.activeTitleId = sanitizeActiveTitleId(
+          opts.activeTitleId !== undefined ? opts.activeTitleId : ship.activeTitleId,
+          mergedTitles
+        );
+      }
     }
     return ship;
   }
@@ -1641,6 +1716,8 @@ async function createOrRefreshPlayer(opts: {
     kingdomAffinity: joinKingdomAffinity,
     sectAffinity: joinSectAffinity,
     completedQuests: joinCompletedQuests,
+    claimedTitles: joinClaimedTitles,
+    activeTitleId: joinActiveTitleId,
   });
   if (ext) {
     applyExtendedSaveToShip(ship, ext);
@@ -1812,6 +1889,27 @@ function sanitizePortActionPayload(
       return { ok: false, action: actionStr, error: 'Unknown naval officer.' };
     }
   }
+  if (actionStr === 'claim_title') {
+    const rawTitleId = src.titleId;
+    if (typeof rawTitleId !== 'string' || !isCaptainTitleId(rawTitleId.trim())) {
+      return { ok: false, action: actionStr, error: 'Unknown captain title.' };
+    }
+    payload.titleId = rawTitleId.trim();
+  }
+  if (actionStr === 'equip_title') {
+    const rawTitleId = src.titleId;
+    if (
+      rawTitleId === undefined ||
+      rawTitleId === null ||
+      (typeof rawTitleId === 'string' && rawTitleId.trim() === '')
+    ) {
+      payload.titleId = null;
+    } else if (typeof rawTitleId !== 'string' || !isCaptainTitleId(rawTitleId.trim())) {
+      return { ok: false, action: actionStr, error: 'Unknown captain title.' };
+    } else {
+      payload.titleId = rawTitleId.trim();
+    }
+  }
   return { ok: true, payload };
 }
 
@@ -1858,6 +1956,8 @@ app.post('/api/mp/join', async (req, res) => {
       kingdomAffinity: req.body?.kingdomAffinity,
       sectAffinity: req.body?.sectAffinity,
       completedQuests: req.body?.completedQuests,
+      claimedTitles: req.body?.claimedTitles,
+      activeTitleId: req.body?.activeTitleId,
     });
     httpLastSeen.set(ship.id, Date.now());
     const snap = serializeWorld(world, []);

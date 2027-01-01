@@ -30,7 +30,8 @@ import {
   gridToWorldZ,
   isLandCell,
 } from '../shared/fantatopiaMap';
-import { PORTS, SEA_WONDERS } from '../shared/worldData';
+import { CAPTAIN_TITLE_BY_ID, PORTS, SEA_WONDERS } from '../shared/worldData';
+import { loc } from '../shared/i18n';
 import type { NavalAudio } from './audio';
 import { createSceneTextures, type SceneTexturePack } from './sceneTextures';
 import { buildDetailedPort } from './portBuilder';
@@ -82,6 +83,7 @@ interface ShipRig {
   lastKind: ShipKind;
   lastIsBoss: boolean;
   lastWantedBountyId: string | null;
+  lastActiveTitleId: string | null;
   isSeaSerpent: boolean;
   serpentSegments: THREE.Object3D[];
   serpentBaseZ: number[];
@@ -1847,7 +1849,16 @@ export class OceanScene {
       this.drawPortBanner(banner);
     }
     for (const rig of this.shipRigs.values()) {
-      this.redrawNameplate(rig, rig.lastName, rig.lastHpRatio, rig.lastKind, rig.lastShipClass);
+      this.redrawNameplate(
+        rig,
+        rig.lastName,
+        rig.lastHpRatio,
+        rig.lastKind,
+        rig.lastShipClass,
+        rig.lastIsBoss,
+        Boolean(rig.lastWantedBountyId),
+        rig.lastActiveTitleId
+      );
     }
   }
 
@@ -2153,12 +2164,17 @@ export class OceanScene {
         this.syncWantedAuraRing(rig, wantedBountyId);
       }
 
+      const activeTitleId =
+        (s as SerializedShip & { activeTitleId?: string | null }).activeTitleId ?? null;
+      const titleChanged = rig.lastActiveTitleId !== activeTitleId;
+
       const ratio = s.maxHp > 0 ? s.hp / s.maxHp : 0;
       if (
         rig.lastName !== s.name ||
         Math.abs(rig.lastHpRatio - ratio) > 0.01 ||
         rig.lastLang !== this.lang ||
-        wantedChanged
+        wantedChanged ||
+        titleChanged
       ) {
         this.redrawNameplate(
           rig,
@@ -2167,7 +2183,8 @@ export class OceanScene {
           s.kind,
           s.shipClass,
           Boolean(s.isBoss),
-          Boolean(wantedBountyId)
+          Boolean(wantedBountyId),
+          activeTitleId
         );
       }
     }
@@ -5081,6 +5098,7 @@ export class OceanScene {
       lastKind: ship.kind,
       lastIsBoss: Boolean(ship.isBoss),
       lastWantedBountyId: null,
+      lastActiveTitleId: null,
       isSeaSerpent: Boolean(ship.isSeaSerpent),
       serpentSegments: [],
       serpentBaseZ: [],
@@ -5108,6 +5126,8 @@ export class OceanScene {
     this.syncWantedAuraRing(rig, ship.wantedBountyId ?? null);
     root.position.copy(rig.targetPos);
     root.rotation.y = ship.heading;
+    const initialTitleId =
+      (ship as SerializedShip & { activeTitleId?: string | null }).activeTitleId ?? null;
     this.redrawNameplate(
       rig,
       ship.name,
@@ -5115,7 +5135,8 @@ export class OceanScene {
       ship.kind,
       ship.shipClass,
       Boolean(ship.isBoss),
-      Boolean(ship.wantedBountyId)
+      Boolean(ship.wantedBountyId),
+      initialTitleId
     );
     return rig;
   }
@@ -8019,7 +8040,8 @@ export class OceanScene {
     kind: ShipKind,
     shipClass: ShipClassId,
     isBoss = rig.lastIsBoss,
-    isWanted = Boolean(rig.lastWantedBountyId)
+    isWanted = Boolean(rig.lastWantedBountyId),
+    activeTitleId: string | null = rig.lastActiveTitleId
   ): void {
     const ctx = rig.hpBarCtx;
     const w = rig.hpBarCanvas.width;
@@ -8027,6 +8049,10 @@ export class OceanScene {
     ctx.clearRect(0, 0, w, h);
 
     const isSerpent = rig.isSeaSerpent;
+    const titleDef =
+      activeTitleId && Object.prototype.hasOwnProperty.call(CAPTAIN_TITLE_BY_ID, activeTitleId)
+        ? CAPTAIN_TITLE_BY_ID[activeTitleId]
+        : undefined;
 
     // Backing pill
     ctx.fillStyle = isSerpent
@@ -8058,11 +8084,16 @@ export class OceanScene {
       ctx.strokeStyle = 'rgba(138, 78, 255, 0.75)';
       ctx.lineWidth = 2;
       ctx.stroke();
+    } else if (titleDef) {
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.86)';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
     }
 
+    const titlePrefix = titleDef ? `${titleDef.icon} [${loc(titleDef.name, this.lang)}] ` : '';
     const badge = SHIP_CLASS_BADGE[shipClass]?.[this.lang] ?? '';
     const prefix = isSerpent ? '🐉 ' : isBoss ? '☠ ' : isWanted ? '☠️ ' : badge ? `[${badge}] ` : '';
-    const labelText = `${prefix}${name.slice(0, 16)}`;
+    const labelText = `${titlePrefix}${prefix}${name.slice(0, 16)}`;
 
     ctx.font = 'bold 20px "Noto Sans TC", system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -8078,8 +8109,10 @@ export class OceanScene {
               ? '#ff9288'
               : kind === 'merchant'
                 ? '#ffe082'
-                : '#f4f8fb';
-    ctx.fillText(labelText, w * 0.5, 34);
+                : titleDef
+                  ? '#fef08a'
+                  : '#f4f8fb';
+    ctx.fillText(labelText, w * 0.5, 34, w - 34);
 
     // HP bar track
     const barX = 42;
@@ -8108,6 +8141,7 @@ export class OceanScene {
     rig.lastName = name;
     rig.lastHpRatio = ratio;
     rig.lastLang = this.lang;
+    rig.lastActiveTitleId = activeTitleId ?? null;
   }
 
   // ============================================================================

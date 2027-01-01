@@ -4,6 +4,7 @@ import type {
   AmmoType,
   BroadsideSide,
   CabinId,
+  CaptainTitleDef,
   ChestState,
   CrewId,
   EscortKind,
@@ -41,6 +42,7 @@ import type {
 import {
   CABIN_DEFS,
   CANON_AI_FLEET,
+  CAPTAIN_TITLE_BY_ID,
   type CanonAiShipDef,
   CREW_DEFS,
   ESCORT_DEFS,
@@ -268,6 +270,8 @@ export interface CreateShipOptions {
   portInvestments?: Record<string, number>;
   activeTreasureMap?: ActiveTreasureMap | null;
   treasuresFound?: number;
+  claimedTitles?: string[];
+  activeTitleId?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -583,6 +587,83 @@ export function checkOfficerUnlock(
     case 'notoriety_min': {
       const current = Math.floor(ship.notoriety ?? 0);
       return { unlocked: current >= req.count, current, target: req.count };
+    }
+  }
+}
+
+export function checkTitleUnlocked(
+  ship: Pick<
+    ShipState | SerializedShip,
+    | 'treasuryGold'
+    | 'convoysCompleted'
+    | 'portInvestments'
+    | 'discoveries'
+    | 'treasuresFound'
+    | 'recruitedOfficers'
+    | 'escorts'
+    | 'shipsSunk'
+    | 'notoriety'
+    | 'sectAffinity'
+    | 'demonCores'
+    | 'claimedTitles'
+    | 'visitedEvents'
+  >,
+  def: CaptainTitleDef,
+): { unlocked: boolean; current: number; target: number } {
+  const target = def.reqTarget;
+  switch (def.reqKind) {
+    case 'ports_visited': {
+      const current = Math.max(1, (ship.visitedEvents ?? []).length);
+      return { unlocked: current >= target, current, target };
+    }
+    case 'treasury_or_convoy': {
+      const treasury = Math.max(0, Math.floor(ship.treasuryGold ?? 0));
+      const convoys = Math.max(0, Math.floor(ship.convoysCompleted ?? 0));
+      const unlocked = treasury >= target || convoys >= 1;
+      return { unlocked, current: unlocked ? Math.max(treasury, target) : treasury, target };
+    }
+    case 'total_invest': {
+      const current = getTotalInvestLevels(ship.portInvestments);
+      return { unlocked: current >= target, current, target };
+    }
+    case 'wonders_min': {
+      const current = (ship.discoveries ?? []).filter((id) => SEA_WONDER_ID_SET.has(id)).length;
+      return { unlocked: current >= target, current, target };
+    }
+    case 'treasures_min': {
+      const current = Math.max(0, Math.floor(ship.treasuresFound ?? 0));
+      return { unlocked: current >= target, current, target };
+    }
+    case 'officers_min': {
+      const current = (ship.recruitedOfficers ?? []).length;
+      return { unlocked: current >= target, current, target };
+    }
+    case 'escorts_min': {
+      const current = (ship.escorts ?? []).length;
+      return { unlocked: current >= target, current, target };
+    }
+    case 'sunk_min': {
+      const current = Math.max(0, Math.floor(ship.shipsSunk ?? 0));
+      return { unlocked: current >= target, current, target };
+    }
+    case 'notoriety_min': {
+      const current = Math.max(0, Math.floor(ship.notoriety ?? 0));
+      return { unlocked: current >= target, current, target };
+    }
+    case 'sect_affinity_min': {
+      const vals = Object.values(ship.sectAffinity ?? {}).filter(
+        (v): v is number => typeof v === 'number' && Number.isFinite(v),
+      );
+      const current = vals.length > 0 ? Math.max(0, Math.floor(Math.max(...vals))) : 0;
+      return { unlocked: current >= target, current, target };
+    }
+    case 'demon_cores_min': {
+      const current = Math.max(0, Math.floor(ship.demonCores ?? 0));
+      return { unlocked: current >= target, current, target };
+    }
+    case 'titles_min': {
+      const current = (ship.claimedTitles ?? []).filter((id) => id !== def.id).length;
+      return { unlocked: current >= target, current, target };
     }
   }
 }
@@ -1278,6 +1359,18 @@ export function createShip(opts: CreateShipOptions): ShipState {
     }
   }
 
+  const claimedTitles: string[] = [
+    ...new Set(
+      (opts.claimedTitles ?? []).filter((id): id is string => Boolean(id && CAPTAIN_TITLE_BY_ID[id])),
+    ),
+  ];
+  const activeTitleId: string | null =
+    opts.activeTitleId &&
+    CAPTAIN_TITLE_BY_ID[opts.activeTitleId] &&
+    claimedTitles.includes(opts.activeTitleId)
+      ? opts.activeTitleId
+      : null;
+
   return {
     id: opts.id,
     uid: opts.uid ?? null,
@@ -1370,6 +1463,8 @@ export function createShip(opts: CreateShipOptions): ShipState {
     treasuresFound: Math.max(0, Math.floor(opts.treasuresFound ?? 0)),
     activeTradeRoutes: [],
     convoysCompleted: 0,
+    claimedTitles,
+    activeTitleId,
     input: createEmptyInput(),
   };
 }
@@ -4230,6 +4325,75 @@ export function applyPortAction(
       };
     }
 
+    case 'claim_title': {
+      const def = CAPTAIN_TITLE_BY_ID[payload.titleId ?? ''];
+      if (!def) {
+        return { ok: false, error: 'Unknown captain title.' };
+      }
+      if (ship.claimedTitles.includes(def.id)) {
+        return { ok: false, error: 'This captain title has already been claimed.' };
+      }
+      const status = checkTitleUnlocked(ship, def);
+      if (!status.unlocked) {
+        return {
+          ok: false,
+          error: `Title requirements not met (${status.current}/${status.target}).`,
+        };
+      }
+      ship.claimedTitles.push(def.id);
+      ship.treasuryGold += def.rewardSilver;
+      ship.notoriety += def.rewardNotoriety;
+      const coreGain = def.rewardDemonCores ?? 0;
+      if (coreGain > 0) {
+        ship.demonCores += coreGain;
+      }
+      if (!ship.activeTitleId) {
+        ship.activeTitleId = def.id;
+      }
+      callbacks.onCaptainStateChanged?.(ship);
+      const coreTw = coreGain > 0 ? `、+${coreGain} 妖核` : '';
+      const coreCn = coreGain > 0 ? `、+${coreGain} 妖核` : '';
+      const coreEn = coreGain > 0 ? `, +${coreGain} Demon Core` : '';
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `${def.icon} 達成傳奇成就【${def.name['zh-TW']}】！領賞 +${def.rewardSilver} 兩、+${def.rewardNotoriety} 威名${coreTw}`,
+          `${def.icon} 达成传奇成就【${def.name['zh-CN']}】！领赏 +${def.rewardSilver} 两、+${def.rewardNotoriety} 威名${coreCn}`,
+          `${def.icon} Claimed Milestone Title [${def.name.en}]! +${def.rewardSilver} taels, +${def.rewardNotoriety} renown${coreEn}`,
+        ),
+      };
+    }
+
+    case 'equip_title': {
+      const nextId = payload.titleId ?? null;
+      if (nextId === null) {
+        ship.activeTitleId = null;
+        callbacks.onCaptainStateChanged?.(ship);
+        return {
+          ok: true,
+          messageI18n: trilingual(
+            '已卸下船長浮空稱號。',
+            '已卸下船长浮空称号。',
+            'Unequipped captain floating title.',
+          ),
+        };
+      }
+      const def = CAPTAIN_TITLE_BY_ID[nextId];
+      if (!def || !ship.claimedTitles.includes(def.id)) {
+        return { ok: false, error: 'You have not claimed this captain title yet.' };
+      }
+      ship.activeTitleId = def.id;
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `${def.icon} 已佩戴傳奇稱號：【${def.name['zh-TW']}】！`,
+          `${def.icon} 已佩戴传奇称号：【${def.name['zh-CN']}】！`,
+          `${def.icon} Equipped Captain Title: [${def.name.en}]!`,
+        ),
+      };
+    }
+
     default:
       return { ok: false, error: 'Unknown port action.' };
   }
@@ -5657,6 +5821,8 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
         expectedSilver: r.expectedSilver,
       })),
       convoysCompleted: s.convoysCompleted,
+      claimedTitles: [...s.claimedTitles],
+      activeTitleId: s.activeTitleId,
     };
   });
 

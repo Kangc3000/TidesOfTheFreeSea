@@ -1890,6 +1890,40 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '⛵ 商队：',
     en: '⛵ Convoy: ',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 30 (v3.0): Captain Achievements & Equipable Titles
+  // -------------------------------------------------------------------------
+  titlesSectionTitle: {
+    'zh-TW': '🏆 萬洋傳奇成就與稱號',
+    'zh-CN': '🏆 万洋传奇成就与称号',
+    en: '🏆 Maritime Achievements & Titles',
+  },
+  titlesSectionSubtitle: {
+    'zh-TW': '達成四海里程碑領取高額賞銀，並佩戴專屬稱號顯示於 3D 旗艦銘牌與名人堂！',
+    'zh-CN': '达成四海里程碑领取高额赏银，并佩戴专属称号显示于 3D 旗舰铭牌与名人堂！',
+    en: 'Complete Myriad Sea milestones for silver bounties & equip prestigious titles on your 3D flagship nameplate!',
+  },
+  titleClaimBtn: {
+    'zh-TW': '🎁 領取賞銀與稱號',
+    'zh-CN': '🎁 领取赏银与称号',
+    en: '🎁 Claim Reward & Title',
+  },
+  titleEquipBtn: {
+    'zh-TW': '👑 佩戴稱號',
+    'zh-CN': '👑 佩戴称号',
+    en: '👑 Equip Title',
+  },
+  titleEquippedBadge: {
+    'zh-TW': '★ 佩戴中',
+    'zh-CN': '★ 佩戴中',
+    en: '★ Equipped',
+  },
+  titleLockedLabel: {
+    'zh-TW': '進行中',
+    'zh-CN': '进行中',
+    en: 'In Progress',
+  },
 };
 
 export function t(

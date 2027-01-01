@@ -1,6 +1,7 @@
 import type {
   CabinDef,
   CabinId,
+  CaptainTitleDef,
   CrewDef,
   CrewId,
   EscortDef,
@@ -4814,6 +4815,235 @@ export const TRADE_ROUTES: TradeRouteDef[] = [
 export const TRADE_ROUTE_BY_ID: Record<string, TradeRouteDef> = Object.fromEntries(
   TRADE_ROUTES.map((r) => [r.id, r]),
 );
+
+// ---------------------------------------------------------------------------
+// 20. Captain Milestone Achievements & Equipable Titles (萬洋傳奇成就與稱號)
+// ---------------------------------------------------------------------------
+
+export const CAPTAIN_TITLES: CaptainTitleDef[] = [
+  {
+    id: 'title_first_sail',
+    icon: '🌊',
+    name: {
+      'zh-TW': '初入萬洋',
+      'zh-CN': '初入万洋',
+      en: 'First Voyage',
+    },
+    desc: {
+      'zh-TW': '啟帆離開金鼎內海，踏上屬於自己的萬洋大航海征途。',
+      'zh-CN': '启帆离开金鼎内海，踏上属于自己的万洋大航海征途。',
+      en: 'Set sail across the Myriad Seas and log your first port of call.',
+    },
+    reqKind: 'ports_visited',
+    reqTarget: 1,
+    rewardSilver: 60,
+    rewardNotoriety: 10,
+  },
+  {
+    id: 'title_tycoon',
+    icon: '💰',
+    name: {
+      'zh-TW': '金鼎大商賈',
+      'zh-CN': '金鼎大商贾',
+      en: 'Golden Tycoon',
+    },
+    desc: {
+      'zh-TW': '庫銀累積達 1,000 兩，或完成至少 1 趟自主遠洋商隊航行。',
+      'zh-CN': '库银累积达 1,000 两，或完成至少 1 趟自主远洋商队航行。',
+      en: 'Amass 1,000 taels in your treasury or complete at least 1 autonomous trade convoy.',
+    },
+    reqKind: 'treasury_or_convoy',
+    reqTarget: 1000,
+    rewardSilver: 120,
+    rewardNotoriety: 20,
+  },
+  {
+    id: 'title_patron',
+    icon: '👑',
+    name: {
+      'zh-TW': '四海商主',
+      'zh-CN': '四海商主',
+      en: 'Port Patron',
+    },
+    desc: {
+      'zh-TW': '於萬洋各港累計商業投資達 5 級，坐擁四海商道分紅。',
+      'zh-CN': '于万洋各港累计商业投资达 5 级，坐拥四海商道分红。',
+      en: 'Reach 5 total port commercial investment levels across the Myriad Seas.',
+    },
+    reqKind: 'total_invest',
+    reqTarget: 5,
+    rewardSilver: 200,
+    rewardNotoriety: 30,
+  },
+  {
+    id: 'title_explorer',
+    icon: '🔭',
+    name: {
+      'zh-TW': '萬洋大探險家',
+      'zh-CN': '万洋大探险家',
+      en: 'Grand Explorer',
+    },
+    desc: {
+      'zh-TW': '親身航抵並發現至少 4 座萬洋海上奇觀秘境。',
+      'zh-CN': '亲身航抵并发现至少 4 座万洋海上奇观秘境。',
+      en: 'Chart and discover at least 4 canonical Sea Wonders across Fantatopia.',
+    },
+    reqKind: 'wonders_min',
+    reqTarget: 4,
+    rewardSilver: 220,
+    rewardNotoriety: 35,
+  },
+  {
+    id: 'title_treasure_hunter',
+    icon: '🗺️',
+    name: {
+      'zh-TW': '尋寶船長',
+      'zh-CN': '寻宝船长',
+      en: 'Treasure Hunter',
+    },
+    desc: {
+      'zh-TW': '依循藏寶圖線索，成功打撈至少 1 處遠洋秘寶沉船。',
+      'zh-CN': '依循藏宝图线索，成功打捞至少 1 处远洋秘宝沉船。',
+      en: 'Follow a treasure chart and salvage at least 1 sunken ocean hoard.',
+    },
+    reqKind: 'treasures_min',
+    reqTarget: 1,
+    rewardSilver: 150,
+    rewardNotoriety: 25,
+  },
+  {
+    id: 'title_officer_lord',
+    icon: '🎖️',
+    name: {
+      'zh-TW': '群英薈萃',
+      'zh-CN': '群英荟萃',
+      en: 'Commander of Heroes',
+    },
+    desc: {
+      'zh-TW': '延攬四國英傑，麾下招募至少 5 名萬洋航海士。',
+      'zh-CN': '延揽四国英杰，麾下招募至少 5 名万洋航海士。',
+      en: 'Recruit at least 5 naval officers from across the Four Kingdoms into your roster.',
+    },
+    reqKind: 'officers_min',
+    reqTarget: 5,
+    rewardSilver: 180,
+    rewardNotoriety: 30,
+  },
+  {
+    id: 'title_armada',
+    icon: '⚓',
+    name: {
+      'zh-TW': '四艦統帥',
+      'zh-CN': '四舰统帅',
+      en: 'Armada Admiral',
+    },
+    desc: {
+      'zh-TW': '編組滿編 3 艘護衛僚艦隨主艦出征，成四艦橫海之勢。',
+      'zh-CN': '编组满编 3 艘护卫僚舰随主舰出征，成四舰横海之势。',
+      en: 'Commission a full squadron of 3 escort ships to sail alongside your flagship.',
+    },
+    reqKind: 'escorts_min',
+    reqTarget: 3,
+    rewardSilver: 240,
+    rewardNotoriety: 40,
+  },
+  {
+    id: 'title_warlord',
+    icon: '⚔️',
+    name: {
+      'zh-TW': '破浪戰神',
+      'zh-CN': '破浪战神',
+      en: 'Broadside Warlord',
+    },
+    desc: {
+      'zh-TW': '於萬洋砲火交鋒中擊沉至少 5 艘敵艦，威震四海。',
+      'zh-CN': '于万洋炮火交锋中击沉至少 5 艘敌舰，威震四海。',
+      en: 'Sink at least 5 hostile vessels in naval combat across the Myriad Seas.',
+    },
+    reqKind: 'sunk_min',
+    reqTarget: 5,
+    rewardSilver: 180,
+    rewardNotoriety: 35,
+  },
+  {
+    id: 'title_conqueror',
+    icon: '🚩',
+    name: {
+      'zh-TW': '攻城拔寨',
+      'zh-CN': '攻城拔寨',
+      en: 'Port Conqueror',
+    },
+    desc: {
+      'zh-TW': '名揚萬洋諸港，累積威名達 150 點以上。',
+      'zh-CN': '名扬万洋诸港，累积威名达 150 点以上。',
+      en: 'Build your maritime renown to at least 150 across the ports of Fantatopia.',
+    },
+    reqKind: 'notoriety_min',
+    reqTarget: 150,
+    rewardSilver: 250,
+    rewardNotoriety: 45,
+  },
+  {
+    id: 'title_sect_elder',
+    icon: '⛩️',
+    name: {
+      'zh-TW': '宗門客卿',
+      'zh-CN': '宗门客卿',
+      en: 'Sect Elder',
+    },
+    desc: {
+      'zh-TW': '與任一萬洋武學宗門的香火好感達 85 點以上，獲奉客卿尊位。',
+      'zh-CN': '与任一万洋武学宗门的香火好感达 85 点以上，获奉客卿尊位。',
+      en: 'Reach 85+ affinity with any martial sect to be honored as an Elder.',
+    },
+    reqKind: 'sect_affinity_min',
+    reqTarget: 85,
+    rewardSilver: 220,
+    rewardNotoriety: 40,
+  },
+  {
+    id: 'title_demon_slayer',
+    icon: '❄️',
+    name: {
+      'zh-TW': '靖北鎮妖王',
+      'zh-CN': '靖北镇妖王',
+      en: 'Boreal Demon Slayer',
+    },
+    desc: {
+      'zh-TW': '挺進寒北抗妖戰線，手握至少 3 枚北溟妖核。',
+      'zh-CN': '挺进寒北抗妖战线，手握至少 3 枚北溟妖核。',
+      en: 'Brave the northern anti-demon front and hold at least 3 Northern Demon Cores.',
+    },
+    reqKind: 'demon_cores_min',
+    reqTarget: 3,
+    rewardSilver: 300,
+    rewardNotoriety: 55,
+  },
+  {
+    id: 'title_sovereign',
+    icon: '🐉',
+    name: {
+      'zh-TW': '萬洋霸主',
+      'zh-CN': '万洋霸主',
+      en: 'Sovereign of the Myriad Seas',
+    },
+    desc: {
+      'zh-TW': '締造不朽航海傳奇：領取至少 6 項其餘萬洋傳奇稱號！',
+      'zh-CN': '缔造不朽航海传奇：领取至少 6 项其余万洋传奇称号！',
+      en: 'Forge an immortal maritime legend by claiming at least 6 other Captain Titles!',
+    },
+    reqKind: 'titles_min',
+    reqTarget: 6,
+    rewardSilver: 500,
+    rewardNotoriety: 80,
+    rewardDemonCores: 1,
+  },
+];
+
+export const CAPTAIN_TITLE_BY_ID: Record<string, CaptainTitleDef> = Object.fromEntries(
+  CAPTAIN_TITLES.map((t) => [t.id, t]),
+);
+
 
 
 

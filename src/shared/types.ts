@@ -270,6 +270,32 @@ export interface ActiveTradeRoute {
   expectedSilver: number;
 }
 
+export type TitleReqKind =
+  | 'ports_visited'
+  | 'treasury_or_convoy'
+  | 'total_invest'
+  | 'wonders_min'
+  | 'treasures_min'
+  | 'officers_min'
+  | 'escorts_min'
+  | 'sunk_min'
+  | 'notoriety_min'
+  | 'sect_affinity_min'
+  | 'demon_cores_min'
+  | 'titles_min';
+
+export interface CaptainTitleDef {
+  id: string;
+  icon: string;
+  name: LocalizedText;
+  desc: LocalizedText;
+  reqKind: TitleReqKind;
+  reqTarget: number;
+  rewardSilver: number;
+  rewardNotoriety: number;
+  rewardDemonCores?: number;
+}
+
 export interface BuildingChoiceDef {
   id: string;
   label: LocalizedText;
@@ -524,6 +550,8 @@ export interface ShipState {
   treasuresFound: number;
   activeTradeRoutes: ActiveTradeRoute[];
   convoysCompleted: number;
+  claimedTitles: string[];
+  activeTitleId: string | null;
   input: ShipInput;
 }
 
@@ -740,6 +768,8 @@ export interface SerializedShip {
   treasuresFound: number;
   activeTradeRoutes: ActiveTradeRoute[];
   convoysCompleted: number;
+  claimedTitles: string[];
+  activeTitleId: string | null;
 }
 
 export interface SerializedProjectile {
@@ -797,6 +827,8 @@ export interface CaptainProfileData {
   portAffinity?: Record<string, number>;
   sectAffinity?: Partial<Record<SectSkillId, number>>;
   kingdomAffinity?: Partial<Record<KingdomId, number>>;
+  claimedTitles?: string[];
+  activeTitleId?: string | null;
 }
 
 export interface CaptainExtendedSave {
@@ -824,6 +856,8 @@ export interface CaptainExtendedSave {
   completedQuests?: string[];
   visitedEvents: string[];
   demonCores: number;
+  claimedTitles?: string[];
+  activeTitleId?: string | null;
 }
 
 export interface PortActionPayload {
@@ -857,7 +891,9 @@ export interface PortActionPayload {
     | 'bombard_port'
     | 'donate_port'
     | 'donate_sect'
-    | 'dispatch_trade_route';
+    | 'dispatch_trade_route'
+    | 'claim_title'
+    | 'equip_title';
   portId?: string;
   goodId?: string;
   qty?: number;
@@ -878,6 +914,7 @@ export interface PortActionPayload {
   skillId?: SectSkillId;
   questId?: string;
   routeId?: string;
+  titleId?: string | null;
 }
 
 export const DEFAULT_SHIP_COLORS = [

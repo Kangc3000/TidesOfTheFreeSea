@@ -17,6 +17,7 @@ import {
   UPGRADE_MAX_LEVEL,
   cargoUsedCount,
   checkOfficerUnlock,
+  checkTitleUnlocked,
   computeTradeRouteExpectedSilver,
   findNearestDockablePort,
   getCombinedOfficerBonuses,
@@ -62,6 +63,8 @@ import {
 import {
   CABIN_DEFS,
   CABIN_LIST,
+  CAPTAIN_TITLES,
+  CAPTAIN_TITLE_BY_ID,
   CREW_LIST,
   ESCORT_DEFS,
   ESCORT_LIST,
@@ -467,10 +470,39 @@ const discoveriesCard = document.createElement('div');
 discoveriesCard.className = 'modal-card';
 tavernPanel.insertBefore(discoveriesCard, tavernPanel.firstChild);
 
+// Phase 30 (v3.0): Captain Achievements & Equipable Titles Showcase inside Tavern tab
+const titlesCodexSection = document.createElement('section');
+titlesCodexSection.className = 'titles-codex-section';
+discoveriesCard.insertAdjacentElement('afterend', titlesCodexSection);
+
+titlesCodexSection.addEventListener('click', (ev) => {
+  const target = ev.target as HTMLElement | null;
+  if (!target) return;
+  const claimBtn = target.closest<HTMLButtonElement>('[data-title-claim]');
+  if (claimBtn && !claimBtn.disabled) {
+    const titleId = claimBtn.dataset.titleClaim;
+    if (titleId) {
+      void sendPortAction({ action: 'claim_title', titleId });
+      audio.playDiscoveryFanfare();
+      triggerHaptic(22);
+    }
+    return;
+  }
+  const equipBtn = target.closest<HTMLButtonElement>('[data-title-equip]');
+  if (equipBtn && !equipBtn.disabled) {
+    const titleId = equipBtn.dataset.titleEquip;
+    if (titleId) {
+      void sendPortAction({ action: 'equip_title', titleId });
+      audio.playInvestChime();
+      triggerHaptic(14);
+    }
+  }
+});
+
 // Phase 14 (v1.4): Myriad Sea Wonders Codex section inside Tavern tab
 const wondersCodexSection = document.createElement('section');
 wondersCodexSection.className = 'wonders-codex-section';
-discoveriesCard.insertAdjacentElement('afterend', wondersCodexSection);
+titlesCodexSection.insertAdjacentElement('afterend', wondersCodexSection);
 
 // Phase 13 (v1.3): Tavern Crew Feast card at top of Tavern tab
 const tavernFeastCard = document.createElement('div');
@@ -1355,7 +1387,14 @@ function renderLeaderboard(entries: CaptainProfileData[]): void {
 
     const left = document.createElement('strong');
     left.style.color = c.uid === currentUser?.uid ? '#6ee7b7' : '#f4eee1';
-    left.textContent = `#${idx + 1} ${c.captainName}`;
+    const lbTitleDef = c.activeTitleId ? CAPTAIN_TITLE_BY_ID[c.activeTitleId] : undefined;
+    if (lbTitleDef) {
+      left.innerHTML = `#${idx + 1} <span class="hud-title-badge">${lbTitleDef.icon} ${escapeHtml(
+        loc(lbTitleDef.name, currentLang),
+      )}</span> ${escapeHtml(c.captainName)}`;
+    } else {
+      left.textContent = `#${idx + 1} ${c.captainName}`;
+    }
 
     const right = document.createElement('span');
     right.style.color = '#fbbf24';
@@ -2664,6 +2703,9 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     JSON.stringify(me.sectAffinity ?? {}),
     (lastSnapshot?.wantedBounties ?? []).map((b) => `${b.bountyId}:${Math.round(b.hp)}`).join(','),
     (me.activeTradeRoutes ?? []).map((r) => `${r.routeId}:${Math.ceil(r.remainingSec)}`).join(','),
+    me.convoysCompleted ?? 0,
+    (me.claimedTitles ?? []).join(','),
+    me.activeTitleId ?? '',
     lastNpcResult?.seq ?? 0,
   ].join('|');
 }
@@ -2758,6 +2800,7 @@ function renderPortModalIfDirty(force = false): void {
       renderTavernFeastCard(me);
       renderTreasureMapCard(me);
       renderDiscoveriesCard(me);
+      renderTitlesShowcase(me);
       renderWondersCodex(me);
       break;
   }
@@ -5410,6 +5453,95 @@ function renderDiscoveriesCard(me: SerializedShip): void {
   discoveriesCard.appendChild(row);
 }
 
+function renderTitlesShowcase(me: SerializedShip): void {
+  const claimedSet = new Set<string>(me.claimedTitles ?? []);
+  const allClaimed = claimedSet.size === CAPTAIN_TITLES.length;
+
+  const taelUnit = t(currentLang, 'unit_tael');
+  const renownLabel = t(currentLang, 'hud_renown');
+  const coreLabel = t(currentLang, 'hud_demon_cores');
+
+  const cardsHtml = CAPTAIN_TITLES.map((def) => {
+    const claimed = claimedSet.has(def.id);
+    const equipped = claimed && me.activeTitleId === def.id;
+    const prog = checkTitleUnlocked(me, def);
+    const claimable = !claimed && prog.unlocked;
+    const pct =
+      prog.target > 0
+        ? Math.max(0, Math.min(100, Math.round((prog.current / prog.target) * 100)))
+        : 0;
+
+    const stateClass = equipped
+      ? 'is-equipped'
+      : claimable
+      ? 'is-claimable'
+      : claimed
+      ? 'is-claimed'
+      : 'is-locked';
+
+    const rewardParts = [`💰 +${def.rewardSilver} ${taelUnit}`];
+    if (def.rewardNotoriety > 0) {
+      rewardParts.push(`🏅 +${def.rewardNotoriety} ${renownLabel}`);
+    }
+    if ((def.rewardDemonCores ?? 0) > 0) {
+      rewardParts.push(`🔮 +${def.rewardDemonCores} ${coreLabel}`);
+    }
+
+    let actionHtml: string;
+    if (claimable) {
+      actionHtml = `<button type="button" class="btn btn-primary btn-sm" data-title-claim="${escapeHtml(
+        def.id,
+      )}">${escapeHtml(t(currentLang, 'titleClaimBtn'))}</button>`;
+    } else if (equipped) {
+      actionHtml = `<span class="title-status-badge is-equipped badge badge-harbor">${escapeHtml(
+        t(currentLang, 'titleEquippedBadge'),
+      )}</span>`;
+    } else if (claimed) {
+      actionHtml = `<button type="button" class="btn btn-secondary btn-sm" data-title-equip="${escapeHtml(
+        def.id,
+      )}">${escapeHtml(t(currentLang, 'titleEquipBtn'))}</button>`;
+    } else {
+      actionHtml = `<span class="title-status-badge is-locked ship-chip">${escapeHtml(
+        t(currentLang, 'titleLockedLabel'),
+      )}</span>`;
+    }
+
+    return `
+      <article class="title-card ${stateClass}">
+        <div class="title-card-head">
+          <h4 class="title-card-title">${def.icon} ${escapeHtml(loc(def.name, currentLang))}</h4>
+          <span class="ship-chip">${prog.current} / ${prog.target}</span>
+        </div>
+        <p class="title-card-desc">${escapeHtml(loc(def.desc, currentLang))}</p>
+        <div class="title-progress-bar">
+          <div class="title-progress-fill" style="width:${pct}%"></div>
+        </div>
+        <div class="title-card-meta">
+          <span>${escapeHtml(rewardParts.join(' · '))}</span>
+        </div>
+        <div class="title-card-foot">
+          ${actionHtml}
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  titlesCodexSection.innerHTML = `
+    <div class="wonders-codex-header">
+      <div>
+        <h3 class="titles-codex-title">${escapeHtml(t(currentLang, 'titlesSectionTitle'))}</h3>
+        <p class="titles-codex-subtitle">${escapeHtml(t(currentLang, 'titlesSectionSubtitle'))}</p>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <span class="${allClaimed ? 'badge badge-harbor' : 'ship-chip'}">${claimedSet.size} / ${
+          CAPTAIN_TITLES.length
+        }</span>
+      </div>
+    </div>
+    <div class="titles-grid">${cardsHtml}</div>
+  `;
+}
+
 function renderWondersCodex(me: SerializedShip): void {
   const discoveries = me.discoveries ?? [];
   const chartedCount = SEA_WONDERS.filter((w) => discoveries.includes(w.id)).length;
@@ -5523,7 +5655,14 @@ function updateHud(snap: WorldSnapshot): void {
     lastSelfShip = me;
     const docked = getDockedPort(me);
 
-    hudName.textContent = me.name;
+    const activeTitleDef = me.activeTitleId ? CAPTAIN_TITLE_BY_ID[me.activeTitleId] : undefined;
+    if (activeTitleDef) {
+      hudName.innerHTML = `<span class="hud-title-badge">${activeTitleDef.icon} ${escapeHtml(
+        loc(activeTitleDef.name, currentLang),
+      )}</span> ${escapeHtml(me.name)}`;
+    } else {
+      hudName.textContent = me.name;
+    }
     hudShipClass.textContent = loc(SHIP_CLASSES[me.shipClass].name, currentLang);
 
     if (docked && docked.kingdom === 'outlaw') {
@@ -5896,6 +6035,8 @@ function updateHud(snap: WorldSnapshot): void {
             dockedPortId: me.dockedPortId,
             activeQuestId: me.activeQuestId,
             discoveries: me.discoveries,
+            claimedTitles: me.claimedTitles ?? [],
+            activeTitleId: me.activeTitleId ?? null,
             portCooldown: me.portCooldown,
             starboardCooldown: me.starboardCooldown,
           }

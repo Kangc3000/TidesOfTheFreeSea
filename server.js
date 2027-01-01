@@ -156,6 +156,1770 @@ function resolveLandCollision(x, z, radius = COAST_COLLISION_RADIUS) {
   return { x: nx, z: nz, collided };
 }
 
+// src/shared/officersData.ts
+var OFFICER_LIST = [
+  // =========================================================================
+  // 1. JINDING ISLAND (金鼎島 · republic) — 1 Reg, 2 Rare, 1 Super, 1 Leg
+  // =========================================================================
+  {
+    id: "xu_manman",
+    rarity: "regular",
+    icon: "\u{1F4E6}",
+    homePortId: "jinding",
+    kingdom: "republic",
+    cost: 140,
+    name: { "zh-TW": "\u8A31\u6EFF\u6EFF", "zh-CN": "\u8BB8\u6EE1\u6EE1", en: "Xu Manman" },
+    title: { "zh-TW": "\u91D1\u9F0E\u78BC\u982D\u8A18\u5E33\u54E1", "zh-CN": "\u91D1\u9F0E\u7801\u5934\u8BB0\u8D26\u5458", en: "Jinding Wharf Tally Clerk" },
+    role: { "zh-TW": "\u8CA8\u68E7\u7406\u8CA8\u30FB\u898B\u7FD2\u526F\u5B98", "zh-CN": "\u8D27\u6808\u7406\u8D27\u30FB\u89C1\u4E60\u526F\u5B98", en: "Cargo Tally Quartermaster" },
+    quote: {
+      "zh-TW": "\u300C\u6BCF\u4E00\u7BB1\u6D77\u9E7D\u64FA\u653E\u5F97\u56B4\u7D72\u5408\u7E2B\uFF0C\u8239\u8259\u81EA\u7136\u80FD\u591A\u585E\u9032\u5E7E\u888B\u597D\u8CA8\uFF01\u300D",
+      "zh-CN": "\u300C\u6BCF\u4E00\u7BB1\u6D77\u76D0\u6446\u653E\u5F97\u4E25\u4E1D\u5408\u7F1D\uFF0C\u8239\u8231\u81EA\u7136\u80FD\u591A\u585E\u8FDB\u51E0\u888B\u597D\u8D27\uFF01\u300D",
+      en: '"Pack every salt crate flush against the ribs, and the hold always finds room for more!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u8CE3\u8CA8\u6536\u76CA +7%\u30FB\u8CA8\u8259 +3",
+      "zh-CN": "\u5356\u8D27\u6536\u76CA +7%\u30FB\u8D27\u8231 +3",
+      en: "+7% Trade Sell Price \xB7 +3 Cargo Hold"
+    },
+    tradeSellBonus: 0.07,
+    holdBonus: 3
+  },
+  {
+    id: "lin_qingshan",
+    rarity: "rare",
+    icon: "\u{1F9EE}",
+    homePortId: "jinding",
+    kingdom: "republic",
+    cost: 180,
+    name: {
+      "zh-TW": "\u6797\u9752\u5C71",
+      "zh-CN": "\u6797\u9752\u5C71",
+      en: "Lin Qingshan"
+    },
+    title: {
+      "zh-TW": "\u91D1\u9F0E\u7B97\u8056",
+      "zh-CN": "\u91D1\u9F0E\u7B97\u5723",
+      en: "Abacus Sage of Jinding"
+    },
+    role: {
+      "zh-TW": "\u9996\u5E2D\u5927\u638C\u6AC3\u30FB\u5546\u904B\u526F\u5B98",
+      "zh-CN": "\u9996\u5E2D\u5927\u638C\u67DC\u30FB\u5546\u8FD0\u526F\u5B98",
+      en: "Chief Purser & Trade Quartermaster"
+    },
+    quote: {
+      "zh-TW": "\u300C\u7B97\u76E4\u4E00\u97FF\uFF0C\u842C\u6D0B\u9280\u9322\u7686\u5165\u8259\uFF1B\u8259\u5BB9\u591A\u4E00\u5BF8\uFF0C\u5229\u6F64\u7FFB\u4E09\u756A\u3002\u300D",
+      "zh-CN": "\u300C\u7B97\u76D8\u4E00\u54CD\uFF0C\u4E07\u6D0B\u94F6\u94B1\u7686\u5165\u8231\uFF1B\u8231\u5BB9\u591A\u4E00\u5BF8\uFF0C\u5229\u6DA6\u7FFB\u4E09\u756A\u3002\u300D",
+      en: '"When the abacus clicks, the silver of the Myriad Sea flows aboard\u2014every extra crate is threefold profit."'
+    },
+    perkLabel: {
+      "zh-TW": "\u8CE3\u8CA8\u6536\u76CA +15%\u30FB\u8CA8\u8259 +6",
+      "zh-CN": "\u5356\u8D27\u6536\u76CA +15%\u30FB\u8D27\u8231 +6",
+      en: "+15% Trade Sell Price \xB7 +6 Cargo Hold"
+    },
+    tradeSellBonus: 0.15,
+    holdBonus: 6
+  },
+  {
+    id: "bai_yutang",
+    rarity: "rare",
+    icon: "\u2696\uFE0F",
+    homePortId: "jinding",
+    kingdom: "republic",
+    cost: 310,
+    name: { "zh-TW": "\u767D\u7389\u5802", "zh-CN": "\u767D\u7389\u5802", en: "Bai Yutang" },
+    title: { "zh-TW": "\u56DB\u6D77\u7968\u865F\u5C11\u6771", "zh-CN": "\u56DB\u6D77\u7968\u53F7\u5C11\u4E1C", en: "Four-Seas Remittance Scion" },
+    role: { "zh-TW": "\u5FEB\u822A\u62BC\u532F\u30FB\u5546\u52D9\u526F\u5B98", "zh-CN": "\u5FEB\u822A\u62BC\u6C47\u30FB\u5546\u52A1\u526F\u5B98", en: "Express Bullion Factor" },
+    quote: {
+      "zh-TW": "\u300C\u9280\u7968\u8981\u6BD4\u6F6E\u6C34\u8DD1\u5F97\u5FEB\uFF0C\u54EA\u88E1\u884C\u60C5\u8D77\u98A8\uFF0C\u6211\u5011\u7684\u8239\u982D\u4FBF\u6307\u5411\u54EA\u88E1\u3002\u300D",
+      "zh-CN": "\u300C\u94F6\u7968\u8981\u6BD4\u6F6E\u6C34\u8DD1\u5F97\u5FEB\uFF0C\u54EA\u91CC\u884C\u60C5\u8D77\u98CE\uFF0C\u6211\u4EEC\u7684\u8239\u5934\u4FBF\u6307\u5411\u54EA\u91CC\u3002\u300D",
+      en: '"Bank drafts must outrun the tide\u2014wherever prices surge, our bow points first."'
+    },
+    perkLabel: {
+      "zh-TW": "\u8CE3\u8CA8\u6536\u76CA +12%\u30FB\u822A\u901F +10%",
+      "zh-CN": "\u5356\u8D27\u6536\u76CA +12%\u30FB\u822A\u901F +10%",
+      en: "+12% Trade Sell Price \xB7 +10% Sailing Speed"
+    },
+    tradeSellBonus: 0.12,
+    speedBonus: 0.1
+  },
+  {
+    id: "qian_wanli",
+    rarity: "super",
+    icon: "\u{1FA99}",
+    homePortId: "jinding",
+    kingdom: "republic",
+    cost: 520,
+    unlockReq: {
+      kind: "quest_done",
+      questId: "q_silk_jinding",
+      label: {
+        "zh-TW": "\u5B8C\u6210\u59D4\u8A17\u300A\u9806\u5929\u9326\u7DDE\u904B\u92B7\u91D1\u9F0E\u300B",
+        "zh-CN": "\u5B8C\u6210\u59D4\u6258\u300A\u987A\u5929\u9526\u7F0E\u8FD0\u9500\u91D1\u9F0E\u300B",
+        en: 'Complete Quest "Shuntian Silk Bolts to Jinding"'
+      }
+    },
+    name: { "zh-TW": "\u9322\u842C\u91CC", "zh-CN": "\u94B1\u4E07\u91CC", en: "Qian Wanli" },
+    title: { "zh-TW": "\u91D1\u9F0E\u7D72\u7DA2\u5927\u73ED", "zh-CN": "\u91D1\u9F0E\u4E1D\u7EF8\u5927\u73ED", en: "Grand Silk Comprador of Jinding" },
+    role: { "zh-TW": "\u842C\u6D0B\u5546\u76DF\u7406\u4E8B\u30FB\u8CA1\u904B\u526F\u5B98", "zh-CN": "\u4E07\u6D0B\u5546\u76DF\u7406\u4E8B\u30FB\u8D22\u8FD0\u526F\u5B98", en: "Myriad Sea Syndicate Director" },
+    quote: {
+      "zh-TW": "\u300C\u80FD\u628A\u9806\u5929\u9326\u7DDE\u6E96\u6642\u9001\u62B5\u91D1\u9F0E\u7684\u8239\u9577\uFF0C\u624D\u914D\u8207\u6211\u5171\u57F7\u842C\u6D0B\u5546\u5370\u3002\u300D",
+      "zh-CN": "\u300C\u80FD\u628A\u987A\u5929\u9526\u7F0E\u51C6\u65F6\u9001\u62B5\u91D1\u9F0E\u7684\u8239\u957F\uFF0C\u624D\u914D\u4E0E\u6211\u5171\u6267\u4E07\u6D0B\u5546\u5370\u3002\u300D",
+      en: '"Only a captain who delivers Shuntian silk to Jinding on schedule deserves to share the syndicate seal."'
+    },
+    perkLabel: {
+      "zh-TW": "\u8CE3\u8CA8\u6536\u76CA +20%\u30FB\u8CA8\u8259 +10",
+      "zh-CN": "\u5356\u8D27\u6536\u76CA +20%\u30FB\u8D27\u8231 +10",
+      en: "+20% Trade Sell Price \xB7 +10 Cargo Hold"
+    },
+    tradeSellBonus: 0.2,
+    holdBonus: 10
+  },
+  {
+    id: "jin_wuyou",
+    rarity: "legendary",
+    icon: "\u{1F451}",
+    homePortId: "jinding",
+    kingdom: "republic",
+    cost: 880,
+    unlockReq: {
+      kind: "total_invest",
+      minLevels: 5,
+      label: {
+        "zh-TW": "\u56DB\u6D77\u6E2F\u53E3\u7D2F\u8A08\u6295\u8CC7\u9054 5 \u7D1A",
+        "zh-CN": "\u56DB\u6D77\u6E2F\u53E3\u7D2F\u8BA1\u6295\u8D44\u8FBE 5 \u7EA7",
+        en: "Reach 5 Total Port Investment Levels"
+      }
+    },
+    name: { "zh-TW": "\u91D1\u7121\u6182", "zh-CN": "\u91D1\u65E0\u5FE7", en: "Jin Wuyou" },
+    title: { "zh-TW": "\u9322\u80FD\u901A\u795E\u30FB\u842C\u6D0B\u5927\u8CA1\u95A5", "zh-CN": "\u94B1\u80FD\u901A\u795E\u30FB\u4E07\u6D0B\u5927\u8D22\u9600", en: "Sovereign Magnate of the Golden Tripod" },
+    role: { "zh-TW": "\u5546\u696D\u5171\u548C\u5143\u8001\u30FB\u50B3\u5947\u526F\u5B98", "zh-CN": "\u5546\u4E1A\u5171\u548C\u5143\u8001\u30FB\u4F20\u5947\u526F\u5B98", en: "Merchant Republic Arch-Consul" },
+    quote: {
+      "zh-TW": "\u300C\u7576\u56DB\u6D77\u4E94\u6E2F\u7686\u6709\u4F60\u7684\u5546\u865F\u71C8\u706B\uFF0C\u842C\u6D0B\u98A8\u6D6A\u4E5F\u6703\u70BA\u91D1\u9F0E\u8B93\u9053\uFF01\u300D",
+      "zh-CN": "\u300C\u5F53\u56DB\u6D77\u4E94\u6E2F\u7686\u6709\u4F60\u7684\u5546\u53F7\u706F\u706B\uFF0C\u4E07\u6D0B\u98CE\u6D6A\u4E5F\u4F1A\u4E3A\u91D1\u9F0E\u8BA9\u9053\uFF01\u300D",
+      en: '"When your guild lanterns glow across five harbors, even the gales of the Myriad Sea bow to Jinding!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u8CE3\u8CA8\u6536\u76CA +28%\u30FB\u8CA8\u8259 +14\u30FB\u6253\u6488\u52AB\u63A0 +22%",
+      "zh-CN": "\u5356\u8D27\u6536\u76CA +28%\u30FB\u8D27\u8231 +14\u30FB\u6253\u635E\u52AB\u63A0 +22%",
+      en: "+28% Trade Sell Price \xB7 +14 Cargo Hold \xB7 +22% Plunder"
+    },
+    tradeSellBonus: 0.28,
+    holdBonus: 14,
+    plunderBonus: 0.22
+  },
+  // =========================================================================
+  // 2. QINGZHOU CITY (青州城 · shuntian) — 1 Reg, 2 Rare, 1 Super, 1 Leg
+  // =========================================================================
+  {
+    id: "zhao_xiaohe",
+    rarity: "regular",
+    icon: "\u{1F3AF}",
+    homePortId: "qingzhou",
+    kingdom: "shuntian",
+    cost: 150,
+    name: { "zh-TW": "\u8D99\u5C0F\u6CB3", "zh-CN": "\u8D75\u5C0F\u6CB3", en: "Zhao Xiaohe" },
+    title: { "zh-TW": "\u9752\u5DDE\u6C34\u5E2B\u7832\u624B", "zh-CN": "\u9752\u5DDE\u6C34\u5E08\u70AE\u624B", en: "Qingzhou Fleet Gunner" },
+    role: { "zh-TW": "\u8237\u5074\u6E2C\u8DDD\u30FB\u7832\u8853\u898B\u7FD2", "zh-CN": "\u8237\u4FA7\u6D4B\u8DDD\u30FB\u70AE\u672F\u89C1\u4E60", en: "Broadside Rangefinder" },
+    quote: {
+      "zh-TW": "\u300C\u9806\u5929\u706B\u7832\u8B1B\u7A76\u4E09\u9EDE\u4E00\u7DDA\uFF0C\u6D6A\u9AD8\u4E09\u5C3A\u7167\u6A23\u8F5F\u788E\u6575\u8266\u6845\u687F\uFF01\u300D",
+      "zh-CN": "\u300C\u987A\u5929\u706B\u70AE\u8BB2\u7A76\u4E09\u70B9\u4E00\u7EBF\uFF0C\u6D6A\u9AD8\u4E09\u5C3A\u7167\u6837\u8F70\u788E\u654C\u8230\u6845\u6746\uFF01\u300D",
+      en: '"Shuntian gunnery is all about rhythm\u2014even in a three-foot swell we snap enemy masts clean!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u706B\u7832\u50B7\u5BB3 +8%\u30FB\u88DD\u586B\u901F\u5EA6 +6%",
+      "zh-CN": "\u706B\u70AE\u4F24\u5BB3 +8%\u30FB\u88C5\u586B\u901F\u5EA6 +6%",
+      en: "+8% Cannon Damage \xB7 +6% Reload Speed"
+    },
+    cannonDmgBonus: 0.08,
+    reloadBonus: 0.06
+  },
+  {
+    id: "shen_canglan",
+    rarity: "rare",
+    icon: "\u2694\uFE0F",
+    homePortId: "qingzhou",
+    kingdom: "shuntian",
+    cost: 320,
+    name: {
+      "zh-TW": "\u6C88\u6EC4\u703E",
+      "zh-CN": "\u6C88\u6CA7\u6F9C",
+      en: "Shen Canglan"
+    },
+    title: {
+      "zh-TW": "\u9806\u5929\u5B9A\u6D77\u6821\u5C09",
+      "zh-CN": "\u987A\u5929\u5B9A\u6D77\u6821\u5C09",
+      en: "Shuntian Sea-Calming Commandant"
+    },
+    role: {
+      "zh-TW": "\u6C34\u5E2B\u7832\u8853\u6559\u982D\u30FB\u706B\u7832\u526F\u5B98",
+      "zh-CN": "\u6C34\u5E08\u70AE\u672F\u6559\u5934\u30FB\u706B\u70AE\u526F\u5B98",
+      en: "Imperial Gunnery Master"
+    },
+    quote: {
+      "zh-TW": "\u300C\u9752\u5DDE\u6C34\u5E2B\u7684\u9F4A\u5C04\u6C92\u6709\u7B2C\u4E8C\u8F2A\u6A5F\u6703\u2014\u2014\u88DD\u85E5\u8981\u5FEB\uFF0C\u7832\u53E3\u8981\u7A69\uFF01\u300D",
+      "zh-CN": "\u300C\u9752\u5DDE\u6C34\u5E08\u7684\u9F50\u5C04\u6CA1\u6709\u7B2C\u4E8C\u8F6E\u673A\u4F1A\u2014\u2014\u88C5\u836F\u8981\u5FEB\uFF0C\u70AE\u53E3\u8981\u7A33\uFF01\u300D",
+      en: '"A Shuntian broadside leaves no second chance\u2014load swift, sight true, and shatter the waves!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u706B\u7832\u50B7\u5BB3 +14%\u30FB\u88DD\u586B\u901F\u5EA6 +12%",
+      "zh-CN": "\u706B\u70AE\u4F24\u5BB3 +14%\u30FB\u88C5\u586B\u901F\u5EA6 +12%",
+      en: "+14% Cannon Damage \xB7 +12% Reload Speed"
+    },
+    cannonDmgBonus: 0.14,
+    reloadBonus: 0.12
+  },
+  {
+    id: "liu_qingfeng",
+    rarity: "rare",
+    icon: "\u{1F4DC}",
+    homePortId: "qingzhou",
+    kingdom: "shuntian",
+    cost: 330,
+    name: { "zh-TW": "\u67F3\u9752\u92D2", "zh-CN": "\u67F3\u9752\u950B", en: "Liu Qingfeng" },
+    title: { "zh-TW": "\u9752\u5DDE\u9E7D\u904B\u62BC\u53F8", "zh-CN": "\u9752\u5DDE\u76D0\u8FD0\u62BC\u53F8", en: "Qingzhou Salt-Convoy Marshal" },
+    role: { "zh-TW": "\u5B98\u8239\u8B77\u822A\u30FB\u9632\u79A6\u526F\u5B98", "zh-CN": "\u5B98\u8239\u62A4\u822A\u30FB\u9632\u5FA1\u526F\u5B98", en: "Imperial Convoy Warden" },
+    quote: {
+      "zh-TW": "\u300C\u798F\u8239\u9694\u8259\u5BC6\u5982\u8702\u5DE2\uFF0C\u6709\u6211\u5728\u7532\u677F\u8ABF\u5EA6\uFF0C\u534A\u6EF4\u6D77\u6C34\u4E5F\u5225\u60F3\u6EF2\u9032\u5E95\u8259\u3002\u300D",
+      "zh-CN": "\u300C\u798F\u8239\u9694\u8231\u5BC6\u5982\u8702\u5DE2\uFF0C\u6709\u6211\u5728\u7532\u677F\u8C03\u5EA6\uFF0C\u534A\u6EF4\u6D77\u6C34\u4E5F\u522B\u60F3\u6E17\u8FDB\u5E95\u8231\u3002\u300D",
+      en: '"With watertight bulkheads under my command, not a drop of brine will breach the bilge."'
+    },
+    perkLabel: {
+      "zh-TW": "\u6E1B\u50B7 +11%\u30FB\u6436\u4FEE\u56DE\u5FA9 +16%",
+      "zh-CN": "\u51CF\u4F24 +11%\u30FB\u62A2\u4FEE\u56DE\u590D +16%",
+      en: "+11% Damage Reduction \xB7 +16% Brace Heal"
+    },
+    dmgReduction: 0.11,
+    braceHealBonus: 0.16
+  },
+  {
+    id: "lu_zhanbo",
+    rarity: "super",
+    icon: "\u{1F531}",
+    homePortId: "qingzhou",
+    kingdom: "shuntian",
+    cost: 540,
+    unlockReq: {
+      kind: "quest_done",
+      questId: "q_salt_qingzhou",
+      label: {
+        "zh-TW": "\u5B8C\u6210\u59D4\u8A17\u300A\u91D1\u9F0E\u6D77\u9E7D\u8F38\u5F80\u9752\u5DDE\u300B",
+        "zh-CN": "\u5B8C\u6210\u59D4\u6258\u300A\u91D1\u9F0E\u6D77\u76D0\u8F93\u5F80\u9752\u5DDE\u300B",
+        en: 'Complete Quest "Jinding Sea Salt for Qingzhou"'
+      }
+    },
+    name: { "zh-TW": "\u9678\u65AC\u6CE2", "zh-CN": "\u9646\u65A9\u6CE2", en: "Lu Zhanbo" },
+    title: { "zh-TW": "\u9806\u5929\u9E7D\u9435\u63D0\u8209", "zh-CN": "\u987A\u5929\u76D0\u94C1\u63D0\u4E3E", en: "Shuntian Salt & Iron Commissioner" },
+    role: { "zh-TW": "\u5DE1\u6D77\u8266\u968A\u526F\u7763\u30FB\u91CD\u7832\u526F\u5B98", "zh-CN": "\u5DE1\u6D77\u8230\u961F\u526F\u7763\u30FB\u91CD\u70AE\u526F\u5B98", en: "Vice-Admiral of the Coastal Patrol" },
+    quote: {
+      "zh-TW": "\u300C\u9E7D\u904B\u4E0D\u65B7\uFF0C\u8ECD\u7CE7\u81EA\u8DB3\uFF01\u4ECA\u65E5\u8D77\uFF0C\u9806\u5929\u91CD\u7832\u8207\u4F60\u540C\u822A\u842C\u6D0B\u3002\u300D",
+      "zh-CN": "\u300C\u76D0\u8FD0\u4E0D\u65AD\uFF0C\u519B\u7CAE\u81EA\u8DB3\uFF01\u4ECA\u65E5\u8D77\uFF0C\u987A\u5929\u91CD\u70AE\u4E0E\u4F60\u540C\u822A\u4E07\u6D0B\u3002\u300D",
+      en: '"While the salt flows, our fleets never falter! From this day, Shuntian heavy ordnance sails with you."'
+    },
+    perkLabel: {
+      "zh-TW": "\u706B\u7832\u50B7\u5BB3 +19%\u30FB\u6E1B\u50B7 +15%",
+      "zh-CN": "\u706B\u70AE\u4F24\u5BB3 +19%\u30FB\u51CF\u4F24 +15%",
+      en: "+19% Cannon Damage \xB7 +15% Damage Reduction"
+    },
+    cannonDmgBonus: 0.19,
+    dmgReduction: 0.15
+  },
+  {
+    id: "li_qinglian",
+    rarity: "legendary",
+    icon: "\u26A1",
+    homePortId: "qingzhou",
+    kingdom: "shuntian",
+    cost: 920,
+    unlockReq: {
+      kind: "story_done",
+      storyId: "shushan_blade",
+      label: {
+        "zh-TW": "\u5B8C\u6210\u4E3B\u7DDA\u300A\u528D\u6F6E\u9CF4\u6DF5\u30FB\u8700\u5C71\u554F\u528D\u9304\u300B",
+        "zh-CN": "\u5B8C\u6210\u4E3B\u7EBF\u300A\u5251\u6F6E\u9E23\u6E0A\u30FB\u8700\u5C71\u95EE\u5251\u5F55\u300B",
+        en: 'Complete Story "Chronicle of Singing Blades \u2014 Mount Shu"'
+      }
+    },
+    name: { "zh-TW": "\u674E\u9752\u84EE", "zh-CN": "\u674E\u9752\u83B2", en: "Li Qinglian" },
+    title: { "zh-TW": "\u8700\u5C71\u528D\u6D77\u5927\u9577\u8001", "zh-CN": "\u8700\u5C71\u5251\u6D77\u5927\u957F\u8001", en: "Grand Sword-Elder of Mount Shu" },
+    role: { "zh-TW": "\u5FA1\u528D\u7834\u6D6A\u30FB\u50B3\u5947\u528D\u5C0A", "zh-CN": "\u5FA1\u5251\u7834\u6D6A\u30FB\u4F20\u5947\u5251\u5C0A", en: "Legendary Sword-Sea Sovereign" },
+    quote: {
+      "zh-TW": "\u300C\u65E2\u5DF2\u554F\u528D\u8700\u5C71\uFF0C\u4FBF\u96A8\u6211\u4EE5\u96F7\u528D\u65AC\u88C2\u6771\u6D77\u72C2\u6FE4\uFF0C\u4EE4\u8AF8\u5996\u805E\u98A8\u55AA\u81BD\uFF01\u300D",
+      "zh-CN": "\u300C\u65E2\u5DF2\u95EE\u5251\u8700\u5C71\uFF0C\u4FBF\u968F\u6211\u4EE5\u96F7\u5251\u65A9\u88C2\u4E1C\u6D77\u72C2\u6D9B\uFF0C\u4EE4\u8BF8\u5996\u95FB\u98CE\u4E27\u80C6\uFF01\u300D",
+      en: '"You have answered Mount Shu\u2019s trial\u2014now let thunder-forged blades cleave the Eastern Sea!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u706B\u7832\u50B7\u5BB3 +26%\u30FB\u7D55\u5B78\u51B7\u537B -26%\u30FB\u5C0D\u5996\u9996\u9818\u50B7\u5BB3 +22%",
+      "zh-CN": "\u706B\u70AE\u4F24\u5BB3 +26%\u30FB\u7EDD\u5B66\u51B7\u5374 -26%\u30FB\u5BF9\u5996\u9996\u9886\u4F24\u5BB3 +22%",
+      en: "+26% Cannon Damage \xB7 -26% Skill CD \xB7 +22% Boss/Demon Dmg"
+    },
+    cannonDmgBonus: 0.26,
+    skillCdBonus: 0.26,
+    bossDmgBonus: 0.22
+  },
+  // =========================================================================
+  // 3. TSUKIKYO (月京 · moonrise) — 1 Reg, 2 Rare, 1 Super, 1 Leg
+  // =========================================================================
+  {
+    id: "satou_haru",
+    rarity: "regular",
+    icon: "\u{1F390}",
+    homePortId: "tsukikyo",
+    kingdom: "moonrise",
+    cost: 150,
+    name: { "zh-TW": "\u4F50\u85E4\u6625", "zh-CN": "\u4F50\u85E4\u6625", en: "Sato Haru" },
+    title: { "zh-TW": "\u6AFB\u6E2F\u6E2C\u98A8\u624B", "zh-CN": "\u6A31\u6E2F\u6D4B\u98CE\u624B", en: "Sakura-Harbor Windwatcher" },
+    role: { "zh-TW": "\u98A8\u5E06\u8ABF\u6821\u30FB\u822A\u6D77\u898B\u7FD2", "zh-CN": "\u98CE\u5E06\u8C03\u6821\u30FB\u822A\u6D77\u89C1\u4E60", en: "Apprentice Sail Trimmer" },
+    quote: {
+      "zh-TW": "\u300C\u807D\u898B\u98A8\u9234\u6025\u97FF\u4E86\u55CE\uFF1F\u90A3\u662F\u9806\u98A8\u5C07\u81F3\u7684\u6697\u865F\uFF0C\u5FEB\u6EFF\u5E06\uFF01\u300D",
+      "zh-CN": "\u300C\u542C\u89C1\u98CE\u94C3\u6025\u54CD\u4E86\u5417\uFF1F\u90A3\u662F\u987A\u98CE\u5C06\u81F3\u7684\u6697\u53F7\uFF0C\u5FEB\u6EE1\u5E06\uFF01\u300D",
+      en: '"Hear the windchime quicken? A tailwind is rolling in\u2014spread full canvas!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u822A\u901F +9%",
+      "zh-CN": "\u822A\u901F +9%",
+      en: "+9% Sailing Speed"
+    },
+    speedBonus: 0.09
+  },
+  {
+    id: "kuroda_ren",
+    rarity: "rare",
+    icon: "\u{1F338}",
+    homePortId: "tsukikyo",
+    kingdom: "moonrise",
+    cost: 340,
+    name: {
+      "zh-TW": "\u9ED1\u7530\u84EE",
+      "zh-CN": "\u9ED1\u7530\u83B2",
+      en: "Kuroda Ren"
+    },
+    title: {
+      "zh-TW": "\u6708\u51FA\u75BE\u98A8\u822A\u6D77\u58EB",
+      "zh-CN": "\u6708\u51FA\u75BE\u98CE\u822A\u6D77\u58EB",
+      en: "Moonrise Gale Navigator"
+    },
+    role: {
+      "zh-TW": "\u661F\u5716\u638C\u8235\u4F7F\u30FB\u75BE\u98A8\u526F\u5B98",
+      "zh-CN": "\u661F\u56FE\u638C\u8235\u4F7F\u30FB\u75BE\u98CE\u526F\u5B98",
+      en: "Star-Chart Helmsman"
+    },
+    quote: {
+      "zh-TW": "\u300C\u6708\u4EAC\u6D77\u98A8\u81EA\u6709\u7BC0\u5F8B\uFF0C\u9806\u6AFB\u6F6E\u800C\u884C\uFF0C\u9023\u66B4\u96F7\u4E5F\u8FFD\u4E0D\u4E0A\u6211\u5011\u7684\u8239\u5C3E\u3002\u300D",
+      "zh-CN": "\u300C\u6708\u4EAC\u6D77\u98CE\u81EA\u6709\u8282\u5F8B\uFF0C\u987A\u6A31\u6F6E\u800C\u884C\uFF0C\u8FDE\u66B4\u96F7\u4E5F\u8FFD\u4E0D\u4E0A\u6211\u4EEC\u7684\u8239\u5C3E\u3002\u300D",
+      en: '"Tsukikyo\u2019s gales follow a hidden cadence\u2014ride the sakura current, and not even thunder can catch our wake."'
+    },
+    perkLabel: {
+      "zh-TW": "\u5168\u8266\u822A\u901F +14%",
+      "zh-CN": "\u5168\u8230\u822A\u901F +14%",
+      en: "+14% Sailing Speed"
+    },
+    speedBonus: 0.14
+  },
+  {
+    id: "tachibana_kaede",
+    rarity: "rare",
+    icon: "\u{1F376}",
+    homePortId: "tsukikyo",
+    kingdom: "moonrise",
+    cost: 330,
+    name: { "zh-TW": "\u6A58\u6953", "zh-CN": "\u6A58\u67AB", en: "Tachibana Kaede" },
+    title: { "zh-TW": "\u82B1\u971E\u91C0\u574A\u5973\u7576\u5BB6", "zh-CN": "\u82B1\u971E\u917F\u574A\u5973\u5F53\u5BB6", en: "Mistress of Hanakasumi Brewery" },
+    role: { "zh-TW": "\u7279\u7522\u5546\u9053\u30FB\u7D55\u5B78\u8F14\u52A9", "zh-CN": "\u7279\u4EA7\u5546\u9053\u30FB\u7EDD\u5B66\u8F85\u52A9", en: "Artisan Vintner & Tactician" },
+    quote: {
+      "zh-TW": "\u300C\u82B1\u971E\u79D8\u91C0\u4E0D\u53EA\u50F9\u62B5\u9EC3\u91D1\uFF0C\u98F2\u4E0B\u4E00\u76DE\u66F4\u80FD\u4EE4\u6B66\u4EBA\u771F\u6C23\u7FFB\u6E67\u4E0D\u606F\u3002\u300D",
+      "zh-CN": "\u300C\u82B1\u971E\u79D8\u917F\u4E0D\u53EA\u4EF7\u62B5\u9EC4\u91D1\uFF0C\u996E\u4E0B\u4E00\u76CF\u66F4\u80FD\u4EE4\u6B66\u4EBA\u771F\u6C14\u7FFB\u6D8C\u4E0D\u606F\u3002\u300D",
+      en: '"Hanakasumi sake is worth more than gold\u2014a single cup rekindles a warrior\u2019s qi."'
+    },
+    perkLabel: {
+      "zh-TW": "\u8CE3\u8CA8\u6536\u76CA +13%\u30FB\u7D55\u5B78\u51B7\u537B -12%",
+      "zh-CN": "\u5356\u8D27\u6536\u76CA +13%\u30FB\u7EDD\u5B66\u51B7\u5374 -12%",
+      en: "+13% Trade Sell Price \xB7 -12% Skill Cooldown"
+    },
+    tradeSellBonus: 0.13,
+    skillCdBonus: 0.12
+  },
+  {
+    id: "minamoto_hayate",
+    rarity: "super",
+    icon: "\u{1F319}",
+    homePortId: "tsukikyo",
+    kingdom: "moonrise",
+    cost: 560,
+    unlockReq: {
+      kind: "kingdom_rep",
+      kingdom: "moonrise",
+      minRep: 60,
+      label: {
+        "zh-TW": "\u6708\u51FA\u5E1D\u570B\u8072\u671B\u9054 60",
+        "zh-CN": "\u6708\u51FA\u5E1D\u56FD\u58F0\u671B\u8FBE 60",
+        en: "Reach 60 Moonrise Empire Reputation"
+      }
+    },
+    name: { "zh-TW": "\u6E90\u75BE\u98A8", "zh-CN": "\u6E90\u75BE\u98CE", en: "Minamoto Hayate" },
+    title: { "zh-TW": "\u6708\u51FA\u5FA1\u524D\u5DE1\u6D77\u5C07", "zh-CN": "\u6708\u51FA\u5FA1\u524D\u5DE1\u6D77\u5C06", en: "Imperial Moonrise Vanguard" },
+    role: { "zh-TW": "\u75BE\u98A8\u7A81\u64CA\u30FB\u7832\u822A\u526F\u5B98", "zh-CN": "\u75BE\u98CE\u7A81\u51FB\u30FB\u70AE\u822A\u526F\u5B98", en: "Swift-Strike Fleet Commander" },
+    quote: {
+      "zh-TW": "\u300C\u5F97\u6708\u4EAC\u671D\u5EF7\u4FE1\u91CD\u8005\uFF0C\u7576\u914D\u6700\u5FEB\u7684\u5E06\u8207\u6700\u6E96\u7684\u9023\u73E0\u7832\uFF01\u300D",
+      "zh-CN": "\u300C\u5F97\u6708\u4EAC\u671D\u5EF7\u4FE1\u91CD\u8005\uFF0C\u5F53\u914D\u6700\u5FEB\u7684\u5E06\u4E0E\u6700\u51C6\u7684\u8FDE\u73E0\u70AE\uFF01\u300D",
+      en: '"One trusted by Tsukikyo\u2019s court deserves the swiftest sails and sharpest salvos!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u822A\u901F +18%\u30FB\u88DD\u586B\u901F\u5EA6 +17%",
+      "zh-CN": "\u822A\u901F +18%\u30FB\u88C5\u586B\u901F\u5EA6 +17%",
+      en: "+18% Sailing Speed \xB7 +17% Reload Speed"
+    },
+    speedBonus: 0.18,
+    reloadBonus: 0.17
+  },
+  {
+    id: "kagetsu_yukihime",
+    rarity: "legendary",
+    icon: "\u{1F311}",
+    homePortId: "tsukikyo",
+    kingdom: "moonrise",
+    cost: 950,
+    unlockReq: {
+      kind: "story_done",
+      storyId: "moonrise_truth",
+      label: {
+        "zh-TW": "\u5B8C\u6210\u4E3B\u7DDA\u300A\u6708\u4E0B\u771F\u76F8\u30FB\u5F71\u6708\u5BC6\u5377\u300B",
+        "zh-CN": "\u5B8C\u6210\u4E3B\u7EBF\u300A\u6708\u4E0B\u771F\u76F8\u30FB\u5F71\u6708\u5BC6\u5377\u300B",
+        en: 'Complete Story "Truth Beneath the Moon \u2014 Kagemoon Scroll"'
+      }
+    },
+    name: { "zh-TW": "\u5F71\u6708\u96EA\u59EC", "zh-CN": "\u5F71\u6708\u96EA\u59EC", en: "Kagetsu Yukihime" },
+    title: { "zh-TW": "\u5F71\u6708\u6D41\u5B97\u4E3B\u30FB\u6708\u8755\u4E4B\u5F71", "zh-CN": "\u5F71\u6708\u6D41\u5B97\u4E3B\u30FB\u6708\u8680\u4E4B\u5F71", en: "Grandmaster of the Kagemoon School" },
+    role: { "zh-TW": "\u6708\u4E0B\u79D8\u65AC\u30FB\u50B3\u5947\u528D\u59EC", "zh-CN": "\u6708\u4E0B\u79D8\u65A9\u30FB\u4F20\u5947\u5251\u59EC", en: "Legendary Eclipse Blade" },
+    quote: {
+      "zh-TW": "\u300C\u65E2\u5DF2\u63ED\u958B\u5F71\u6708\u5BC6\u5377\u4E4B\u79D8\uFF0C\u6B64\u5203\u4FBF\u70BA\u4F60\u65AC\u65B7\u842C\u6D0B\u4E00\u5207\u865B\u5984\u3002\u300D",
+      "zh-CN": "\u300C\u65E2\u5DF2\u63ED\u5F00\u5F71\u6708\u5BC6\u5377\u4E4B\u79D8\uFF0C\u6B64\u5203\u4FBF\u4E3A\u4F60\u65A9\u65AD\u4E07\u6D0B\u4E00\u5207\u865A\u5984\u3002\u300D",
+      en: '"Having uncovered the Kagemoon Scroll\u2019s truth, my blade shall cleave every shadow on the sea for you."'
+    },
+    perkLabel: {
+      "zh-TW": "\u822A\u901F +24%\u30FB\u7D55\u5B78\u51B7\u537B -30%\u30FB\u88DD\u586B\u901F\u5EA6 +22%",
+      "zh-CN": "\u822A\u901F +24%\u30FB\u7EDD\u5B66\u51B7\u5374 -30%\u30FB\u88C5\u586B\u901F\u5EA6 +22%",
+      en: "+24% Speed \xB7 -30% Skill CD \xB7 +22% Reload Speed"
+    },
+    speedBonus: 0.24,
+    skillCdBonus: 0.3,
+    reloadBonus: 0.22
+  },
+  // =========================================================================
+  // 4. CHUNYU CITY (春雨城 · changfeng) — 1 Reg, 2 Rare, 1 Super, 1 Leg
+  // =========================================================================
+  {
+    id: "chen_mujiang",
+    rarity: "regular",
+    icon: "\u{1FAB5}",
+    homePortId: "chunyu",
+    kingdom: "changfeng",
+    cost: 160,
+    name: { "zh-TW": "\u9673\u6728\u5320", "zh-CN": "\u9648\u6728\u5320", en: "Chen Mujiang" },
+    title: { "zh-TW": "\u6625\u96E8\u8239\u5862\u4FEE\u88DC\u5320", "zh-CN": "\u6625\u96E8\u8239\u575E\u4FEE\u8865\u5320", en: "Chunyu Dockyard Shipwright" },
+    role: { "zh-TW": "\u7DCA\u6025\u5835\u6F0F\u30FB\u4FEE\u8239\u898B\u7FD2", "zh-CN": "\u7D27\u6025\u5835\u6F0F\u30FB\u4FEE\u8239\u89C1\u4E60", en: "Damage-Control Carpenter" },
+    quote: {
+      "zh-TW": "\u300C\u53EA\u8981\u6850\u6CB9\u8207\u6749\u6728\u5920\u591A\uFF0C\u7832\u773C\u518D\u5927\u6211\u4E5F\u80FD\u4E00\u70B7\u9999\u88DC\u5E73\uFF01\u300D",
+      "zh-CN": "\u300C\u53EA\u8981\u6850\u6CB9\u4E0E\u6749\u6728\u591F\u591A\uFF0C\u70AE\u773C\u518D\u5927\u6211\u4E5F\u80FD\u4E00\u70B7\u9999\u8865\u5E73\uFF01\u300D",
+      en: '"Give me tung oil and cedar planks, and I\u2019ll patch any cannon hole before the incense burns down!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u6436\u4FEE\u56DE\u5FA9 +12%\u30FB\u6E1B\u50B7 +6%",
+      "zh-CN": "\u62A2\u4FEE\u56DE\u590D +12%\u30FB\u51CF\u4F24 +6%",
+      en: "+12% Brace Heal \xB7 +6% Damage Reduction"
+    },
+    braceHealBonus: 0.12,
+    dmgReduction: 0.06
+  },
+  {
+    id: "su_wanqing",
+    rarity: "rare",
+    icon: "\u{1F527}",
+    homePortId: "chunyu",
+    kingdom: "changfeng",
+    cost: 360,
+    name: {
+      "zh-TW": "\u8607\u5A49\u6E05",
+      "zh-CN": "\u82CF\u5A49\u6E05",
+      en: "Su Wanqing"
+    },
+    title: {
+      "zh-TW": "\u6625\u96E8\u706B\u5668\u5DE7\u5320",
+      "zh-CN": "\u6625\u96E8\u706B\u5668\u5DE7\u5320",
+      en: "Chunyu Artificer Engineer"
+    },
+    role: {
+      "zh-TW": "\u6A5F\u95DC\u640D\u7BA1\u5927\u5E2B\u30FB\u5DE5\u9020\u526F\u5B98",
+      "zh-CN": "\u673A\u5173\u635F\u7BA1\u5927\u5E08\u30FB\u5DE5\u9020\u526F\u5B98",
+      en: "Chief Ordnance & Repair Artificer"
+    },
+    quote: {
+      "zh-TW": "\u300C\u6625\u96E8\u5175\u5DE5\u7684\u9F52\u8F2A\u5F9E\u4E0D\u5361\u6BBC\uFF0C\u9580\u6D3E\u7D55\u5B78\u8207\u8239\u8259\u6436\u4FEE\u7686\u4EA4\u7D66\u6211\u8ABF\u6821\uFF01\u300D",
+      "zh-CN": "\u300C\u6625\u96E8\u5175\u5DE5\u7684\u9F7F\u8F6E\u4ECE\u4E0D\u5361\u58F3\uFF0C\u95E8\u6D3E\u7EDD\u5B66\u4E0E\u8239\u8231\u62A2\u4FEE\u7686\u4EA4\u7ED9\u6211\u8C03\u6821\uFF01\u300D",
+      en: '"Chunyu clockwork never jams\u2014leave both sect-art tuning and emergency hull repairs to me!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u7D55\u5B78\u51B7\u537B -18%\u30FB\u6436\u4FEE\u56DE\u5FA9 +25%",
+      "zh-CN": "\u7EDD\u5B66\u51B7\u5374 -18%\u30FB\u62A2\u4FEE\u56DE\u590D +25%",
+      en: "-18% Sect Skill Cooldown \xB7 +25% Brace Heal"
+    },
+    skillCdBonus: 0.18,
+    braceHealBonus: 0.25
+  },
+  {
+    id: "he_qiaoshou",
+    rarity: "rare",
+    icon: "\u2699\uFE0F",
+    homePortId: "chunyu",
+    kingdom: "changfeng",
+    cost: 350,
+    name: { "zh-TW": "\u4F55\u5DE7\u624B", "zh-CN": "\u4F55\u5DE7\u624B", en: "He Qiaoshou" },
+    title: { "zh-TW": "\u5929\u5DE5\u95A3\u9023\u767C\u5E2B", "zh-CN": "\u5929\u5DE5\u9601\u8FDE\u53D1\u5E08", en: "Tiangong Repeater Wright" },
+    role: { "zh-TW": "\u5FEB\u88DD\u7832\u67B6\u30FB\u706B\u5668\u526F\u5B98", "zh-CN": "\u5FEB\u88C5\u70AE\u67B6\u30FB\u706B\u5668\u526F\u5B98", en: "Rapid-Breech Gunsmith" },
+    quote: {
+      "zh-TW": "\u300C\u6539\u826F\u904E\u7684\u9F52\u8F2A\u9000\u819B\u67B6\uFF0C\u80FD\u8B93\u6BCF\u4E00\u9580\u91CD\u7832\u5C11\u82B1\u5169\u606F\u88DD\u586B\uFF01\u300D",
+      "zh-CN": "\u300C\u6539\u826F\u8FC7\u7684\u9F7F\u8F6E\u9000\u819B\u67B6\uFF0C\u80FD\u8BA9\u6BCF\u4E00\u95E8\u91CD\u70AE\u5C11\u82B1\u4E24\u606F\u88C5\u586B\uFF01\u300D",
+      en: '"My geared recoil carriages shave precious heartbeats off every broadside reload!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u88DD\u586B\u901F\u5EA6 +15%\u30FB\u706B\u7832\u50B7\u5BB3 +11%",
+      "zh-CN": "\u88C5\u586B\u901F\u5EA6 +15%\u30FB\u706B\u70AE\u4F24\u5BB3 +11%",
+      en: "+15% Reload Speed \xB7 +11% Cannon Damage"
+    },
+    reloadBonus: 0.15,
+    cannonDmgBonus: 0.11
+  },
+  {
+    id: "gongshu_mo",
+    rarity: "super",
+    icon: "\u{1F6E0}\uFE0F",
+    homePortId: "chunyu",
+    kingdom: "changfeng",
+    cost: 550,
+    unlockReq: {
+      kind: "quest_done",
+      questId: "q_sake_chunyu",
+      label: {
+        "zh-TW": "\u5B8C\u6210\u59D4\u8A17\u300A\u82B1\u971E\u79D8\u91C0\u5357\u4E0B\u6625\u96E8\u300B",
+        "zh-CN": "\u5B8C\u6210\u59D4\u6258\u300A\u82B1\u971E\u79D8\u917F\u5357\u4E0B\u6625\u96E8\u300B",
+        en: 'Complete Quest "Hanakasumi Sake South to Chunyu"'
+      }
+    },
+    name: { "zh-TW": "\u516C\u8F38\u58A8", "zh-CN": "\u516C\u8F93\u58A8", en: "Gongshu Mo" },
+    title: { "zh-TW": "\u9577\u5CF0\u8ECD\u5DE5\u7E3D\u76E3", "zh-CN": "\u957F\u5CF0\u519B\u5DE5\u603B\u76D1", en: "Changfeng Chief Ordnance Director" },
+    role: { "zh-TW": "\u5929\u5DE5\u6A5F\u95DC\u7E3D\u5E2B\u30FB\u5DE5\u9020\u540D\u5C07", "zh-CN": "\u5929\u5DE5\u673A\u5173\u603B\u5E08\u30FB\u5DE5\u9020\u540D\u5C06", en: "Grand Master of Tiangong Works" },
+    quote: {
+      "zh-TW": "\u300C\u597D\u9152\u914D\u5947\u5DE7\uFF01\u98F2\u5B8C\u9019\u58C7\u82B1\u971E\u91C0\uFF0C\u6211\u4FBF\u66FF\u4F60\u7684\u65D7\u8266\u88DD\u4E0A\u5929\u5DE5\u79D8\u8EF8\uFF01\u300D",
+      "zh-CN": "\u300C\u597D\u9152\u914D\u5947\u5DE7\uFF01\u996E\u5B8C\u8FD9\u575B\u82B1\u971E\u917F\uFF0C\u6211\u4FBF\u66FF\u4F60\u7684\u65D7\u8230\u88C5\u4E0A\u5929\u5DE5\u79D8\u8F74\uFF01\u300D",
+      en: '"Fine sake fuels fine engineering! After this jar of Hanakasumi, I\u2019ll refit your flagship with Tiangong drives!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u88DD\u586B\u901F\u5EA6 +20%\u30FB\u7D55\u5B78\u51B7\u537B -20%",
+      "zh-CN": "\u88C5\u586B\u901F\u5EA6 +20%\u30FB\u7EDD\u5B66\u51B7\u5374 -20%",
+      en: "+20% Reload Speed \xB7 -20% Skill Cooldown"
+    },
+    reloadBonus: 0.2,
+    skillCdBonus: 0.2
+  },
+  {
+    id: "zhuge_tianji",
+    rarity: "legendary",
+    icon: "\u{1F9ED}",
+    homePortId: "chunyu",
+    kingdom: "changfeng",
+    cost: 900,
+    unlockReq: {
+      kind: "wonders_min",
+      count: 4,
+      label: {
+        "zh-TW": "\u63A2\u7D22\u767C\u73FE\u81F3\u5C11 4 \u5EA7\u842C\u6D0B\u5947\u89C0",
+        "zh-CN": "\u63A2\u7D22\u53D1\u73B0\u81F3\u5C11 4 \u5EA7\u4E07\u6D0B\u5947\u89C2",
+        en: "Discover at least 4 Sea Wonders"
+      }
+    },
+    name: { "zh-TW": "\u8AF8\u845B\u5929\u6A5F", "zh-CN": "\u8BF8\u845B\u5929\u673A", en: "Zhuge Tianji" },
+    title: { "zh-TW": "\u5947\u9580\u9041\u7532\u30FB\u842C\u6D0B\u661F\u8C61\u5E2B", "zh-CN": "\u5947\u95E8\u9041\u7532\u30FB\u4E07\u6D0B\u661F\u8C61\u5E08", en: "Qimen Stargazer of the Myriad Sea" },
+    role: { "zh-TW": "\u5947\u9580\u98A8\u9663\u30FB\u50B3\u5947\u8ECD\u5E2B", "zh-CN": "\u5947\u95E8\u98CE\u9635\u30FB\u4F20\u5947\u519B\u5E08", en: "Legendary Qimen Strategist" },
+    quote: {
+      "zh-TW": "\u300C\u56DB\u6D77\u5947\u89C0\u661F\u4F4D\u5DF2\u5168\u6578\u6B78\u76E4\uFF0C\u98A8\u5411\u3001\u6F6E\u6C50\u3001\u7832\u706B\u7686\u5728\u543E\u638C\u4E2D\u63A8\u6F14\uFF01\u300D",
+      "zh-CN": "\u300C\u56DB\u6D77\u5947\u89C2\u661F\u4F4D\u5DF2\u5168\u6570\u5F52\u76D8\uFF0C\u98CE\u5411\u3001\u6F6E\u6C50\u3001\u70AE\u706B\u7686\u5728\u543E\u638C\u4E2D\u63A8\u6F14\uFF01\u300D",
+      en: '"Four Sea Wonders aligned upon my astrolabe\u2014wind, tide, and cannon fire now obey my calculations!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u822A\u901F +22%\u30FB\u7D55\u5B78\u51B7\u537B -28%\u30FB\u6436\u4FEE\u56DE\u5FA9 +30%",
+      "zh-CN": "\u822A\u901F +22%\u30FB\u7EDD\u5B66\u51B7\u5374 -28%\u30FB\u62A2\u4FEE\u56DE\u590D +30%",
+      en: "+22% Speed \xB7 -28% Skill CD \xB7 +30% Brace Heal"
+    },
+    speedBonus: 0.22,
+    skillCdBonus: 0.28,
+    braceHealBonus: 0.3
+  },
+  // =========================================================================
+  // 5. JINGBEI FORTRESS PORT (靖北港 · coalition) — 1 Reg, 2 Rare, 1 Super, 1 Leg
+  // =========================================================================
+  {
+    id: "han_shizhong",
+    rarity: "regular",
+    icon: "\u2744\uFE0F",
+    homePortId: "jingbei",
+    kingdom: "coalition",
+    cost: 170,
+    name: { "zh-TW": "\u97D3\u5B88\u5FE0", "zh-CN": "\u97E9\u5B88\u5FE0", en: "Han Shouzhong" },
+    title: { "zh-TW": "\u9756\u5317\u51B0\u54E8\u5B88\u5175", "zh-CN": "\u9756\u5317\u51B0\u54E8\u5B88\u5175", en: "Jingbei Frost-Watch Sentinel" },
+    role: { "zh-TW": "\u5BD2\u6D77\u77AD\u671B\u30FB\u6297\u5996\u898B\u7FD2", "zh-CN": "\u5BD2\u6D77\u77AD\u671B\u30FB\u6297\u5996\u89C1\u4E60", en: "Northern Lookout" },
+    quote: {
+      "zh-TW": "\u300C\u5317\u6E9F\u5BD2\u9727\u88E1\u5996\u706B\u4E00\u9583\uFF0C\u6211\u4FBF\u80FD\u6436\u5148\u5831\u51FA\u5996\u8266\u7684\u65B9\u4F4D\uFF01\u300D",
+      "zh-CN": "\u300C\u5317\u6E9F\u5BD2\u96FE\u91CC\u5996\u706B\u4E00\u95EA\uFF0C\u6211\u4FBF\u80FD\u62A2\u5148\u62A5\u51FA\u5996\u8230\u7684\u65B9\u4F4D\uFF01\u300D",
+      en: '"The instant demon-fire flickers in the boreal mist, I\u2019ll call out their bearing!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u5C0D\u5996\u8266\u8207\u9996\u9818\u50B7\u5BB3 +10%\u30FB\u6E1B\u50B7 +6%",
+      "zh-CN": "\u5BF9\u5996\u8230\u4E0E\u9996\u9886\u4F24\u5BB3 +10%\u30FB\u51CF\u4F24 +6%",
+      en: "+10% Boss & Demon Damage \xB7 +6% Damage Reduction"
+    },
+    bossDmgBonus: 0.1,
+    dmgReduction: 0.06
+  },
+  {
+    id: "tie_xuanming",
+    rarity: "rare",
+    icon: "\u{1F6E1}\uFE0F",
+    homePortId: "jingbei",
+    kingdom: "coalition",
+    cost: 420,
+    name: {
+      "zh-TW": "\u9435\u7384\u51A5",
+      "zh-CN": "\u94C1\u7384\u51A5",
+      en: "Tie Xuanming"
+    },
+    title: {
+      "zh-TW": "\u9756\u5317\u7834\u51B0\u5148\u92D2",
+      "zh-CN": "\u9756\u5317\u7834\u51B0\u5148\u950B",
+      en: "Jingbei Icebreaker Vanguard"
+    },
+    role: {
+      "zh-TW": "\u93AE\u5996\u9435\u58C1\u5C07\u8ECD\u30FB\u6297\u5996\u526F\u5B98",
+      "zh-CN": "\u9547\u5996\u94C1\u58C1\u5C06\u519B\u30FB\u6297\u5996\u526F\u5B98",
+      en: "Anti-Demon Bastion Commander"
+    },
+    quote: {
+      "zh-TW": "\u300C\u5317\u6E9F\u5BD2\u5996\u7E31\u4F7F\u906E\u5929\u853D\u65E5\uFF0C\u649E\u4E0A\u9756\u5317\u7384\u9435\u76FE\u8266\u4E5F\u53EA\u80FD\u788E\u6210\u51B0\u6E23\uFF01\u300D",
+      "zh-CN": "\u300C\u5317\u6E9F\u5BD2\u5996\u7EB5\u4F7F\u906E\u5929\u853D\u65E5\uFF0C\u649E\u4E0A\u9756\u5317\u7384\u94C1\u76FE\u8230\u4E5F\u53EA\u80FD\u788E\u6210\u51B0\u6E23\uFF01\u300D",
+      en: '"Though northern fiends darken the frost horizon, they will shatter like ice against Jingbei iron!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u5C0D\u5996\u8266\u8207\u9996\u9818\u50B7\u5BB3 +25%\u30FB\u6E1B\u50B7 +12%",
+      "zh-CN": "\u5BF9\u5996\u8230\u4E0E\u9996\u9886\u4F24\u5BB3 +25%\u30FB\u51CF\u4F24 +12%",
+      en: "+25% Boss & Demon Damage \xB7 +12% Damage Reduction"
+    },
+    bossDmgBonus: 0.25,
+    dmgReduction: 0.12
+  },
+  {
+    id: "wei_binghe",
+    rarity: "rare",
+    icon: "\u{1F9CA}",
+    homePortId: "jingbei",
+    kingdom: "coalition",
+    cost: 370,
+    name: { "zh-TW": "\u9B4F\u51B0\u6CB3", "zh-CN": "\u9B4F\u51B0\u6CB3", en: "Wei Binghe" },
+    title: { "zh-TW": "\u7384\u9435\u91AB\u5B98\u6821\u5C09", "zh-CN": "\u7384\u94C1\u533B\u5B98\u6821\u5C09", en: "Black-Iron Field Surgeon" },
+    role: { "zh-TW": "\u5BD2\u6D77\u640D\u7BA1\u30FB\u9632\u79A6\u526F\u5B98", "zh-CN": "\u5BD2\u6D77\u635F\u7BA1\u30FB\u9632\u5FA1\u526F\u5B98", en: "Coalition Hull & Crew Warden" },
+    quote: {
+      "zh-TW": "\u300C\u5728\u5317\u6E9F\u6253\u4ED7\uFF0C\u6D3B\u4E0B\u4F86\u7684\u4EBA\u624D\u80FD\u5E36\u8D70\u5996\u6838\u2014\u2014\u8239\u677F\u548C\u5144\u5F1F\u6211\u4E00\u500B\u90FD\u4E0D\u4E1F\uFF01\u300D",
+      "zh-CN": "\u300C\u5728\u5317\u6E9F\u6253\u4ED7\uFF0C\u6D3B\u4E0B\u6765\u7684\u4EBA\u624D\u80FD\u5E26\u8D70\u5996\u6838\u2014\u2014\u8239\u677F\u548C\u5144\u5F1F\u6211\u4E00\u4E2A\u90FD\u4E0D\u4E22\uFF01\u300D",
+      en: '"In the Boreal Sea, survivors claim the Demon Cores\u2014I lose neither planks nor crew!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u6E1B\u50B7 +13%\u30FB\u6436\u4FEE\u56DE\u5FA9 +20%",
+      "zh-CN": "\u51CF\u4F24 +13%\u30FB\u62A2\u4FEE\u56DE\u590D +20%",
+      en: "+13% Damage Reduction \xB7 +20% Brace Heal"
+    },
+    dmgReduction: 0.13,
+    braceHealBonus: 0.2
+  },
+  {
+    id: "meng_pojun",
+    rarity: "super",
+    icon: "\u{1F528}",
+    homePortId: "jingbei",
+    kingdom: "coalition",
+    cost: 580,
+    unlockReq: {
+      kind: "quest_done",
+      questId: "q_iron_jingbei",
+      label: {
+        "zh-TW": "\u5B8C\u6210\u59D4\u8A17\u300A\u91DC\u5C71\u7384\u9435\u99B3\u63F4\u9756\u5317\u300B",
+        "zh-CN": "\u5B8C\u6210\u59D4\u6258\u300A\u91DC\u5C71\u7384\u94C1\u9A70\u63F4\u9756\u5317\u300B",
+        en: 'Complete Quest "Fushan Black Iron for Jingbei Fortress"'
+      }
+    },
+    name: { "zh-TW": "\u8499\u7834\u8ECD", "zh-CN": "\u8499\u7834\u519B", en: "Meng Pojun" },
+    title: { "zh-TW": "\u91DC\u5C71\u7384\u9435\u9444\u7532\u7763", "zh-CN": "\u91DC\u5C71\u7384\u94C1\u94F8\u7532\u7763", en: "Fushan Black-Iron Armor Provost" },
+    role: { "zh-TW": "\u56DB\u570B\u806F\u9632\u91CD\u7532\u30FB\u9435\u58C1\u540D\u5C07", "zh-CN": "\u56DB\u56FD\u8054\u9632\u91CD\u7532\u30FB\u94C1\u58C1\u540D\u5C06", en: "Coalition Siege Bastion Master" },
+    quote: {
+      "zh-TW": "\u300C\u591A\u8B1D\u4F60\u7684\u91DC\u5C71\u7384\u9435\uFF01\u9019\u5C64\u65B0\u9444\u7684\u93AE\u5996\u92FC\u677F\uFF0C\u8DB3\u4EE4\u6575\u7832\u76E1\u6578\u5F48\u958B\uFF01\u300D",
+      "zh-CN": "\u300C\u591A\u8C22\u4F60\u7684\u91DC\u5C71\u7384\u94C1\uFF01\u8FD9\u5C42\u65B0\u94F8\u7684\u9547\u5996\u94A2\u677F\uFF0C\u8DB3\u4EE4\u654C\u70AE\u5C3D\u6570\u5F39\u5F00\uFF01\u300D",
+      en: '"Thanks to your Fushan black iron, these freshly forged plates will deflect every demon salvo!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u6E1B\u50B7 +18%\u30FB\u5C0D\u5996\u8266\u8207\u9996\u9818\u50B7\u5BB3 +22%",
+      "zh-CN": "\u51CF\u4F24 +18%\u30FB\u5BF9\u5996\u8230\u4E0E\u9996\u9886\u4F24\u5BB3 +22%",
+      en: "+18% Damage Reduction \xB7 +22% Boss & Demon Damage"
+    },
+    dmgReduction: 0.18,
+    bossDmgBonus: 0.22
+  },
+  {
+    id: "yue_zhenbei",
+    rarity: "legendary",
+    icon: "\u{1F409}",
+    homePortId: "jingbei",
+    kingdom: "coalition",
+    cost: 980,
+    unlockReq: {
+      kind: "story_done",
+      storyId: "jingbei_oath",
+      label: {
+        "zh-TW": "\u5B8C\u6210\u4E3B\u7DDA\u300A\u9756\u5317\u76DF\u7D04\u30FB\u5BD2\u6E9F\u93AE\u5996\u8A18\u300B",
+        "zh-CN": "\u5B8C\u6210\u4E3B\u7EBF\u300A\u9756\u5317\u76DF\u7EA6\u30FB\u5BD2\u6E9F\u9547\u5996\u8BB0\u300B",
+        en: 'Complete Story "The Jingbei Oath \u2014 Northern Demon Watch"'
+      }
+    },
+    name: { "zh-TW": "\u5CB3\u93AE\u5317", "zh-CN": "\u5CB3\u9547\u5317", en: "Yue Zhenbei" },
+    title: { "zh-TW": "\u9756\u5317\u56DB\u570B\u806F\u9632\u5927\u5143\u5E25", "zh-CN": "\u9756\u5317\u56DB\u56FD\u8054\u9632\u5927\u5143\u5E05", en: "Grand Marshal of the Jingbei Coalition" },
+    role: { "zh-TW": "\u93AE\u6D77\u65AC\u5996\u30FB\u50B3\u5947\u7D71\u5E25", "zh-CN": "\u9547\u6D77\u65A9\u5996\u30FB\u4F20\u5947\u7EDF\u5E05", en: "Legendary Northern Demon-Slayer" },
+    quote: {
+      "zh-TW": "\u300C\u56DB\u570B\u76DF\u8A93\u672A\u5BD2\uFF0C\u5BD2\u6E9F\u5996\u738B\u8C48\u6562\u5357\u72AF\uFF01\u96A8\u672C\u5E25\u5347\u65D7\uFF0C\u8E0F\u5E73\u5317\u6E9F\u5996\u5DE2\uFF01\u300D",
+      "zh-CN": "\u300C\u56DB\u56FD\u76DF\u8A93\u672A\u5BD2\uFF0C\u5BD2\u6E9F\u5996\u738B\u5C82\u6562\u5357\u72AF\uFF01\u968F\u672C\u5E05\u5347\u65D7\uFF0C\u8E0F\u5E73\u5317\u6E9F\u5996\u5DE2\uFF01\u300D",
+      en: '"The Four Kingdoms\u2019 oath still burns\u2014hoist my banner and crush the Boreal Demon fleet!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u5C0D\u5996\u8266\u8207\u9996\u9818\u50B7\u5BB3 +32%\u30FB\u6E1B\u50B7 +22%\u30FB\u706B\u7832\u50B7\u5BB3 +20%",
+      "zh-CN": "\u5BF9\u5996\u8230\u4E0E\u9996\u9886\u4F24\u5BB3 +32%\u30FB\u51CF\u4F24 +22%\u30FB\u706B\u70AE\u4F24\u5BB3 +20%",
+      en: "+32% Boss/Demon Dmg \xB7 +22% Dmg Reduction \xB7 +20% Cannon Dmg"
+    },
+    bossDmgBonus: 0.32,
+    dmgReduction: 0.22,
+    cannonDmgBonus: 0.2
+  },
+  // =========================================================================
+  // 6. BLACKTIDE HAVEN (黑潮之港 · outlaw) — 1 Reg, 2 Rare, 1 Super, 1 Leg
+  // =========================================================================
+  {
+    id: "a_gou_plunder",
+    rarity: "regular",
+    icon: "\u{1FA9D}",
+    homePortId: "blacktide",
+    kingdom: "outlaw",
+    cost: 145,
+    name: { "zh-TW": "\u9435\u9264\u963F\u72D7", "zh-CN": "\u94C1\u94A9\u963F\u72D7", en: "Iron-Hook Agou" },
+    title: { "zh-TW": "\u9ED1\u6F6E\u6488\u5BF6\u5C0F\u5352", "zh-CN": "\u9ED1\u6F6E\u635E\u5B9D\u5C0F\u5352", en: "Blacktide Salvage Hand" },
+    role: { "zh-TW": "\u6697\u8259\u641C\u522E\u30FB\u898B\u7FD2\u6D77\u76DC", "zh-CN": "\u6697\u8231\u641C\u522E\u30FB\u89C1\u4E60\u6D77\u76D7", en: "Wreckage Scavenger" },
+    quote: {
+      "zh-TW": "\u300C\u5225\u6025\u8457\u8D70\uFF0C\u6C89\u8239\u5E95\u8259\u9084\u6709\u5169\u888B\u9280\u9320\uFF0C\u8B93\u6211\u4E00\u9264\u6488\u4E0A\u4F86\uFF01\u300D",
+      "zh-CN": "\u300C\u522B\u6025\u7740\u8D70\uFF0C\u6C89\u8239\u5E95\u8231\u8FD8\u6709\u4E24\u888B\u94F6\u952D\uFF0C\u8BA9\u6211\u4E00\u94A9\u635E\u4E0A\u6765\uFF01\u300D",
+      en: '"Hold the helm! There\u2019s still two sacks of silver in that wreck\u2014let my hook grab \u2019em!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u6253\u6488\u8207\u52AB\u63A0\u9280\u5169 +10%\u30FB\u822A\u901F +6%",
+      "zh-CN": "\u6253\u635E\u4E0E\u52AB\u63A0\u94F6\u4E24 +10%\u30FB\u822A\u901F +6%",
+      en: "+10% Plunder Silver \xB7 +6% Sailing Speed"
+    },
+    plunderBonus: 0.1,
+    speedBonus: 0.06
+  },
+  {
+    id: "hong_shaniang",
+    rarity: "rare",
+    icon: "\u{1F3F4}\u200D\u2620\uFE0F",
+    homePortId: "blacktide",
+    kingdom: "outlaw",
+    cost: 400,
+    name: {
+      "zh-TW": "\u7D05\u7802\u5A18",
+      "zh-CN": "\u7EA2\u7802\u5A18",
+      en: "Hong Shaniang"
+    },
+    title: {
+      "zh-TW": "\u9ED1\u6F6E\u96D9\u5200\u5973\u689F",
+      "zh-CN": "\u9ED1\u6F6E\u53CC\u5200\u5973\u67AD",
+      en: "Twin-Blade Corsairess of Blacktide"
+    },
+    role: {
+      "zh-TW": "\u52AB\u63A0\u6025\u5148\u92D2\u30FB\u6D77\u76DC\u526F\u5B98",
+      "zh-CN": "\u52AB\u63A0\u6025\u5148\u950B\u30FB\u6D77\u76D7\u526F\u5B98",
+      en: "Corsair Plunder Captain"
+    },
+    quote: {
+      "zh-TW": "\u300C\u9ED1\u6F6E\u7684\u898F\u77E9\u5F88\u7C21\u55AE\u2014\u2014\u8DD1\u5F97\u6BD4\u5B98\u8239\u5FEB\uFF0C\u6488\u5F97\u6BD4\u9F8D\u738B\u591A\uFF01\u300D",
+      "zh-CN": "\u300C\u9ED1\u6F6E\u7684\u89C4\u77E9\u5F88\u7B80\u5355\u2014\u2014\u8DD1\u5F97\u6BD4\u5B98\u8239\u5FEB\uFF0C\u635E\u5F97\u6BD4\u9F99\u738B\u591A\uFF01\u300D",
+      en: '"Blacktide\u2019s code is simple\u2014outsail the imperial cutters, and haul more treasure than the Dragon King!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u6253\u6488\u8207\u52AB\u63A0\u9280\u5169 +30%\u30FB\u822A\u901F +10%",
+      "zh-CN": "\u6253\u635E\u4E0E\u52AB\u63A0\u94F6\u4E24 +30%\u30FB\u822A\u901F +10%",
+      en: "+30% Plunder & Salvage Silver \xB7 +10% Speed"
+    },
+    plunderBonus: 0.3,
+    speedBonus: 0.1
+  },
+  {
+    id: "du_duyan",
+    rarity: "rare",
+    icon: "\u{1F4A3}",
+    homePortId: "blacktide",
+    kingdom: "outlaw",
+    cost: 360,
+    name: { "zh-TW": "\u675C\u7368\u773C", "zh-CN": "\u675C\u72EC\u773C", en: "One-Eye Du" },
+    title: { "zh-TW": "\u9ED1\u6F6E\u70C8\u706B\u7832\u9577", "zh-CN": "\u9ED1\u6F6E\u70C8\u706B\u70AE\u957F", en: "Blacktide Powder-Keg Master" },
+    role: { "zh-TW": "\u93C8\u5F48\u706B\u653B\u30FB\u6D77\u76DC\u7832\u5B98", "zh-CN": "\u94FE\u5F39\u706B\u653B\u30FB\u6D77\u76D7\u70AE\u5B98", en: "Corsair Fire-Shot Gunner" },
+    quote: {
+      "zh-TW": "\u300C\u52A0\u500D\u706B\u85E5\u3001\u96D9\u500D\u5A01\u52E2\uFF01\u7BA1\u4ED6\u662F\u5546\u8239\u9084\u662F\u5996\u8266\uFF0C\u5148\u5403\u6211\u4E00\u8F2A\u9ED1\u706B\u9F4A\u5C04\uFF01\u300D",
+      "zh-CN": "\u300C\u52A0\u500D\u706B\u836F\u3001\u53CC\u500D\u5A01\u52BF\uFF01\u7BA1\u4ED6\u662F\u5546\u8239\u8FD8\u662F\u5996\u8230\uFF0C\u5148\u5403\u6211\u4E00\u8F6E\u9ED1\u706B\u9F50\u5C04\uFF01\u300D",
+      en: '"Double powder, double thunder! Merchant or demon, let \u2019em taste a Blacktide broadside!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u706B\u7832\u50B7\u5BB3 +15%\u30FB\u6253\u6488\u52AB\u63A0 +16%",
+      "zh-CN": "\u706B\u70AE\u4F24\u5BB3 +15%\u30FB\u6253\u635E\u52AB\u63A0 +16%",
+      en: "+15% Cannon Damage \xB7 +16% Plunder Silver"
+    },
+    cannonDmgBonus: 0.15,
+    plunderBonus: 0.16
+  },
+  {
+    id: "yan_jiuyou",
+    rarity: "super",
+    icon: "\u{1F5E1}\uFE0F",
+    homePortId: "blacktide",
+    kingdom: "outlaw",
+    cost: 590,
+    unlockReq: {
+      kind: "quest_done",
+      questId: "q_pirate_hunt",
+      label: {
+        "zh-TW": "\u5B8C\u6210\u59D4\u8A17\u300A\u6E05\u527F\u9ED1\u6F6E\u52AB\u63A0\u8239\u300B",
+        "zh-CN": "\u5B8C\u6210\u59D4\u6258\u300A\u6E05\u527F\u9ED1\u6F6E\u52AB\u63A0\u8239\u300B",
+        en: 'Complete Quest "Cull the Blacktide Raiders"'
+      }
+    },
+    name: { "zh-TW": "\u95BB\u4E5D\u5E7D", "zh-CN": "\u960E\u4E5D\u5E7D", en: "Yan Jiuyou" },
+    title: { "zh-TW": "\u65B7\u9B42\u6C34\u9053\u9ED1\u65D7\u7763", "zh-CN": "\u65AD\u9B42\u6C34\u9053\u9ED1\u65D7\u7763", en: "Black-Flag Reaver of Soulbreak Strait" },
+    role: { "zh-TW": "\u4EE5\u66B4\u5236\u66B4\u30FB\u5F37\u8972\u540D\u5C07", "zh-CN": "\u4EE5\u66B4\u5236\u66B4\u30FB\u5F3A\u88AD\u540D\u5C06", en: "Renegade Corsair Tactician" },
+    quote: {
+      "zh-TW": "\u300C\u9ED1\u6F6E\u53EA\u670D\u5F37\u8005\uFF01\u80FD\u89AA\u624B\u6E05\u527F\u52AB\u63A0\u8266\u968A\u7684\u72E0\u89D2\u8272\uFF0C\u6211\u95BB\u4E5D\u5E7D\u7518\u9858\u6548\u52DE\uFF01\u300D",
+      "zh-CN": "\u300C\u9ED1\u6F6E\u53EA\u670D\u5F3A\u8005\uFF01\u80FD\u4EB2\u624B\u6E05\u527F\u52AB\u63A0\u8230\u961F\u7684\u72E0\u89D2\u8272\uFF0C\u6211\u960E\u4E5D\u5E7D\u7518\u613F\u6548\u52B3\uFF01\u300D",
+      en: '"Blacktide respects only strength! Anyone fierce enough to smash our raiders earns my blade!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u706B\u7832\u50B7\u5BB3 +20%\u30FB\u6253\u6488\u52AB\u63A0 +26%",
+      "zh-CN": "\u706B\u70AE\u4F24\u5BB3 +20%\u30FB\u6253\u635E\u52AB\u63A0 +26%",
+      en: "+20% Cannon Damage \xB7 +26% Plunder Silver"
+    },
+    cannonDmgBonus: 0.2,
+    plunderBonus: 0.26
+  },
+  {
+    id: "xiao_canglang",
+    rarity: "legendary",
+    icon: "\u2620\uFE0F",
+    homePortId: "blacktide",
+    kingdom: "outlaw",
+    cost: 960,
+    unlockReq: {
+      kind: "story_done",
+      storyId: "blacktide_ledger",
+      label: {
+        "zh-TW": "\u5B8C\u6210\u4E3B\u7DDA\u300A\u9ED1\u6F6E\u6697\u7D04\u30FB\u5343\u91D1\u5947\u8B00\u300B",
+        "zh-CN": "\u5B8C\u6210\u4E3B\u7EBF\u300A\u9ED1\u6F6E\u6697\u7EA6\u30FB\u5343\u91D1\u5947\u8C0B\u300B",
+        en: 'Complete Story "The Blacktide Ledger \u2014 Sovereign Gambit"'
+      }
+    },
+    name: { "zh-TW": "\u856D\u84BC\u72FC", "zh-CN": "\u8427\u82CD\u72FC", en: "Xiao Canglang" },
+    title: { "zh-TW": "\u842C\u6D0B\u6D77\u76DC\u738B\u76DF\u30FB\u9ED1\u6F6E\u72FC\u4E3B", "zh-CN": "\u4E07\u6D0B\u6D77\u76D7\u738B\u76DF\u30FB\u9ED1\u6F6E\u72FC\u4E3B", en: "Wolf-Lord of the Pirate Kings League" },
+    role: { "zh-TW": "\u9ED1\u6F6E\u9738\u4E3B\u30FB\u50B3\u5947\u689F\u96C4", "zh-CN": "\u9ED1\u6F6E\u9738\u4E3B\u30FB\u4F20\u5947\u67AD\u96C4", en: "Legendary Corsair Sovereign" },
+    quote: {
+      "zh-TW": "\u300C\u65E2\u7136\u4F60\u9023\u9ED1\u6F6E\u6697\u5E33\u90FD\u6562\u7FFB\u958B\uFF0C\u90A3\u842C\u6D0B\u4E03\u6D77\u7684\u8CA1\u5BF6\u4FBF\u6B78\u6211\u5011\u5169\u4EBA\u5E73\u5206\uFF01\u300D",
+      "zh-CN": "\u300C\u65E2\u7136\u4F60\u8FDE\u9ED1\u6F6E\u6697\u8D26\u90FD\u6562\u7FFB\u5F00\uFF0C\u90A3\u4E07\u6D0B\u4E03\u6D77\u7684\u8D22\u5B9D\u4FBF\u5F52\u6211\u4EEC\u4E24\u4EBA\u5E73\u5206\uFF01\u300D",
+      en: '"Since you dared open the Blacktide Ledger, the riches of all seven seas are ours to split!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u6253\u6488\u52AB\u63A0 +32%\u30FB\u706B\u7832\u50B7\u5BB3 +24%\u30FB\u822A\u901F +20%",
+      "zh-CN": "\u6253\u635E\u52AB\u63A0 +32%\u30FB\u706B\u70AE\u4F24\u5BB3 +24%\u30FB\u822A\u901F +20%",
+      en: "+32% Plunder Silver \xB7 +24% Cannon Dmg \xB7 +20% Speed"
+    },
+    plunderBonus: 0.32,
+    cannonDmgBonus: 0.24,
+    speedBonus: 0.2
+  },
+  // =========================================================================
+  // 7. LONGBEI CITY (龍北城 · shuntian) — 2 Reg, 2 Rare, 1 Super, 0 Leg
+  // =========================================================================
+  {
+    id: "sun_erlang",
+    rarity: "regular",
+    icon: "\u2693",
+    homePortId: "longbei",
+    kingdom: "shuntian",
+    cost: 135,
+    name: { "zh-TW": "\u5B6B\u4E8C\u90CE", "zh-CN": "\u5B59\u4E8C\u90CE", en: "Sun Erlang" },
+    title: { "zh-TW": "\u9F8D\u5317\u6E2F\u5F15\u6C34\u54E1", "zh-CN": "\u9F99\u5317\u6E2F\u5F15\u6C34\u5458", en: "Longbei Harbor Pilot" },
+    role: { "zh-TW": "\u6697\u7901\u9818\u822A\u30FB\u898B\u7FD2\u8235\u624B", "zh-CN": "\u6697\u7901\u9886\u822A\u30FB\u89C1\u4E60\u8235\u624B", en: "Coastal Reef Pilot" },
+    quote: {
+      "zh-TW": "\u300C\u9F8D\u5317\u5916\u6D77\u6BCF\u9053\u6697\u6D41\u6211\u90FD\u9589\u8457\u773C\u8A8D\u5F97\uFF0C\u4FDD\u6E96\u4E00\u8DEF\u5E73\u9806\uFF01\u300D",
+      "zh-CN": "\u300C\u9F99\u5317\u5916\u6D77\u6BCF\u9053\u6697\u6D41\u6211\u90FD\u95ED\u7740\u773C\u8BA4\u5F97\uFF0C\u4FDD\u51C6\u4E00\u8DEF\u5E73\u987A\uFF01\u300D",
+      en: '"I know every undertow off Longbei blindfolded\u2014smooth sailing guaranteed!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u822A\u901F +8%\u30FB\u8CA8\u8259 +3",
+      "zh-CN": "\u822A\u901F +8%\u30FB\u8D27\u8231 +3",
+      en: "+8% Sailing Speed \xB7 +3 Cargo Hold"
+    },
+    speedBonus: 0.08,
+    holdBonus: 3
+  },
+  {
+    id: "gu_tiedan",
+    rarity: "regular",
+    icon: "\u{1F6E1}\uFE0F",
+    homePortId: "longbei",
+    kingdom: "shuntian",
+    cost: 165,
+    name: { "zh-TW": "\u9867\u9435\u81BD", "zh-CN": "\u987E\u94C1\u80C6", en: "Gu Tiedan" },
+    title: { "zh-TW": "\u9F8D\u5317\u57CE\u9632\u7532\u58EB", "zh-CN": "\u9F99\u5317\u57CE\u9632\u7532\u58EB", en: "Longbei Rampart Guard" },
+    role: { "zh-TW": "\u8237\u7246\u76FE\u624B\u30FB\u9632\u79A6\u898B\u7FD2", "zh-CN": "\u8237\u5899\u76FE\u624B\u30FB\u9632\u5FA1\u89C1\u4E60", en: "Bulwark Shieldman" },
+    quote: {
+      "zh-TW": "\u300C\u7832\u5F48\u98DB\u4F86\u83AB\u614C\uFF0C\u8209\u76FE\u8B77\u4F4F\u9F8D\u9AA8\uFF0C\u54B1\u5011\u9806\u5929\u5175\u5F9E\u4E0D\u9000\u5F8C\u534A\u6B65\uFF01\u300D",
+      "zh-CN": "\u300C\u70AE\u5F39\u98DE\u6765\u83AB\u614C\uFF0C\u4E3E\u76FE\u62A4\u4F4F\u9F99\u9AA8\uFF0C\u54B1\u4EEC\u987A\u5929\u5175\u4ECE\u4E0D\u9000\u540E\u534A\u6B65\uFF01\u300D",
+      en: '"Hold steady when iron flies\u2014shield the keel and never yield half a pace!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u6E1B\u50B7 +8%",
+      "zh-CN": "\u51CF\u4F24 +8%",
+      en: "+8% Damage Reduction"
+    },
+    dmgReduction: 0.08
+  },
+  {
+    id: "fang_jinghai",
+    rarity: "rare",
+    icon: "\u{1F3EF}",
+    homePortId: "longbei",
+    kingdom: "shuntian",
+    cost: 340,
+    name: { "zh-TW": "\u65B9\u975C\u6D77", "zh-CN": "\u65B9\u9759\u6D77", en: "Fang Jinghai" },
+    title: { "zh-TW": "\u9F8D\u5317\u6C34\u5E2B\u53C3\u8ECD", "zh-CN": "\u9F99\u5317\u6C34\u5E08\u53C2\u519B", en: "Longbei Naval Aide-de-Camp" },
+    role: { "zh-TW": "\u8266\u968A\u7D71\u7C4C\u30FB\u5168\u80FD\u526F\u5B98", "zh-CN": "\u8230\u961F\u7EDF\u7B79\u30FB\u5168\u80FD\u526F\u5B98", en: "Fleet Logistics Officer" },
+    quote: {
+      "zh-TW": "\u300C\u5317\u7586\u8ECD\u9700\u8207\u706B\u7832\u8ABF\u5EA6\u7686\u6709\u7AE0\u6CD5\uFF0C\u4E95\u7136\u6709\u5E8F\u65B9\u80FD\u767E\u6230\u4E0D\u6B86\u3002\u300D",
+      "zh-CN": "\u300C\u5317\u7586\u519B\u9700\u4E0E\u706B\u70AE\u8C03\u5EA6\u7686\u6709\u7AE0\u6CD5\uFF0C\u4E95\u7136\u6709\u5E8F\u65B9\u80FD\u767E\u6218\u4E0D\u6B86\u3002\u300D",
+      en: '"Orderly supply and disciplined broadsides win every campaign on the northern frontier."'
+    },
+    perkLabel: {
+      "zh-TW": "\u8CA8\u8259 +7\u30FB\u88DD\u586B\u901F\u5EA6 +12%",
+      "zh-CN": "\u8D27\u8231 +7\u30FB\u88C5\u586B\u901F\u5EA6 +12%",
+      en: "+7 Cargo Hold \xB7 +12% Reload Speed"
+    },
+    holdBonus: 7,
+    reloadBonus: 0.12
+  },
+  {
+    id: "tang_xinghe",
+    rarity: "rare",
+    icon: "\u{1F525}",
+    homePortId: "longbei",
+    kingdom: "shuntian",
+    cost: 380,
+    name: { "zh-TW": "\u5510\u661F\u6CB3", "zh-CN": "\u5510\u661F\u6CB3", en: "Tang Xinghe" },
+    title: { "zh-TW": "\u9F8D\u5317\u93AE\u5996\u6821\u5C09", "zh-CN": "\u9F99\u5317\u9547\u5996\u6821\u5C09", en: "Longbei Demon-Watch Captain" },
+    role: { "zh-TW": "\u7834\u5996\u706B\u7832\u30FB\u524D\u7DDA\u526F\u5B98", "zh-CN": "\u7834\u5996\u706B\u70AE\u30FB\u524D\u7EBF\u526F\u5B98", en: "Frontline Anti-Demon Gunner" },
+    quote: {
+      "zh-TW": "\u300C\u5317\u6E9F\u5996\u8266\u7684\u5BD2\u7532\u6700\u6015\u707C\u71B1\u706B\u5F48\uFF0C\u770B\u6211\u4E00\u8F2A\u9F4A\u5C04\u71D2\u7A7F\u5996\u9727\uFF01\u300D",
+      "zh-CN": "\u300C\u5317\u6E9F\u5996\u8230\u7684\u5BD2\u7532\u6700\u6015\u707C\u70ED\u706B\u5F39\uFF0C\u770B\u6211\u4E00\u8F6E\u9F50\u5C04\u70E7\u7A7F\u5996\u96FE\uFF01\u300D",
+      en: '"Boreal demon hulls dread incandescent shot\u2014watch one salvo burn right through their frost!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u5C0D\u5996\u8266\u8207\u9996\u9818\u50B7\u5BB3 +16%\u30FB\u706B\u7832\u50B7\u5BB3 +12%",
+      "zh-CN": "\u5BF9\u5996\u8230\u4E0E\u9996\u9886\u4F24\u5BB3 +16%\u30FB\u706B\u70AE\u4F24\u5BB3 +12%",
+      en: "+16% Boss & Demon Dmg \xB7 +12% Cannon Dmg"
+    },
+    bossDmgBonus: 0.16,
+    cannonDmgBonus: 0.12
+  },
+  {
+    id: "di_longxiang",
+    rarity: "super",
+    icon: "\u{1F981}",
+    homePortId: "longbei",
+    kingdom: "shuntian",
+    cost: 610,
+    unlockReq: {
+      kind: "quest_done",
+      questId: "q_demon_hunt",
+      label: {
+        "zh-TW": "\u5B8C\u6210\u59D4\u8A17\u300A\u5317\u6E9F\u93AE\u5996\u8ECD\u4EE4\u300B",
+        "zh-CN": "\u5B8C\u6210\u59D4\u6258\u300A\u5317\u6E9F\u9547\u5996\u519B\u4EE4\u300B",
+        en: 'Complete Quest "Northern Demon-Quelling Writ"'
+      }
+    },
+    name: { "zh-TW": "\u72C4\u9F8D\u7FD4", "zh-CN": "\u72C4\u9F99\u7FD4", en: "Di Longxiang" },
+    title: { "zh-TW": "\u9806\u5929\u5317\u7586\u65AC\u5996\u7763\u7D71", "zh-CN": "\u987A\u5929\u5317\u7586\u65A9\u5996\u7763\u7EDF", en: "Shuntian Northern Demon-Bane Provost" },
+    role: { "zh-TW": "\u93AE\u5996\u5927\u5C07\u30FB\u91CD\u7832\u540D\u5C07", "zh-CN": "\u9547\u5996\u5927\u5C06\u30FB\u91CD\u70AE\u540D\u5C06", en: "Imperial Demon-Quelling Commander" },
+    quote: {
+      "zh-TW": "\u300C\u89AA\u624B\u64CA\u6C89\u5317\u6E9F\u5996\u8266\u7684\u52C7\u5C07\uFF0C\u9F8D\u5317\u7CBE\u92B3\u706B\u7832\u9858\u70BA\u4F60\u6548\u529B\u5230\u5E95\uFF01\u300D",
+      "zh-CN": "\u300C\u4EB2\u624B\u51FB\u6C89\u5317\u6E9F\u5996\u8230\u7684\u52C7\u5C06\uFF0C\u9F99\u5317\u7CBE\u9510\u706B\u70AE\u613F\u4E3A\u4F60\u6548\u529B\u5230\u5E95\uFF01\u300D",
+      en: '"A captain who sinks Boreal demon warships commands the loyalty of Longbei\u2019s finest gunners!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u5C0D\u5996\u8266\u8207\u9996\u9818\u50B7\u5BB3 +24%\u30FB\u706B\u7832\u50B7\u5BB3 +18%",
+      "zh-CN": "\u5BF9\u5996\u8230\u4E0E\u9996\u9886\u4F24\u5BB3 +24%\u30FB\u706B\u70AE\u4F24\u5BB3 +18%",
+      en: "+24% Boss & Demon Dmg \xB7 +18% Cannon Dmg"
+    },
+    bossDmgBonus: 0.24,
+    cannonDmgBonus: 0.18
+  },
+  // =========================================================================
+  // 8. SWORD-TIDE ISLE (劍潮島 · shuntian) — 2 Reg, 1 Rare, 1 Super, 1 Leg
+  // =========================================================================
+  {
+    id: "lin_jianer",
+    rarity: "regular",
+    icon: "\u{1F5E1}\uFE0F",
+    homePortId: "jianchao",
+    kingdom: "shuntian",
+    cost: 155,
+    name: { "zh-TW": "\u6797\u528D\u5152", "zh-CN": "\u6797\u5251\u513F", en: "Lin Jian\u2019er" },
+    title: { "zh-TW": "\u9D9A\u5DBC\u807D\u528D\u5F1F\u5B50", "zh-CN": "\u9E57\u5C7F\u542C\u5251\u5F1F\u5B50", en: "Osprey Islet Sword-Listening Disciple" },
+    role: { "zh-TW": "\u528D\u6C23\u50AC\u8A23\u30FB\u6B66\u5B78\u898B\u7FD2", "zh-CN": "\u5251\u6C14\u50AC\u8BC0\u30FB\u6B66\u5B66\u89C1\u4E60", en: "Sword-Qi Acolyte" },
+    quote: {
+      "zh-TW": "\u300C\u6BCF\u65E5\u5728\u528D\u6F6E\u7901\u807D\u6D6A\u7DF4\u528D\uFF0C\u904B\u6C23\u884C\u529F\u81EA\u7136\u6BD4\u5E38\u4EBA\u5FEB\u4E0A\u4E00\u7C4C\uFF01\u300D",
+      "zh-CN": "\u300C\u6BCF\u65E5\u5728\u5251\u6F6E\u7901\u542C\u6D6A\u7EC3\u5251\uFF0C\u8FD0\u6C14\u884C\u529F\u81EA\u7136\u6BD4\u5E38\u4EBA\u5FEB\u4E0A\u4E00\u7B79\uFF01\u300D",
+      en: '"Training beside the singing reefs of Sword-Tide sharpens one\u2019s qi recovery!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u7D55\u5B78\u51B7\u537B -9%",
+      "zh-CN": "\u7EDD\u5B66\u51B7\u5374 -9%",
+      en: "-9% Sect Skill Cooldown"
+    },
+    skillCdBonus: 0.09
+  },
+  {
+    id: "mo_cangsong",
+    rarity: "regular",
+    icon: "\u{1F30A}",
+    homePortId: "jianchao",
+    kingdom: "shuntian",
+    cost: 175,
+    name: { "zh-TW": "\u83AB\u84BC\u677E", "zh-CN": "\u83AB\u82CD\u677E", en: "Mo Cangsong" },
+    title: { "zh-TW": "\u528D\u6F6E\u5B64\u5DBC\u5B88\u7891\u4EBA", "zh-CN": "\u5251\u6F6E\u5B64\u5C7F\u5B88\u7891\u4EBA", en: "Sword-Tide Stele Keeper" },
+    role: { "zh-TW": "\u53E4\u9663\u8B77\u8266\u30FB\u898B\u7FD2\u8B77\u6CD5", "zh-CN": "\u53E4\u9635\u62A4\u8230\u30FB\u89C1\u4E60\u62A4\u6CD5", en: "Ancient Ward Custodian" },
+    quote: {
+      "zh-TW": "\u300C\u53E4\u528D\u7891\u93AE\u6D77\u767E\u5E74\uFF0C\u501F\u5176\u9918\u97FB\u8B77\u8239\uFF0C\u5340\u5340\u7832\u706B\u4F55\u8DB3\u61FC\u54C9\u3002\u300D",
+      "zh-CN": "\u300C\u53E4\u5251\u7891\u9547\u6D77\u767E\u5E74\uFF0C\u501F\u5176\u4F59\u97F5\u62A4\u8239\uFF0C\u533A\u533A\u70AE\u706B\u4F55\u8DB3\u60E7\u54C9\u3002\u300D",
+      en: '"The ancient sword stele has calmed these tides for centuries\u2014its aura will steady our hull."'
+    },
+    perkLabel: {
+      "zh-TW": "\u6E1B\u50B7 +7%\u30FB\u706B\u7832\u50B7\u5BB3 +6%",
+      "zh-CN": "\u51CF\u4F24 +7%\u30FB\u706B\u70AE\u4F24\u5BB3 +6%",
+      en: "+7% Damage Reduction \xB7 +6% Cannon Damage"
+    },
+    dmgReduction: 0.07,
+    cannonDmgBonus: 0.06
+  },
+  {
+    id: "ye_guchen",
+    rarity: "rare",
+    icon: "\u2694\uFE0F",
+    homePortId: "jianchao",
+    kingdom: "shuntian",
+    cost: 375,
+    name: { "zh-TW": "\u8449\u5B64\u5875", "zh-CN": "\u53F6\u5B64\u5C18", en: "Ye Guchen" },
+    title: { "zh-TW": "\u8700\u5C71\u5916\u9580\u528D\u5BA2", "zh-CN": "\u8700\u5C71\u5916\u95E8\u5251\u5BA2", en: "Mount Shu Outer-Hall Swordsman" },
+    role: { "zh-TW": "\u5FA1\u98A8\u7834\u6575\u30FB\u528D\u9053\u526F\u5B98", "zh-CN": "\u5FA1\u98CE\u7834\u654C\u30FB\u5251\u9053\u526F\u5B98", en: "Wind-Cleaving Duelist" },
+    quote: {
+      "zh-TW": "\u300C\u528D\u610F\u8CAB\u5165\u8239\u7832\uFF0C\u5982\u9577\u8679\u8CAB\u65E5\uFF1B\u51FA\u62DB\u8981\u5FEB\uFF0C\u6536\u62DB\u8981\u72E0\u3002\u300D",
+      "zh-CN": "\u300C\u5251\u610F\u8D2F\u5165\u8239\u70AE\uFF0C\u5982\u957F\u8679\u8D2F\u65E5\uFF1B\u51FA\u62DB\u8981\u5FEB\uFF0C\u6536\u62DB\u8981\u72E0\u3002\u300D",
+      en: '"Channel sword intent through the gunports\u2014strike like a comet, finish clean."'
+    },
+    perkLabel: {
+      "zh-TW": "\u7D55\u5B78\u51B7\u537B -15%\u30FB\u706B\u7832\u50B7\u5BB3 +13%",
+      "zh-CN": "\u7EDD\u5B66\u51B7\u5374 -15%\u30FB\u706B\u70AE\u4F24\u5BB3 +13%",
+      en: "-15% Skill Cooldown \xB7 +13% Cannon Damage"
+    },
+    skillCdBonus: 0.15,
+    cannonDmgBonus: 0.13
+  },
+  {
+    id: "chu_yunhai",
+    rarity: "super",
+    icon: "\u{1F985}",
+    homePortId: "jianchao",
+    kingdom: "shuntian",
+    cost: 530,
+    unlockReq: {
+      kind: "wonders_min",
+      count: 2,
+      label: {
+        "zh-TW": "\u63A2\u7D22\u767C\u73FE\u81F3\u5C11 2 \u5EA7\u842C\u6D0B\u5947\u89C0",
+        "zh-CN": "\u63A2\u7D22\u53D1\u73B0\u81F3\u5C11 2 \u5EA7\u4E07\u6D0B\u5947\u89C2",
+        en: "Discover at least 2 Sea Wonders"
+      }
+    },
+    name: { "zh-TW": "\u695A\u96F2\u6D77", "zh-CN": "\u695A\u4E91\u6D77", en: "Chu Yunhai" },
+    title: { "zh-TW": "\u9D9A\u5DBC\u89C0\u6F6E\u528D\u58EB", "zh-CN": "\u9E57\u5C7F\u89C2\u6F6E\u5251\u58EB", en: "Tide-Watcher Swordsman of Osprey Islet" },
+    role: { "zh-TW": "\u5947\u89C0\u5DE1\u822A\u30FB\u75BE\u98A8\u540D\u5C07", "zh-CN": "\u5947\u89C2\u5DE1\u822A\u30FB\u75BE\u98CE\u540D\u5C06", en: "Explorer-Duelist of the Outer Reefs" },
+    quote: {
+      "zh-TW": "\u300C\u552F\u6709\u89AA\u773C\u898B\u904E\u842C\u6D0B\u5947\u89C0\u4E4B\u4EBA\uFF0C\u65B9\u77E5\u6D77\u5929\u4E4B\u95CA\u8207\u528D\u9053\u4E4B\u6975\uFF01\u300D",
+      "zh-CN": "\u300C\u552F\u6709\u4EB2\u773C\u89C1\u8FC7\u4E07\u6D0B\u5947\u89C2\u4E4B\u4EBA\uFF0C\u65B9\u77E5\u6D77\u5929\u4E4B\u9614\u4E0E\u5251\u9053\u4E4B\u6781\uFF01\u300D",
+      en: '"Only those who have beheld the Sea Wonders truly grasp the boundless edge of the sword!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u822A\u901F +17%\u30FB\u7D55\u5B78\u51B7\u537B -19%",
+      "zh-CN": "\u822A\u901F +17%\u30FB\u7EDD\u5B66\u51B7\u5374 -19%",
+      en: "+17% Sailing Speed \xB7 -19% Skill Cooldown"
+    },
+    speedBonus: 0.17,
+    skillCdBonus: 0.19
+  },
+  {
+    id: "dugu_jianchao",
+    rarity: "legendary",
+    icon: "\u{1F31F}",
+    homePortId: "jianchao",
+    kingdom: "shuntian",
+    cost: 860,
+    unlockReq: {
+      kind: "quest_done",
+      questId: "q_discover_jianchao",
+      label: {
+        "zh-TW": "\u5B8C\u6210\u59D4\u8A17\u300A\u5C0B\u8A2A\u528D\u6F6E\u5B64\u5DBC\u300B",
+        "zh-CN": "\u5B8C\u6210\u59D4\u6258\u300A\u5BFB\u8BBF\u5251\u6F6E\u5B64\u5C7F\u300B",
+        en: 'Complete Quest "Chart Sword-Tide Isle"'
+      }
+    },
+    name: { "zh-TW": "\u7368\u5B64\u528D\u6F6E", "zh-CN": "\u72EC\u5B64\u5251\u6F6E", en: "Dugu Jianchao" },
+    title: { "zh-TW": "\u528D\u6F6E\u96B1\u8056\u30FB\u842C\u528D\u6B78\u5B97", "zh-CN": "\u5251\u6F6E\u9690\u5723\u30FB\u4E07\u5251\u5F52\u5B97", en: "Hermit Sword-Saint of Sword-Tide" },
+    role: { "zh-TW": "\u5B64\u5DBC\u528D\u5C0A\u30FB\u50B3\u5947\u5B97\u5E2B", "zh-CN": "\u5B64\u5C7F\u5251\u5C0A\u30FB\u4F20\u5947\u5B97\u5E08", en: "Legendary Blade-Tide Sage" },
+    quote: {
+      "zh-TW": "\u300C\u767E\u5E74\u4F86\u80FD\u7E6A\u51FA\u9D9A\u5DBC\u6D77\u5716\u800C\u4F86\u8005\u5BE5\u5BE5\u7121\u5E7E\u2014\u2014\u4F60\uFF0C\u503C\u5F97\u6211\u518D\u51FA\u6C5F\u6E56\uFF01\u300D",
+      "zh-CN": "\u300C\u767E\u5E74\u6765\u80FD\u7ED8\u51FA\u9E57\u5C7F\u6D77\u56FE\u800C\u6765\u8005\u5BE5\u5BE5\u65E0\u51E0\u2014\u2014\u4F60\uFF0C\u503C\u5F97\u6211\u518D\u51FA\u6C5F\u6E56\uFF01\u300D",
+      en: '"In a century, few have charted Osprey Islet and reached my shore\u2014you alone are worth returning to the sea for!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u706B\u7832\u50B7\u5BB3 +25%\u30FB\u88DD\u586B\u901F\u5EA6 +24%\u30FB\u7D55\u5B78\u51B7\u537B -24%",
+      "zh-CN": "\u706B\u70AE\u4F24\u5BB3 +25%\u30FB\u88C5\u586B\u901F\u5EA6 +24%\u30FB\u7EDD\u5B66\u51B7\u5374 -24%",
+      en: "+25% Cannon Dmg \xB7 +24% Reload Speed \xB7 -24% Skill CD"
+    },
+    cannonDmgBonus: 0.25,
+    reloadBonus: 0.24,
+    skillCdBonus: 0.24
+  },
+  // =========================================================================
+  // 9. SHADOW-COIN ISLE (影錢島 · republic) — 2 Reg, 1 Rare, 1 Super, 1 Leg
+  // =========================================================================
+  {
+    id: "wu_suanpan",
+    rarity: "regular",
+    icon: "\u{1F4B0}",
+    homePortId: "yingqian",
+    kingdom: "republic",
+    cost: 130,
+    name: { "zh-TW": "\u5433\u6697\u7B97", "zh-CN": "\u5434\u6697\u7B97", en: "Wu Ansuan" },
+    title: { "zh-TW": "\u5F71\u9322\u591C\u5E02\u7259\u4EBA", "zh-CN": "\u5F71\u94B1\u591C\u5E02\u7259\u4EBA", en: "Shadow-Coin Night Broker" },
+    role: { "zh-TW": "\u9ED1\u5E02\u8B70\u50F9\u30FB\u5546\u52D9\u898B\u7FD2", "zh-CN": "\u9ED1\u5E02\u8BAE\u4EF7\u30FB\u5546\u52A1\u89C1\u4E60", en: "Shadow Market Middleman" },
+    quote: {
+      "zh-TW": "\u300C\u5929\u9ED1\u4EE5\u5F8C\u7684\u6210\u4EA4\u50F9\uFF0C\u53EF\u6BD4\u767D\u5929\u5B98\u5E02\u9AD8\u51FA\u6574\u6574\u4E00\u6210\u5462\uFF01\u300D",
+      "zh-CN": "\u300C\u5929\u9ED1\u4EE5\u540E\u7684\u6210\u4EA4\u4EF7\uFF0C\u53EF\u6BD4\u767D\u5929\u5B98\u5E02\u9AD8\u51FA\u6574\u6574\u4E00\u6210\u5462\uFF01\u300D",
+      en: '"Prices after nightfall always beat the daytime guild boards by a tidy margin!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u8CE3\u8CA8\u6536\u76CA +8%\u30FB\u6253\u6488\u52AB\u63A0 +6%",
+      "zh-CN": "\u5356\u8D27\u6536\u76CA +8%\u30FB\u6253\u635E\u52AB\u63A0 +6%",
+      en: "+8% Trade Sell Price \xB7 +6% Plunder Silver"
+    },
+    tradeSellBonus: 0.08,
+    plunderBonus: 0.06
+  },
+  {
+    id: "mei_yingsha",
+    rarity: "regular",
+    icon: "\u{1F3AD}",
+    homePortId: "yingqian",
+    kingdom: "republic",
+    cost: 160,
+    name: { "zh-TW": "\u6885\u5F71\u7D17", "zh-CN": "\u6885\u5F71\u7EB1", en: "Mei Yingsha" },
+    title: { "zh-TW": "\u8FF7\u9727\u4FE1\u4F7F", "zh-CN": "\u8FF7\u96FE\u4FE1\u4F7F", en: "Mist-Veiled Courier" },
+    role: { "zh-TW": "\u6697\u7DDA\u50B3\u8A0A\u30FB\u75BE\u822A\u898B\u7FD2", "zh-CN": "\u6697\u7EBF\u4F20\u8BAF\u30FB\u75BE\u822A\u89C1\u4E60", en: "Covert Despatch Runner" },
+    quote: {
+      "zh-TW": "\u300C\u501F\u5F71\u9322\u5CF6\u7684\u8584\u9727\u63A9\u8B77\uFF0C\u7121\u8072\u7121\u606F\u4FBF\u80FD\u7529\u958B\u6240\u6709\u8FFD\u5175\u3002\u300D",
+      "zh-CN": "\u300C\u501F\u5F71\u94B1\u5C9B\u7684\u8584\u96FE\u63A9\u62A4\uFF0C\u65E0\u58F0\u65E0\u606F\u4FBF\u80FD\u7529\u5F00\u6240\u6709\u8FFD\u5175\u3002\u300D",
+      en: '"Slip into Shadow-Coin\u2019s fog banks and leave every pursuer grasping at air."'
+    },
+    perkLabel: {
+      "zh-TW": "\u822A\u901F +8%\u30FB\u7D55\u5B78\u51B7\u537B -6%",
+      "zh-CN": "\u822A\u901F +8%\u30FB\u7EDD\u5B66\u51B7\u5374 -6%",
+      en: "+8% Sailing Speed \xB7 -6% Skill Cooldown"
+    },
+    speedBonus: 0.08,
+    skillCdBonus: 0.06
+  },
+  {
+    id: "shi_jinling",
+    rarity: "rare",
+    icon: "\u{1F48E}",
+    homePortId: "yingqian",
+    kingdom: "republic",
+    cost: 350,
+    name: { "zh-TW": "\u53F2\u91D1\u9234", "zh-CN": "\u53F2\u91D1\u94C3", en: "Shi Jinling" },
+    title: { "zh-TW": "\u5F71\u9322\u79D8\u5EAB\u9451\u5BF6\u5E2B", "zh-CN": "\u5F71\u94B1\u79D8\u5E93\u9274\u5B9D\u5E08", en: "Shadow-Coin Vault Appraiser" },
+    role: { "zh-TW": "\u5947\u73CD\u4F30\u50F9\u30FB\u8CA1\u5BF6\u526F\u5B98", "zh-CN": "\u5947\u73CD\u4F30\u4EF7\u30FB\u8D22\u5B9D\u526F\u5B98", en: "Relic & Salvage Appraiser" },
+    quote: {
+      "zh-TW": "\u300C\u5225\u4EBA\u7576\u6210\u5EE2\u9435\u6C89\u6728\u7684\u6771\u897F\uFF0C\u5728\u6211\u773C\u88E1\u5168\u662F\u50F9\u503C\u9023\u57CE\u7684\u53E4\u6D77\u73CD\u5BF6\uFF01\u300D",
+      "zh-CN": "\u300C\u522B\u4EBA\u5F53\u6210\u5E9F\u94C1\u6C89\u6728\u7684\u4E1C\u897F\uFF0C\u5728\u6211\u773C\u91CC\u5168\u662F\u4EF7\u503C\u8FDE\u57CE\u7684\u53E4\u6D77\u73CD\u5B9D\uFF01\u300D",
+      en: '"What others toss aside as driftwood, I appraise as priceless relics of the sunken age!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u8CE3\u8CA8\u6536\u76CA +14%\u30FB\u6253\u6488\u52AB\u63A0 +18%",
+      "zh-CN": "\u5356\u8D27\u6536\u76CA +14%\u30FB\u6253\u635E\u52AB\u63A0 +18%",
+      en: "+14% Trade Sell Price \xB7 +18% Plunder Silver"
+    },
+    tradeSellBonus: 0.14,
+    plunderBonus: 0.18
+  },
+  {
+    id: "luo_yinjin",
+    rarity: "super",
+    icon: "\u{1F3E6}",
+    homePortId: "yingqian",
+    kingdom: "republic",
+    cost: 510,
+    unlockReq: {
+      kind: "port_invest",
+      portId: "jinding",
+      minLevel: 2,
+      label: {
+        "zh-TW": "\u65BC\u91D1\u9F0E\u5CF6\u6295\u8CC7\u9054 2 \u7D1A",
+        "zh-CN": "\u4E8E\u91D1\u9F0E\u5C9B\u6295\u8D44\u8FBE 2 \u7EA7",
+        en: "Invest Jinding Island to Level 2"
+      }
+    },
+    name: { "zh-TW": "\u7F85\u96B1\u91D1", "zh-CN": "\u7F57\u9690\u91D1", en: "Luo Yinjin" },
+    title: { "zh-TW": "\u5F71\u9322\u5730\u4E0B\u9280\u838A\u4E3B", "zh-CN": "\u5F71\u94B1\u5730\u4E0B\u94F6\u5E84\u4E3B", en: "Master of the Shadow-Coin Clearinghouse" },
+    role: { "zh-TW": "\u6697\u5E33\u8ABF\u5EA6\u30FB\u5546\u904B\u540D\u5C07", "zh-CN": "\u6697\u8D26\u8C03\u5EA6\u30FB\u5546\u8FD0\u540D\u5C06", en: "Shadow-Ledger Financier" },
+    quote: {
+      "zh-TW": "\u300C\u91D1\u9F0E\u660E\u5E33\u3001\u5F71\u9322\u6697\u5EAB\u2014\u2014\u4F60\u65E2\u5DF2\u5165\u80A1\u91D1\u9F0E\uFF0C\u9019\u5F35\u5F71\u9322\u91D1\u5951\u4FBF\u6B78\u4F60\u638C\u7BA1\uFF01\u300D",
+      "zh-CN": "\u300C\u91D1\u9F0E\u660E\u8D26\u3001\u5F71\u94B1\u6697\u5E93\u2014\u2014\u4F60\u65E2\u5DF2\u5165\u80A1\u91D1\u9F0E\uFF0C\u8FD9\u5F20\u5F71\u94B1\u91D1\u5951\u4FBF\u5F52\u4F60\u638C\u7BA1\uFF01\u300D",
+      en: '"Jinding holds the open ledger; Shadow-Coin holds the hidden vault\u2014now both answer to you!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u8CE3\u8CA8\u6536\u76CA +19%\u30FB\u6253\u6488\u52AB\u63A0 +22%",
+      "zh-CN": "\u5356\u8D27\u6536\u76CA +19%\u30FB\u6253\u635E\u52AB\u63A0 +22%",
+      en: "+19% Trade Sell Price \xB7 +22% Plunder Silver"
+    },
+    tradeSellBonus: 0.19,
+    plunderBonus: 0.22
+  },
+  {
+    id: "wan_qianying",
+    rarity: "legendary",
+    icon: "\u{1F0CF}",
+    homePortId: "yingqian",
+    kingdom: "republic",
+    cost: 840,
+    unlockReq: {
+      kind: "quest_done",
+      questId: "q_discover_yingqian",
+      label: {
+        "zh-TW": "\u5B8C\u6210\u59D4\u8A17\u300A\u63A2\u52D8\u5F71\u9322\u8FF7\u5CF6\u300B",
+        "zh-CN": "\u5B8C\u6210\u59D4\u6258\u300A\u63A2\u52D8\u5F71\u94B1\u8FF7\u5C9B\u300B",
+        en: 'Complete Quest "Survey Shadow-Coin Isle"'
+      }
+    },
+    name: { "zh-TW": "\u842C\u5343\u5F71", "zh-CN": "\u4E07\u5343\u5F71", en: "Wan Qianying" },
+    title: { "zh-TW": "\u5F71\u9322\u5CF6\u4E3B\u30FB\u7121\u5F71\u8CA1\u795E", "zh-CN": "\u5F71\u94B1\u5C9B\u4E3B\u30FB\u65E0\u5F71\u8D22\u795E", en: "Phantom Lord of Shadow-Coin Isle" },
+    role: { "zh-TW": "\u79D8\u5CF6\u4E4B\u4E3B\u30FB\u50B3\u5947\u5947\u5546", "zh-CN": "\u79D8\u5C9B\u4E4B\u4E3B\u30FB\u4F20\u5947\u5947\u5546", en: "Legendary Phantom Financier" },
+    quote: {
+      "zh-TW": "\u300C\u4E16\u4EBA\u7686\u77E5\u91D1\u9F0E\u5BCC\u7532\u5929\u4E0B\uFF0C\u537B\u4E0D\u77E5\u5F71\u9322\u79D8\u5EAB\u624D\u662F\u842C\u6D0B\u771F\u6B63\u7684\u91D1\u8108\uFF01\u300D",
+      "zh-CN": "\u300C\u4E16\u4EBA\u7686\u77E5\u91D1\u9F0E\u5BCC\u7532\u5929\u4E0B\uFF0C\u5374\u4E0D\u77E5\u5F71\u94B1\u79D8\u5E93\u624D\u662F\u4E07\u6D0B\u771F\u6B63\u7684\u91D1\u8109\uFF01\u300D",
+      en: '"All the world praises Jinding\u2019s wealth, yet Shadow-Coin\u2019s hidden vault is the true artery of the Myriad Sea!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u8CE3\u8CA8\u6536\u76CA +26%\u30FB\u6253\u6488\u52AB\u63A0 +28%\u30FB\u822A\u901F +20%",
+      "zh-CN": "\u5356\u8D27\u6536\u76CA +26%\u30FB\u6253\u635E\u52AB\u63A0 +28%\u30FB\u822A\u901F +20%",
+      en: "+26% Trade Sell \xB7 +28% Plunder \xB7 +20% Speed"
+    },
+    tradeSellBonus: 0.26,
+    plunderBonus: 0.28,
+    speedBonus: 0.2
+  },
+  // =========================================================================
+  // 10. FENGBEI CITY (峰北市 · changfeng) — 2 Reg, 2 Rare, 0 Super, 1 Leg
+  // =========================================================================
+  {
+    id: "zheng_huoyao",
+    rarity: "regular",
+    icon: "\u{1F9E8}",
+    homePortId: "fengbei",
+    kingdom: "changfeng",
+    cost: 150,
+    name: { "zh-TW": "\u912D\u706B\u85E5", "zh-CN": "\u90D1\u706B\u836F", en: "Zheng Huoyao" },
+    title: { "zh-TW": "\u5CF0\u5317\u7926\u5834\u7206\u7834\u624B", "zh-CN": "\u5CF0\u5317\u77FF\u573A\u7206\u7834\u624B", en: "Fengbei Quarry Blaster" },
+    role: { "zh-TW": "\u7CBE\u7149\u706B\u85E5\u30FB\u7832\u8853\u898B\u7FD2", "zh-CN": "\u7CBE\u70BC\u706B\u836F\u30FB\u70AE\u672F\u89C1\u4E60", en: "Powder-Mill Gunner" },
+    quote: {
+      "zh-TW": "\u300C\u5CF0\u5317\u785D\u77F3\u63D0\u7D14\u4E09\u904D\uFF0C\u88DD\u9032\u8239\u7832\u88E1\u8072\u9707\u5341\u91CC\uFF01\u300D",
+      "zh-CN": "\u300C\u5CF0\u5317\u785D\u77F3\u63D0\u7EAF\u4E09\u904D\uFF0C\u88C5\u8FDB\u8239\u70AE\u91CC\u58F0\u9707\u5341\u91CC\uFF01\u300D",
+      en: '"Triple-refined Fengbei saltpeter makes every broadside roar ten leagues across the waves!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u706B\u7832\u50B7\u5BB3 +9%",
+      "zh-CN": "\u706B\u70AE\u4F24\u5BB3 +9%",
+      en: "+9% Cannon Damage"
+    },
+    cannonDmgBonus: 0.09
+  },
+  {
+    id: "zhou_datie",
+    rarity: "regular",
+    icon: "\u2692\uFE0F",
+    homePortId: "fengbei",
+    kingdom: "changfeng",
+    cost: 180,
+    name: { "zh-TW": "\u5468\u6253\u9435", "zh-CN": "\u5468\u6253\u94C1", en: "Zhou Datie" },
+    title: { "zh-TW": "\u5CF0\u5317\u8239\u5EE0\u9435\u5320", "zh-CN": "\u5CF0\u5317\u8239\u5382\u94C1\u5320", en: "Fengbei Forge Blacksmith" },
+    role: { "zh-TW": "\u8239\u9AD4\u52A0\u56FA\u30FB\u5DE5\u9020\u898B\u7FD2", "zh-CN": "\u8239\u4F53\u52A0\u56FA\u30FB\u5DE5\u9020\u89C1\u4E60", en: "Hull-Plating Smith" },
+    quote: {
+      "zh-TW": "\u300C\u591A\u6253\u5E7E\u9846\u7384\u9435\u925A\u91D8\uFF0C\u6D6A\u518D\u6025\u3001\u7832\u518D\u5BC6\uFF0C\u8239\u8EAB\u4E5F\u4E0D\u6703\u6563\u67B6\uFF01\u300D",
+      "zh-CN": "\u300C\u591A\u6253\u51E0\u9897\u7384\u94C1\u94C6\u9489\uFF0C\u6D6A\u518D\u6025\u3001\u70AE\u518D\u5BC6\uFF0C\u8239\u8EAB\u4E5F\u4E0D\u4F1A\u6563\u67B6\uFF01\u300D",
+      en: '"Drive a few extra iron rivets into the ribs and the hull will shrug off storm and shot alike!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u6E1B\u50B7 +7%\u30FB\u6436\u4FEE\u56DE\u5FA9 +10%",
+      "zh-CN": "\u51CF\u4F24 +7%\u30FB\u62A2\u4FEE\u56DE\u590D +10%",
+      en: "+7% Damage Reduction \xB7 +10% Brace Heal"
+    },
+    dmgReduction: 0.07,
+    braceHealBonus: 0.1
+  },
+  {
+    id: "ouyang_zhu",
+    rarity: "rare",
+    icon: "\u{1F525}",
+    homePortId: "fengbei",
+    kingdom: "changfeng",
+    cost: 345,
+    name: { "zh-TW": "\u6B50\u967D\u9444", "zh-CN": "\u6B27\u9633\u94F8", en: "Ouyang Zhu" },
+    title: { "zh-TW": "\u5CF0\u5317\u7384\u9435\u9444\u7832\u5E2B", "zh-CN": "\u5CF0\u5317\u7384\u94C1\u94F8\u70AE\u5E08", en: "Fengbei Master Cannon-Founder" },
+    role: { "zh-TW": "\u91CD\u7832\u935B\u9020\u30FB\u5DE5\u9020\u526F\u5B98", "zh-CN": "\u91CD\u70AE\u953B\u9020\u30FB\u5DE5\u9020\u526F\u5B98", en: "Heavy Ordnance Founder" },
+    quote: {
+      "zh-TW": "\u300C\u597D\u92FC\u8981\u767E\u7149\uFF0C\u597D\u7832\u8981\u5343\u8A66\u2014\u2014\u7D93\u6211\u624B\u6821\u6E96\u7684\u7832\u819B\u7D55\u4E0D\u70B8\u819B\uFF01\u300D",
+      "zh-CN": "\u300C\u597D\u94A2\u8981\u767E\u70BC\uFF0C\u597D\u70AE\u8981\u5343\u8BD5\u2014\u2014\u7ECF\u6211\u624B\u6821\u51C6\u7684\u70AE\u819B\u7EDD\u4E0D\u70B8\u819B\uFF01\u300D",
+      en: '"Fold the steel a hundred times and proof every barrel\u2014my cannons never falter in battle!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u706B\u7832\u50B7\u5BB3 +15%\u30FB\u88DD\u586B\u901F\u5EA6 +11%",
+      "zh-CN": "\u706B\u70AE\u4F24\u5BB3 +15%\u30FB\u88C5\u586B\u901F\u5EA6 +11%",
+      en: "+15% Cannon Damage \xB7 +11% Reload Speed"
+    },
+    cannonDmgBonus: 0.15,
+    reloadBonus: 0.11
+  },
+  {
+    id: "lin_cangqiong",
+    rarity: "rare",
+    icon: "\u26A1",
+    homePortId: "fengbei",
+    kingdom: "changfeng",
+    cost: 370,
+    name: { "zh-TW": "\u6797\u84BC\u7A79", "zh-CN": "\u6797\u82CD\u7A79", en: "Lin Cangqiong" },
+    title: { "zh-TW": "\u9739\u9742\u5802\u706B\u96F7\u5148\u92D2", "zh-CN": "\u9739\u96F3\u5802\u706B\u96F7\u5148\u950B", en: "Thunderbolt Hall Bombardier" },
+    role: { "zh-TW": "\u9707\u5929\u96F7\u9663\u30FB\u7D55\u5B78\u526F\u5B98", "zh-CN": "\u9707\u5929\u96F7\u9635\u30FB\u7EDD\u5B66\u526F\u5B98", en: "Thunder-Blast Tactician" },
+    quote: {
+      "zh-TW": "\u300C\u9739\u9742\u5802\u7684\u706B\u96F7\u5F9E\u4E0D\u8B1B\u9053\u7406\u2014\u2014\u6575\u8266\u9760\u8FD1\u5341\u4E08\uFF0C\u4FBF\u6559\u5B83\u5316\u4F5C\u7159\u706B\uFF01\u300D",
+      "zh-CN": "\u300C\u9739\u96F3\u5802\u7684\u706B\u96F7\u4ECE\u4E0D\u8BB2\u9053\u7406\u2014\u2014\u654C\u8230\u9760\u8FD1\u5341\u4E08\uFF0C\u4FBF\u6559\u5B83\u5316\u4F5C\u70DF\u706B\uFF01\u300D",
+      en: '"Thunderbolt Hall bombs need no subtlety\u2014let any foe within ten lengths burst into sparks!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u7D55\u5B78\u51B7\u537B -15%\u30FB\u5C0D\u5996\u8266\u8207\u9996\u9818\u50B7\u5BB3 +16%",
+      "zh-CN": "\u7EDD\u5B66\u51B7\u5374 -15%\u30FB\u5BF9\u5996\u8230\u4E0E\u9996\u9886\u4F24\u5BB3 +16%",
+      en: "-15% Skill Cooldown \xB7 +16% Boss & Demon Dmg"
+    },
+    skillCdBonus: 0.15,
+    bossDmgBonus: 0.16
+  },
+  {
+    id: "lei_zhenyu",
+    rarity: "legendary",
+    icon: "\u{1F30B}",
+    homePortId: "fengbei",
+    kingdom: "changfeng",
+    cost: 930,
+    unlockReq: {
+      kind: "demon_cores_min",
+      count: 2,
+      label: {
+        "zh-TW": "\u6301\u6709\u81F3\u5C11 2 \u679A\u5BD2\u5317\u5996\u6838",
+        "zh-CN": "\u6301\u6709\u81F3\u5C11 2 \u679A\u5BD2\u5317\u5996\u6838",
+        en: "Possess at least 2 Boreal Demon Cores"
+      }
+    },
+    name: { "zh-TW": "\u96F7\u9707\u5B87", "zh-CN": "\u96F7\u9707\u5B87", en: "Lei Zhenyu" },
+    title: { "zh-TW": "\u9739\u9742\u5802\u4E3B\u30FB\u7149\u6838\u7832\u8056", "zh-CN": "\u9739\u96F3\u5802\u4E3B\u30FB\u70BC\u6838\u70AE\u5723", en: "Grandmaster of Thunderbolt Hall" },
+    role: { "zh-TW": "\u5996\u6838\u706B\u5668\u30FB\u50B3\u5947\u7832\u795E", "zh-CN": "\u5996\u6838\u706B\u5668\u30FB\u4F20\u5947\u70AE\u795E", en: "Legendary Demon-Core Artificer" },
+    quote: {
+      "zh-TW": "\u300C\u96D9\u679A\u5BD2\u5317\u5996\u6838\u5165\u7210\uFF01\u4ECA\u65E5\u6211\u4FBF\u70BA\u4F60\u9444\u51FA\u9707\u61FE\u842C\u6D0B\u7684\u5929\u96F7\u6EC5\u5996\u7832\uFF01\u300D",
+      "zh-CN": "\u300C\u53CC\u679A\u5BD2\u5317\u5996\u6838\u5165\u7089\uFF01\u4ECA\u65E5\u6211\u4FBF\u4E3A\u4F60\u94F8\u51FA\u9707\u6151\u4E07\u6D0B\u7684\u5929\u96F7\u706D\u5996\u70AE\uFF01\u300D",
+      en: '"Two Boreal Demon Cores into the crucible! Today I forge thunder-cannons to shake the Myriad Sea!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u706B\u7832\u50B7\u5BB3 +28%\u30FB\u5C0D\u5996\u8266\u8207\u9996\u9818\u50B7\u5BB3 +28%\u30FB\u88DD\u586B\u901F\u5EA6 +20%",
+      "zh-CN": "\u706B\u70AE\u4F24\u5BB3 +28%\u30FB\u5BF9\u5996\u8230\u4E0E\u9996\u9886\u4F24\u5BB3 +28%\u30FB\u88C5\u586B\u901F\u5EA6 +20%",
+      en: "+28% Cannon Dmg \xB7 +28% Boss/Demon Dmg \xB7 +20% Reload"
+    },
+    cannonDmgBonus: 0.28,
+    bossDmgBonus: 0.28,
+    reloadBonus: 0.2
+  },
+  // =========================================================================
+  // 11. SILVERCROSS TOWN (銀渡鎮 · shuntian) — 3 Reg, 1 Rare, 1 Super, 0 Leg
+  // =========================================================================
+  {
+    id: "xu_duchuan",
+    rarity: "regular",
+    icon: "\u26F5",
+    homePortId: "silvercross",
+    kingdom: "shuntian",
+    cost: 120,
+    name: { "zh-TW": "\u5F90\u6E21\u8239", "zh-CN": "\u5F90\u6E21\u8239", en: "Xu Duchuan" },
+    title: { "zh-TW": "\u9280\u6E21\u8001\u8244\u516C", "zh-CN": "\u94F6\u6E21\u8001\u8244\u516C", en: "Silvercross Ferryman" },
+    role: { "zh-TW": "\u8FD1\u6D77\u64CD\u5E06\u30FB\u898B\u7FD2\u6C34\u624B", "zh-CN": "\u8FD1\u6D77\u64CD\u5E06\u30FB\u89C1\u4E60\u6C34\u624B", en: "Estuary Helmsman" },
+    quote: {
+      "zh-TW": "\u300C\u9280\u6E21\u93AE\u7684\u6F6E\u6C34\u65E9\u665A\u5169\u8D77\uFF0C\u9806\u8457\u6D6A\u5C16\u6ED1\u904E\u53BB\uFF0C\u7701\u529B\u53C8\u98DB\u5FEB\uFF01\u300D",
+      "zh-CN": "\u300C\u94F6\u6E21\u9547\u7684\u6F6E\u6C34\u65E9\u665A\u4E24\u8D77\uFF0C\u987A\u7740\u6D6A\u5C16\u6ED1\u8FC7\u53BB\uFF0C\u7701\u529B\u53C8\u98DE\u5FEB\uFF01\u300D",
+      en: '"Catch Silvercross\u2019s twin tides on the crest\u2014effortless and swift!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u822A\u901F +7%\u30FB\u6436\u4FEE\u56DE\u5FA9 +8%",
+      "zh-CN": "\u822A\u901F +7%\u30FB\u62A2\u4FEE\u56DE\u590D +8%",
+      en: "+7% Sailing Speed \xB7 +8% Brace Heal"
+    },
+    speedBonus: 0.07,
+    braceHealBonus: 0.08
+  },
+  {
+    id: "ma_xiaoer",
+    rarity: "regular",
+    icon: "\u{1F9FA}",
+    homePortId: "silvercross",
+    kingdom: "shuntian",
+    cost: 135,
+    name: { "zh-TW": "\u99AC\u5C0F\u4E8C", "zh-CN": "\u9A6C\u5C0F\u4E8C", en: "Ma Xiao\u2019er" },
+    title: { "zh-TW": "\u9280\u6E21\u9B5A\u5E02\u8173\u592B", "zh-CN": "\u94F6\u6E21\u9C7C\u5E02\u811A\u592B", en: "Silvercross Market Porter" },
+    role: { "zh-TW": "\u5009\u5132\u7406\u8CA8\u30FB\u5546\u904B\u898B\u7FD2", "zh-CN": "\u4ED3\u50A8\u7406\u8D27\u30FB\u5546\u8FD0\u89C1\u4E60", en: "Deck Cargo Handler" },
+    quote: {
+      "zh-TW": "\u300C\u5225\u770B\u6211\u7626\uFF0C\u625B\u8CA8\u78BC\u7BB1\u4E00\u628A\u597D\u624B\uFF0C\u8239\u8259\u591A\u64E0\u51FA\u56DB\u683C\u4E0D\u6210\u554F\u984C\uFF01\u300D",
+      "zh-CN": "\u300C\u522B\u770B\u6211\u7626\uFF0C\u625B\u8D27\u7801\u7BB1\u4E00\u628A\u597D\u624B\uFF0C\u8239\u8231\u591A\u6324\u51FA\u56DB\u683C\u4E0D\u6210\u95EE\u9898\uFF01\u300D",
+      en: '"Don\u2019t let my frame fool you\u2014I can stack any hold to squeeze in four extra crates!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u8CA8\u8259 +4\u30FB\u8CE3\u8CA8\u6536\u76CA +6%",
+      "zh-CN": "\u8D27\u8231 +4\u30FB\u5356\u8D27\u6536\u76CA +6%",
+      en: "+4 Cargo Hold \xB7 +6% Trade Sell Price"
+    },
+    holdBonus: 4,
+    tradeSellBonus: 0.06
+  },
+  {
+    id: "song_qingyun",
+    rarity: "regular",
+    icon: "\u{1F941}",
+    homePortId: "silvercross",
+    kingdom: "shuntian",
+    cost: 155,
+    name: { "zh-TW": "\u5B8B\u9752\u96F2", "zh-CN": "\u5B8B\u9752\u4E91", en: "Song Qingyun" },
+    title: { "zh-TW": "\u9280\u6E21\u5DE1\u6AA2\u9F13\u624B", "zh-CN": "\u94F6\u6E21\u5DE1\u68C0\u9F13\u624B", en: "Silvercross Patrol Drummer" },
+    role: { "zh-TW": "\u6230\u9F13\u50AC\u88DD\u30FB\u7832\u8853\u898B\u7FD2", "zh-CN": "\u6218\u9F13\u50AC\u88C5\u30FB\u70AE\u672F\u89C1\u4E60", en: "Broadside Cadence Drummer" },
+    quote: {
+      "zh-TW": "\u300C\u549A\u549A\u4E09\u8072\u9F13\u9EDE\u8D77\uFF0C\u5F1F\u5144\u5011\u88DD\u5F48\u9EDE\u706B\u6574\u9F4A\u5283\u4E00\uFF01\u300D",
+      "zh-CN": "\u300C\u549A\u549A\u4E09\u58F0\u9F13\u70B9\u8D77\uFF0C\u5F1F\u5144\u4EEC\u88C5\u5F39\u70B9\u706B\u6574\u9F50\u5212\u4E00\uFF01\u300D",
+      en: '"Three strikes of the war drum and every gun crew loads and fires as one!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u88DD\u586B\u901F\u5EA6 +9%",
+      "zh-CN": "\u88C5\u586B\u901F\u5EA6 +9%",
+      en: "+9% Reload Speed"
+    },
+    reloadBonus: 0.09
+  },
+  {
+    id: "qin_yuzhen",
+    rarity: "rare",
+    icon: "\u{1FAB6}",
+    homePortId: "silvercross",
+    kingdom: "shuntian",
+    cost: 300,
+    name: { "zh-TW": "\u79E6\u7389\u8C9E", "zh-CN": "\u79E6\u7389\u8D1E", en: "Qin Yuzhen" },
+    title: { "zh-TW": "\u9280\u6E21\u5546\u884C\u5973\u638C\u6AC3", "zh-CN": "\u94F6\u6E21\u5546\u884C\u5973\u638C\u67DC", en: "Silvercross Guildmistress" },
+    role: { "zh-TW": "\u56DB\u65B9\u5546\u8DEF\u30FB\u8CA8\u904B\u526F\u5B98", "zh-CN": "\u56DB\u65B9\u5546\u8DEF\u30FB\u8D27\u8FD0\u526F\u5B98", en: "Crossroads Trade Factor" },
+    quote: {
+      "zh-TW": "\u300C\u9280\u6E21\u93AE\u5C45\u56DB\u570B\u901A\u8862\uFF0C\u54EA\u5EA7\u6E2F\u7F3A\u8336\u7D72\u3001\u54EA\u88E1\u7F3A\u9435\u6599\uFF0C\u6211\u9589\u773C\u90FD\u7B97\u5F97\u6E05\uFF01\u300D",
+      "zh-CN": "\u300C\u94F6\u6E21\u9547\u5C45\u56DB\u56FD\u901A\u8862\uFF0C\u54EA\u5EA7\u6E2F\u7F3A\u8336\u4E1D\u3001\u54EA\u91CC\u7F3A\u94C1\u6599\uFF0C\u6211\u95ED\u773C\u90FD\u7B97\u5F97\u6E05\uFF01\u300D",
+      en: '"Silvercross sits at the crossroads of all four kingdoms\u2014I know every shortage before the merchants do!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u8CE3\u8CA8\u6536\u76CA +13%\u30FB\u8CA8\u8259 +8",
+      "zh-CN": "\u5356\u8D27\u6536\u76CA +13%\u30FB\u8D27\u8231 +8",
+      en: "+13% Trade Sell Price \xB7 +8 Cargo Hold"
+    },
+    tradeSellBonus: 0.13,
+    holdBonus: 8
+  },
+  {
+    id: "shen_xunbao",
+    rarity: "super",
+    icon: "\u{1F5FA}\uFE0F",
+    homePortId: "silvercross",
+    kingdom: "shuntian",
+    cost: 490,
+    unlockReq: {
+      kind: "treasures_min",
+      count: 1,
+      label: {
+        "zh-TW": "\u6210\u529F\u767C\u6398\u81F3\u5C11 1 \u8655\u79D8\u5BF6\u85CF\u5BF6\u5716",
+        "zh-CN": "\u6210\u529F\u53D1\u6398\u81F3\u5C11 1 \u5904\u79D8\u5B9D\u85CF\u5B9D\u56FE",
+        en: "Excavate at least 1 Treasure Map Hoard"
+      }
+    },
+    name: { "zh-TW": "\u6C88\u5C0B\u5BF6", "zh-CN": "\u6C88\u5BFB\u5B9D", en: "Shen Xunbao" },
+    title: { "zh-TW": "\u9280\u6E21\u53E4\u6D77\u52D8\u63A2\u5BB6", "zh-CN": "\u94F6\u6E21\u53E4\u6D77\u52D8\u63A2\u5BB6", en: "Silvercross Ancient-Sea Cartographer" },
+    role: { "zh-TW": "\u85CF\u5BF6\u5C0B\u8E64\u30FB\u63A2\u96AA\u540D\u5C07", "zh-CN": "\u85CF\u5B9D\u5BFB\u8E2A\u30FB\u63A2\u9669\u540D\u5C06", en: "Master Treasure-Chart Navigator" },
+    quote: {
+      "zh-TW": "\u300C\u80FD\u89E3\u958B\u7B2C\u4E00\u4EFD\u842C\u6D0B\u85CF\u5BF6\u5716\u7684\u8239\u9577\uFF0C\u624D\u61C2\u6211\u9019\u672C\u53E4\u6D77\u6C89\u8239\u9304\u7684\u50F9\u503C\uFF01\u300D",
+      "zh-CN": "\u300C\u80FD\u89E3\u5F00\u7B2C\u4E00\u4EFD\u4E07\u6D0B\u85CF\u5B9D\u56FE\u7684\u8239\u957F\uFF0C\u624D\u61C2\u6211\u8FD9\u672C\u53E4\u6D77\u6C89\u8239\u5F55\u7684\u4EF7\u503C\uFF01\u300D",
+      en: '"A captain who cracks their first treasure map knows the true worth of my sunken-fleet charts!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u6253\u6488\u52AB\u63A0 +24%\u30FB\u822A\u901F +16%",
+      "zh-CN": "\u6253\u635E\u52AB\u63A0 +24%\u30FB\u822A\u901F +16%",
+      en: "+24% Plunder Silver \xB7 +16% Sailing Speed"
+    },
+    plunderBonus: 0.24,
+    speedBonus: 0.16
+  },
+  // =========================================================================
+  // 12. SHERAN COVE (蛇蚺渡 · changfeng) — 3 Reg, 1 Rare, 0 Super, 1 Leg
+  // =========================================================================
+  {
+    id: "a_man_hunter",
+    rarity: "regular",
+    icon: "\u{1F40D}",
+    homePortId: "sheran",
+    kingdom: "changfeng",
+    cost: 140,
+    name: { "zh-TW": "\u86C7\u6E21\u963F\u883B", "zh-CN": "\u86C7\u6E21\u963F\u86EE", en: "Sheran Aman" },
+    title: { "zh-TW": "\u86C7\u86BA\u6E21\u6355\u86DF\u624B", "zh-CN": "\u86C7\u86BA\u6E21\u6355\u86DF\u624B", en: "Sheran Sea-Serpent Tracker" },
+    role: { "zh-TW": "\u5DE8\u7378\u7375\u624B\u30FB\u6297\u5996\u898B\u7FD2", "zh-CN": "\u5DE8\u517D\u730E\u624B\u30FB\u6297\u5996\u89C1\u4E60", en: "Leviathan Harpooner" },
+    quote: {
+      "zh-TW": "\u300C\u6211\u5011\u5728\u86C7\u86BA\u6E21\u9577\u5927\u7684\u5B69\u5B50\uFF0C\u9023\u5341\u4E08\u6D77\u86C7\u7684\u9006\u9C57\u90FD\u8A8D\u5F97\u6E05\u6E05\u695A\u695A\uFF01\u300D",
+      "zh-CN": "\u300C\u6211\u4EEC\u5728\u86C7\u86BA\u6E21\u957F\u5927\u7684\u5B69\u5B50\uFF0C\u8FDE\u5341\u4E08\u6D77\u86C7\u7684\u9006\u9CDE\u90FD\u8BA4\u5F97\u6E05\u6E05\u695A\u695A\uFF01\u300D",
+      en: '"Growing up in Sheran Cove teaches you exactly where a sea serpent\u2019s weak scales lie!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u5C0D\u5996\u8266\u8207\u9996\u9818\u50B7\u5BB3 +10%",
+      "zh-CN": "\u5BF9\u5996\u8230\u4E0E\u9996\u9886\u4F24\u5BB3 +10%",
+      en: "+10% Boss & Demon Damage"
+    },
+    bossDmgBonus: 0.1
+  },
+  {
+    id: "lu_caoyao",
+    rarity: "regular",
+    icon: "\u{1F33F}",
+    homePortId: "sheran",
+    kingdom: "changfeng",
+    cost: 150,
+    name: { "zh-TW": "\u76E7\u8349\u85E5", "zh-CN": "\u5362\u8349\u836F", en: "Lu Caoyao" },
+    title: { "zh-TW": "\u5357\u6D0B\u63A1\u85E5\u90CE\u4E2D", "zh-CN": "\u5357\u6D0B\u91C7\u836F\u90CE\u4E2D", en: "Southern Cove Herbalist" },
+    role: { "zh-TW": "\u8239\u91AB\u640D\u7BA1\u30FB\u56DE\u5FA9\u898B\u7FD2", "zh-CN": "\u8239\u533B\u635F\u7BA1\u30FB\u56DE\u590D\u89C1\u4E60", en: "Shipboard Herbalist" },
+    quote: {
+      "zh-TW": "\u300C\u5357\u6D0B\u5947\u8349\u6B62\u8840\u5947\u5FEB\uFF0C\u914D\u6211\u9019\u58FA\u9752\u677E\u8102\uFF0C\u50B7\u8239\u50B7\u54E1\u4E00\u4F75\u6551\u56DE\uFF01\u300D",
+      "zh-CN": "\u300C\u5357\u6D0B\u5947\u8349\u6B62\u8840\u5947\u5FEB\uFF0C\u914D\u6211\u8FD9\u58F6\u9752\u677E\u8102\uFF0C\u4F24\u8239\u4F24\u5458\u4E00\u5E76\u6551\u56DE\uFF01\u300D",
+      en: '"Southern herbs knit wounds fast, and my pine-resin pitch seals splintered timber just as quick!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u6436\u4FEE\u56DE\u5FA9 +14%",
+      "zh-CN": "\u62A2\u4FEE\u56DE\u590D +14%",
+      en: "+14% Brace Heal"
+    },
+    braceHealBonus: 0.14
+  },
+  {
+    id: "deng_haifeng",
+    rarity: "regular",
+    icon: "\u{1F41A}",
+    homePortId: "sheran",
+    kingdom: "changfeng",
+    cost: 165,
+    name: { "zh-TW": "\u9127\u6D77\u98A8", "zh-CN": "\u9093\u6D77\u98CE", en: "Deng Haifeng" },
+    title: { "zh-TW": "\u86C7\u86BA\u7063\u63A1\u73E0\u5BA2", "zh-CN": "\u86C7\u86BA\u6E7E\u91C7\u73E0\u5BA2", en: "Sheran Bay Pearl-Diver" },
+    role: { "zh-TW": "\u6C89\u5BF6\u6253\u6488\u30FB\u898B\u7FD2\u6F5B\u624B", "zh-CN": "\u6C89\u5B9D\u6253\u635E\u30FB\u89C1\u4E60\u6F5C\u624B", en: "Free-Diving Salvager" },
+    quote: {
+      "zh-TW": "\u300C\u4E00\u53E3\u6C23\u6F5B\u9032\u6DF1\u6D77\u5341\u4E08\uFF0C\u6C89\u8239\u5BF6\u7BB1\u88E1\u6700\u4EAE\u7684\u90A3\u9846\u591C\u660E\u73E0\u9003\u4E0D\u904E\u6211\u7684\u773C\uFF01\u300D",
+      "zh-CN": "\u300C\u4E00\u53E3\u6C14\u6F5C\u8FDB\u6DF1\u6D77\u5341\u4E08\uFF0C\u6C89\u8239\u5B9D\u7BB1\u91CC\u6700\u4EAE\u7684\u90A3\u9897\u591C\u660E\u73E0\u9003\u4E0D\u8FC7\u6211\u7684\u773C\uFF01\u300D",
+      en: '"Ten fathoms down on a single breath\u2014not a single sunken pearl escapes my eyes!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u6253\u6488\u8207\u52AB\u63A0\u9280\u5169 +10%\u30FB\u8CA8\u8259 +3",
+      "zh-CN": "\u6253\u635E\u4E0E\u52AB\u63A0\u94F6\u4E24 +10%\u30FB\u8D27\u8231 +3",
+      en: "+10% Plunder Silver \xB7 +3 Cargo Hold"
+    },
+    plunderBonus: 0.1,
+    holdBonus: 3
+  },
+  {
+    id: "lan_biyu",
+    rarity: "rare",
+    icon: "\u{1F30A}",
+    homePortId: "sheran",
+    kingdom: "changfeng",
+    cost: 340,
+    name: { "zh-TW": "\u85CD\u78A7\u7389", "zh-CN": "\u84DD\u78A7\u7389", en: "Lan Biyu" },
+    title: { "zh-TW": "\u86C7\u86BA\u6E21\u78A7\u6D6A\u5973\u4FE0", "zh-CN": "\u86C7\u86BA\u6E21\u78A7\u6D6A\u5973\u4FA0", en: "Jade-Wave Heroine of Sheran" },
+    role: { "zh-TW": "\u5357\u6D0B\u904A\u4FE0\u30FB\u75BE\u6230\u526F\u5B98", "zh-CN": "\u5357\u6D0B\u6E38\u4FA0\u30FB\u75BE\u6218\u526F\u5B98", en: "Southern Reef Privateer" },
+    quote: {
+      "zh-TW": "\u300C\u5357\u6D0B\u6D6A\u9AD8\u7901\u96AA\uFF0C\u6562\u8207\u6D77\u86DF\u722D\u92D2\u7684\u8239\u9577\uFF0C\u624D\u914D\u639B\u4E0A\u6211\u85CD\u78A7\u7389\u7684\u65D7\u865F\uFF01\u300D",
+      "zh-CN": "\u300C\u5357\u6D0B\u6D6A\u9AD8\u7901\u9669\uFF0C\u6562\u4E0E\u6D77\u86DF\u4E89\u950B\u7684\u8239\u957F\uFF0C\u624D\u914D\u6302\u4E0A\u6211\u84DD\u78A7\u7389\u7684\u65D7\u53F7\uFF01\u300D",
+      en: '"Among Sheran\u2019s reefs and serpents, only bold captains earn the right to sail under my pennant!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u822A\u901F +12%\u30FB\u706B\u7832\u50B7\u5BB3 +12%",
+      "zh-CN": "\u822A\u901F +12%\u30FB\u706B\u70AE\u4F24\u5BB3 +12%",
+      en: "+12% Sailing Speed \xB7 +12% Cannon Damage"
+    },
+    speedBonus: 0.12,
+    cannonDmgBonus: 0.12
+  },
+  {
+    id: "hai_wuyai",
+    rarity: "legendary",
+    icon: "\u{1F531}",
+    homePortId: "sheran",
+    kingdom: "changfeng",
+    cost: 910,
+    unlockReq: {
+      kind: "sunk_min",
+      count: 8,
+      label: {
+        "zh-TW": "\u7D2F\u8A08\u64CA\u6C89\u81F3\u5C11 8 \u8258\u6575\u8266",
+        "zh-CN": "\u7D2F\u8BA1\u51FB\u6C89\u81F3\u5C11 8 \u8258\u654C\u8230",
+        en: "Sink at least 8 Enemy Ships"
+      }
+    },
+    name: { "zh-TW": "\u6D77\u7121\u6DAF", "zh-CN": "\u6D77\u65E0\u6DAF", en: "Hai Wuya" },
+    title: { "zh-TW": "\u5357\u6D0B\u5C60\u86DF\u9738\u4E3B\u30FB\u7121\u6DAF\u6D77\u8056", "zh-CN": "\u5357\u6D0B\u5C60\u86DF\u9738\u4E3B\u30FB\u65E0\u6DAF\u6D77\u5723", en: "Boundless Sea-Saint & Serpent Slayer" },
+    role: { "zh-TW": "\u767E\u6230\u63D0\u7763\u30FB\u50B3\u5947\u6230\u795E", "zh-CN": "\u767E\u6218\u63D0\u7763\u30FB\u4F20\u5947\u6218\u795E", en: "Legendary Sea-Battle Warlord" },
+    quote: {
+      "zh-TW": "\u300C\u516B\u8258\u6575\u8266\u6C89\u6C92\u5728\u4F60\u7832\u706B\u4E4B\u4E0B\u2014\u2014\u597D\uFF01\u96A8\u6211\u76F4\u6417\u6D77\u86DF\u6DF5\uFF0C\u63DA\u540D\u842C\u6D0B\uFF01\u300D",
+      "zh-CN": "\u300C\u516B\u8258\u654C\u8230\u6C89\u6CA1\u5728\u4F60\u70AE\u706B\u4E4B\u4E0B\u2014\u2014\u597D\uFF01\u968F\u6211\u76F4\u6363\u6D77\u86DF\u6E0A\uFF0C\u626C\u540D\u4E07\u6D0B\uFF01\u300D",
+      en: '"Eight enemy hulls sent to the abyss by your guns\u2014splendid! Now sail with me and claim the Myriad Sea!"'
+    },
+    perkLabel: {
+      "zh-TW": "\u706B\u7832\u50B7\u5BB3 +26%\u30FB\u5C0D\u5996\u8266\u8207\u9996\u9818\u50B7\u5BB3 +26%\u30FB\u6E1B\u50B7 +18%",
+      "zh-CN": "\u706B\u70AE\u4F24\u5BB3 +26%\u30FB\u5BF9\u5996\u8230\u4E0E\u9996\u9886\u4F24\u5BB3 +26%\u30FB\u51CF\u4F24 +18%",
+      en: "+26% Cannon Dmg \xB7 +26% Boss/Demon Dmg \xB7 +18% Dmg Reduction"
+    },
+    cannonDmgBonus: 0.26,
+    bossDmgBonus: 0.26,
+    dmgReduction: 0.18
+  }
+];
+var OFFICER_DEFS = Object.fromEntries(
+  OFFICER_LIST.map((o) => [o.id, o])
+);
+var SECT_DUEL_ARTS = {
+  shushan_thunder: {
+    "zh-TW": "\u300A\u8700\u5C71\u30FB\u4E5D\u9704\u528D\u96E8\u300B",
+    "zh-CN": "\u300A\u8700\u5C71\u30FB\u4E5D\u9704\u5251\u96E8\u300B",
+    en: "Mount Shu: Nine-Heavens Sword Rain"
+  },
+  kagemoon_slash: {
+    "zh-TW": "\u300A\u5F71\u6708\u30FB\u5C45\u5408\u4E00\u9583\u300B",
+    "zh-CN": "\u300A\u5F71\u6708\u30FB\u5C45\u5408\u4E00\u95EA\u300B",
+    en: "Kagemoon: Iai Flash-Draw"
+  },
+  tiangong_volley: {
+    "zh-TW": "\u300A\u5929\u5DE5\u30FB\u9739\u9742\u638C\u96F7\u300B",
+    "zh-CN": "\u300A\u5929\u5DE5\u30FB\u9739\u96F3\u638C\u96F7\u300B",
+    en: "Tiangong: Thunderbolt Palm"
+  },
+  wealth_aura: {
+    "zh-TW": "\u300A\u9322\u80FD\u901A\u795E\u30FB\u91D1\u9418\u7834\u8CA1\u638C\u300B",
+    "zh-CN": "\u300A\u94B1\u80FD\u901A\u795E\u30FB\u91D1\u949F\u7834\u8D22\u638C\u300B",
+    en: "Coin-Transcendent: Golden Bell Palm"
+  },
+  qimen_wind: {
+    "zh-TW": "\u300A\u5947\u9580\u30FB\u516B\u5366\u56F0\u9F8D\u9396\u300B",
+    "zh-CN": "\u300A\u5947\u95E8\u30FB\u516B\u5366\u56F0\u9F99\u9501\u300B",
+    en: "Qimen: Eight-Trigram Dragon Lock"
+  },
+  blacktide_fury: {
+    "zh-TW": "\u300A\u9ED1\u6F6E\u30FB\u96D9\u5200\u8840\u715E\u65AC\u300B",
+    "zh-CN": "\u300A\u9ED1\u6F6E\u30FB\u53CC\u5200\u8840\u715E\u65A9\u300B",
+    en: "Blacktide: Twin-Blade Blood Cleave"
+  },
+  thunderbolt_blast: {
+    "zh-TW": "\u300A\u9756\u5317\u30FB\u7384\u51B0\u88C2\u7532\u52C1\u300B",
+    "zh-CN": "\u300A\u9756\u5317\u30FB\u7384\u51B0\u88C2\u7532\u52B2\u300B",
+    en: "Jingbei: Boreal Armor-Rending Force"
+  }
+};
+function getOfficerMartialProfile(officer) {
+  const baseByRarity = {
+    regular: 44,
+    rare: 60,
+    super: 76,
+    legendary: 88
+  };
+  let power = baseByRarity[officer.rarity];
+  const hasCombat = Boolean(officer.cannonDmgBonus || officer.bossDmgBonus || officer.dmgReduction);
+  const hasTactical = Boolean(officer.plunderBonus || officer.skillCdBonus);
+  const hasTrade = Boolean(officer.tradeSellBonus || officer.holdBonus);
+  if (hasCombat) power += 10;
+  if (hasTactical) power += 4;
+  if (hasTrade && !hasCombat && !hasTactical) power -= 4;
+  let hash = 0;
+  for (let i = 0; i < officer.id.length; i++) {
+    hash = (hash * 31 + officer.id.charCodeAt(i)) % 7;
+  }
+  const martialPower = Math.max(38, Math.min(98, power + hash));
+  const titleRole = `${officer.title["zh-TW"]}${officer.role["zh-TW"]}`;
+  const isQimenArchetype = titleRole.includes("\u5947\u9580") || titleRole.includes("\u6587\u8056") || titleRole.includes("\u661F\u8C61");
+  let sectStyle;
+  switch (officer.kingdom) {
+    case "republic":
+      sectStyle = isQimenArchetype || officer.skillCdBonus && !officer.tradeSellBonus ? "qimen_wind" : "wealth_aura";
+      break;
+    case "shuntian":
+      sectStyle = isQimenArchetype || officer.skillCdBonus && !officer.cannonDmgBonus ? "qimen_wind" : "shushan_thunder";
+      break;
+    case "moonrise":
+      sectStyle = "kagemoon_slash";
+      break;
+    case "changfeng":
+      sectStyle = isQimenArchetype ? "qimen_wind" : "tiangong_volley";
+      break;
+    case "coalition":
+      sectStyle = "thunderbolt_blast";
+      break;
+    case "outlaw":
+      sectStyle = "blacktide_fury";
+      break;
+  }
+  return {
+    martialPower,
+    sectStyle,
+    duelArtName: SECT_DUEL_ARTS[sectStyle]
+  };
+}
+
 // src/shared/worldData.ts
 var WORLD_HALF_X = MAP_HALF_X;
 var WORLD_HALF_Z = MAP_HALF_Z;
@@ -255,6 +2019,68 @@ function getKingdomRank(rep) {
     }
   };
 }
+var PORT_DONATE_COST = 60;
+var SECT_DONATE_COST = 80;
+function getAffinityTier(val) {
+  if (val <= -25) {
+    return {
+      id: "hostile",
+      label: { "zh-TW": "\u6575\u5C0D", "zh-CN": "\u654C\u5BF9", en: "Hostile" },
+      priceMod: -0.1
+    };
+  }
+  if (val < 15) {
+    return {
+      id: "neutral",
+      label: { "zh-TW": "\u4E2D\u7ACB", "zh-CN": "\u4E2D\u7ACB", en: "Neutral" },
+      priceMod: 0
+    };
+  }
+  if (val < 50) {
+    return {
+      id: "friendly",
+      label: { "zh-TW": "\u53CB\u5584", "zh-CN": "\u53CB\u5584", en: "Friendly" },
+      priceMod: 0.04
+    };
+  }
+  return {
+    id: "allied",
+    label: { "zh-TW": "\u5FE0\u8AA0\u652F\u6301", "zh-CN": "\u5FE0\u8BDA\u652F\u6301", en: "Devoted Ally" },
+    priceMod: 0.08
+  };
+}
+function getSectAffinityTier(val) {
+  if (val < 25) {
+    return {
+      id: "stranger",
+      label: { "zh-TW": "\u521D\u8B58", "zh-CN": "\u521D\u8BC6", en: "Initiate" },
+      cdReduction: 0,
+      powerBonus: 0
+    };
+  }
+  if (val < 55) {
+    return {
+      id: "acquaintance",
+      label: { "zh-TW": "\u53CB\u5584", "zh-CN": "\u53CB\u5584", en: "Friendly" },
+      cdReduction: 0.07,
+      powerBonus: 0.08
+    };
+  }
+  if (val < 85) {
+    return {
+      id: "trusted",
+      label: { "zh-TW": "\u89AA\u4FE1", "zh-CN": "\u4EB2\u4FE1", en: "Trusted" },
+      cdReduction: 0.14,
+      powerBonus: 0.16
+    };
+  }
+  return {
+    id: "elder",
+    label: { "zh-TW": "\u5B97\u9580\u5BA2\u537F", "zh-CN": "\u5B97\u95E8\u5BA2\u537F", en: "Sect Elder" },
+    cdReduction: 0.2,
+    powerBonus: 0.25
+  };
+}
 var SHIP_CLASSES = {
   skiff: {
     id: "skiff",
@@ -276,7 +2102,8 @@ var SHIP_CLASSES = {
     dmgReduction: 0,
     cost: 0,
     turnBonus: 0.2,
-    masts: 1
+    masts: 1,
+    cabinSlots: 1
   },
   sloop: {
     id: "sloop",
@@ -298,7 +2125,31 @@ var SHIP_CLASSES = {
     dmgReduction: 0.04,
     cost: 300,
     turnBonus: 0.14,
-    masts: 1
+    masts: 1,
+    cabinSlots: 2
+  },
+  caravel: {
+    id: "caravel",
+    name: {
+      "zh-TW": "\u6708\u51FA\u8F15\u5FEB\u63A2\u96AA\u8239",
+      "zh-CN": "\u6708\u51FA\u8F7B\u5FEB\u63A2\u9669\u8239",
+      en: "Moonrise Caravel"
+    },
+    blurb: {
+      "zh-TW": "\u6708\u51FA\u5E1D\u570B\u6708\u4EAC\u8239\u5EE0\u7CBE\u9020\u7684\u96D9\u6845\u9060\u6D0B\u63A2\u96AA\u8239\uFF0C\u8239\u8EAB\u4FEE\u9577\u7834\u6D6A\u8FC5\u6377\uFF0C\u6975\u64C5\u9577\u9014\u5947\u89C0\u6E2C\u7E6A\u8207\u8DE8\u6D0B\u5FEB\u904B\u3002",
+      "zh-CN": "\u6708\u51FA\u5E1D\u56FD\u6708\u4EAC\u8239\u5382\u7CBE\u9020\u7684\u53CC\u6845\u8FDC\u6D0B\u63A2\u9669\u8239\uFF0C\u8239\u8EAB\u4FEE\u957F\u7834\u6D6A\u8FC5\u6377\uFF0C\u6781\u64C5\u957F\u9014\u5947\u89C2\u6D4B\u7ED8\u4E0E\u8DE8\u6D0B\u5FEB\u8FD0\u3002",
+      en: "A sleek two-masted exploration caravel built in Tsukikyo\u2014blazing fast under open-sea winds and built for charting distant wonders."
+    },
+    maxHp: 190,
+    cargoCap: 24,
+    crewCap: 2,
+    baseSpeed: 104,
+    cannonsPerSide: 3,
+    dmgReduction: 0.06,
+    cost: 520,
+    turnBonus: 0.18,
+    masts: 2,
+    cabinSlots: 2
   },
   junk: {
     id: "junk",
@@ -320,7 +2171,54 @@ var SHIP_CLASSES = {
     dmgReduction: 0.08,
     cost: 800,
     turnBonus: 0,
-    masts: 3
+    masts: 3,
+    cabinSlots: 2
+  },
+  brigantine: {
+    id: "brigantine",
+    name: {
+      "zh-TW": "\u9ED1\u6F6E\u96D9\u6845\u7375\u8266",
+      "zh-CN": "\u9ED1\u6F6E\u53CC\u6845\u730E\u8230",
+      en: "Blacktide Brigantine"
+    },
+    blurb: {
+      "zh-TW": "\u9ED1\u6F6E\u4E4B\u6E2F\u6D77\u76DC\u738B\u76DF\u937E\u611B\u7684\u9AD8\u901F\u63A0\u596A\u96D9\u6845\u6230\u8266\uFF0C\u517C\u5177\u8FC5\u731B\u8FFD\u64CA\u822A\u901F\u3001\u56DB\u5E2D\u6C34\u624B\u7DE8\u5236\u8207\u4E94\u9580\u91CD\u8237\u7832\u3002",
+      "zh-CN": "\u9ED1\u6F6E\u4E4B\u6E2F\u6D77\u76D7\u738B\u76DF\u949F\u7231\u7684\u9AD8\u901F\u63A0\u593A\u53CC\u6845\u6218\u8230\uFF0C\u517C\u5177\u8FC5\u731B\u8FFD\u51FB\u822A\u901F\u3001\u56DB\u5E2D\u6C34\u624B\u7F16\u5236\u4E0E\u4E94\u95E8\u91CD\u8237\u70AE\u3002",
+      en: "Favored raider of the Blacktide Pirate Kings\u2014combining pursuit-grade speed, a four-berth fighting crew, and five-gun broadsides."
+    },
+    maxHp: 270,
+    cargoCap: 20,
+    crewCap: 4,
+    baseSpeed: 102,
+    cannonsPerSide: 5,
+    dmgReduction: 0.1,
+    cost: 1150,
+    turnBonus: 0.1,
+    masts: 2,
+    cabinSlots: 3
+  },
+  merchant_galleon: {
+    id: "merchant_galleon",
+    name: {
+      "zh-TW": "\u91D1\u9F0E\u842C\u5546\u5DE8\u8F2A",
+      "zh-CN": "\u91D1\u9F0E\u4E07\u5546\u5DE8\u8F6E",
+      en: "Jinding Grand Galleon"
+    },
+    blurb: {
+      "zh-TW": "\u5546\u696D\u5171\u548C\u91D1\u9F0E\u7E3D\u5546\u6703\u5C08\u9020\u7684\u4E09\u6845\u8D85\u5927\u5BB9\u91CF\u5546\u904B\u5DE8\u8F2A\uFF0C\u6EFF\u8F09\u4E94\u5341\u516D\u8259\u73CD\u8CA8\u6A6B\u884C\u56DB\u570B\u5546\u8DEF\u3002",
+      "zh-CN": "\u5546\u4E1A\u5171\u548C\u91D1\u9F0E\u603B\u5546\u4F1A\u4E13\u9020\u7684\u4E09\u6845\u8D85\u5927\u5BB9\u91CF\u5546\u8FD0\u5DE8\u8F6E\uFF0C\u6EE1\u8F7D\u4E94\u5341\u516D\u8231\u73CD\u8D27\u6A2A\u884C\u56DB\u56FD\u5546\u8DEF\u3002",
+      en: "A towering three-masted Republic merchantman engineered for massive 56-unit cargo hauls across the Four Kingdoms."
+    },
+    maxHp: 310,
+    cargoCap: 56,
+    crewCap: 3,
+    baseSpeed: 82,
+    cannonsPerSide: 3,
+    dmgReduction: 0.12,
+    cost: 1400,
+    turnBonus: -0.06,
+    masts: 3,
+    cabinSlots: 3
   },
   ironclad: {
     id: "ironclad",
@@ -342,7 +2240,31 @@ var SHIP_CLASSES = {
     dmgReduction: 0.2,
     cost: 1600,
     turnBonus: -0.08,
-    masts: 2
+    masts: 2,
+    cabinSlots: 3
+  },
+  crimson_frigate: {
+    id: "crimson_frigate",
+    name: {
+      "zh-TW": "\u6625\u96E8\u8D64\u7130\u7832\u8266",
+      "zh-CN": "\u6625\u96E8\u8D64\u7130\u70AE\u8230",
+      en: "Spring-Rain Fire Frigate"
+    },
+    blurb: {
+      "zh-TW": "\u9577\u5CF0\u6C11\u570B\u6625\u96E8\u5DE5\u574A\u8207\u9739\u9742\u5802\u806F\u624B\u6253\u9020\u7684\u6731\u6F06\u4E09\u6845\u4E3B\u529B\u7832\u8266\uFF0C\u516D\u9580\u706B\u7832\u9F4A\u9CF4\u5982\u8D64\u7130\u50BE\u6D77\u3002",
+      "zh-CN": "\u957F\u5CF0\u6C11\u56FD\u6625\u96E8\u5DE5\u574A\u4E0E\u9739\u96F3\u5802\u8054\u624B\u6253\u9020\u7684\u6731\u6F06\u4E09\u6845\u4E3B\u529B\u70AE\u8230\uFF0C\u516D\u95E8\u706B\u70AE\u9F50\u9E23\u5982\u8D64\u7130\u503E\u6D77\u3002",
+      en: "A crimson-lacquered three-masted warship forged by Chunyu artificers and Thunderbolt Hall, unleashing scorching six-gun salvos."
+    },
+    maxHp: 360,
+    cargoCap: 26,
+    crewCap: 4,
+    baseSpeed: 96,
+    cannonsPerSide: 6,
+    dmgReduction: 0.16,
+    cost: 2200,
+    turnBonus: 0.02,
+    masts: 3,
+    cabinSlots: 3
   },
   treasure: {
     id: "treasure",
@@ -364,9 +2286,174 @@ var SHIP_CLASSES = {
     dmgReduction: 0.14,
     cost: 3e3,
     turnBonus: -0.05,
-    masts: 4
+    masts: 4,
+    cabinSlots: 4
+  },
+  dragon_dreadnought: {
+    id: "dragon_dreadnought",
+    name: {
+      "zh-TW": "\u9806\u5929\u56DB\u6D77\u9F8D\u738B\u65D7\u8266",
+      "zh-CN": "\u987A\u5929\u56DB\u6D77\u9F99\u738B\u65D7\u8230",
+      en: "Imperial Dragon Dreadnought"
+    },
+    blurb: {
+      "zh-TW": "\u9806\u5929\u738B\u671D\u9752\u5DDE\u7687\u5BB6\u8239\u5EE0\u50BE\u8209\u570B\u4E4B\u529B\u7763\u9020\u7684\u7D42\u6975\u56DB\u6845\u9F8D\u9996\u7121\u754F\u8266\uFF0C\u7384\u9435\u91CD\u7532\u3001\u4E03\u9580\u93AE\u6D77\u91CD\u7832\u8207\u56DB\u5EA7\u6539\u88DD\u8239\u8259\u5A01\u58D3\u842C\u6D0B\u3002",
+      "zh-CN": "\u987A\u5929\u738B\u671D\u9752\u5DDE\u7687\u5BB6\u8239\u5382\u503E\u4E3E\u56FD\u4E4B\u529B\u7763\u9020\u7684\u7EC8\u6781\u56DB\u6845\u9F99\u9996\u65E0\u754F\u8230\uFF0C\u7384\u94C1\u91CD\u7532\u3001\u4E03\u95E8\u9547\u6D77\u91CD\u70AE\u4E0E\u56DB\u5EA7\u6539\u88C5\u8239\u8231\u5A01\u538B\u4E07\u6D0B\u3002",
+      en: "Supreme four-masted flagship of the Shuntian Imperial Navy\u2014black-iron plating, seven-gun broadsides, five crew berths, and four customizable cabins."
+    },
+    maxHp: 520,
+    cargoCap: 38,
+    crewCap: 5,
+    baseSpeed: 98,
+    cannonsPerSide: 7,
+    dmgReduction: 0.26,
+    cost: 4500,
+    turnBonus: -0.04,
+    masts: 4,
+    cabinSlots: 4
   }
 };
+var CABIN_DEFS = {
+  cargo_hold: {
+    id: "cargo_hold",
+    icon: "\u{1F4E6}",
+    cost: 120,
+    name: {
+      "zh-TW": "\u64F4\u5145\u8CA8\u8259",
+      "zh-CN": "\u6269\u5145\u8D27\u8231",
+      en: "Expanded Cargo Hold"
+    },
+    desc: {
+      "zh-TW": "\u52A0\u8A2D\u96D9\u5C64\u9632\u6F6E\u9694\u8259\u8207\u540A\u8CA8\u7D5E\u76E4\uFF0C\u5927\u5E45\u64F4\u5145\u9060\u6D0B\u5546\u904B\u8F09\u8CA8\u91CF\u3002",
+      "zh-CN": "\u52A0\u8BBE\u53CC\u5C42\u9632\u6F6E\u9694\u8231\u4E0E\u540A\u8D27\u7EDE\u76D8\uFF0C\u5927\u5E45\u6269\u5145\u8FDC\u6D0B\u5546\u8FD0\u8F7D\u8D27\u91CF\u3002",
+      en: "Reinforced double-decked dry holds and cargo winches that expand trade capacity."
+    },
+    perkLabel: {
+      "zh-TW": "\u8CA8\u8259\u4E0A\u9650 +10",
+      "zh-CN": "\u8D27\u8231\u4E0A\u9650 +10",
+      en: "+10 Cargo Capacity"
+    },
+    cargoBonus: 10
+  },
+  gun_deck: {
+    id: "gun_deck",
+    icon: "\u{1F4A5}",
+    cost: 120,
+    name: {
+      "zh-TW": "\u91CD\u7832\u7532\u677F",
+      "zh-CN": "\u91CD\u70AE\u7532\u677F",
+      en: "Reinforced Gun Deck"
+    },
+    desc: {
+      "zh-TW": "\u6539\u88DD\u5929\u5DE5\u6ED1\u8ECC\u7832\u5EA7\u8207\u9632\u6F6E\u706B\u85E5\u5EAB\uFF0C\u63D0\u5347\u8237\u5074\u9F4A\u5C04\u5A01\u529B\u8207\u88DD\u586B\u6548\u7387\u3002",
+      "zh-CN": "\u6539\u88C5\u5929\u5DE5\u6ED1\u8F68\u70AE\u5EA7\u4E0E\u9632\u6F6E\u706B\u836F\u5E93\uFF0C\u63D0\u5347\u8237\u4FA7\u9F50\u5C04\u5A01\u529B\u4E0E\u88C5\u586B\u6548\u7387\u3002",
+      en: "Precision recoil rails and dry powder magazines boosting cannon damage and reload speed."
+    },
+    perkLabel: {
+      "zh-TW": "\u706B\u7832\u50B7\u5BB3 +12%\u30FB\u88DD\u586B\u901F\u5EA6 +8%",
+      "zh-CN": "\u706B\u70AE\u4F24\u5BB3 +12%\u30FB\u88C5\u586B\u901F\u5EA6 +8%",
+      en: "+12% Cannon DMG \xB7 +8% Reload Speed"
+    },
+    cannonDmgBonus: 0.12,
+    reloadBonus: 0.08
+  },
+  crew_quarters: {
+    id: "crew_quarters",
+    icon: "\u{1F6CF}\uFE0F",
+    cost: 120,
+    name: {
+      "zh-TW": "\u6C34\u624B\u8D77\u5C45\u8259",
+      "zh-CN": "\u6C34\u624B\u8D77\u5C45\u8231",
+      en: "Expanded Crew Quarters"
+    },
+    desc: {
+      "zh-TW": "\u589E\u5EFA\u540A\u5E8A\u8259\u623F\u8207\u63A5\u8237\u6230\u5099\u67B6\uFF0C\u64F4\u7DE8\u6C34\u624B\u5E2D\u6B21\u4E26\u63D0\u5347\u6230\u5834\u641C\u522E\u6536\u76CA\u3002",
+      "zh-CN": "\u589E\u5EFA\u540A\u5E8A\u8231\u623F\u4E0E\u63A5\u8237\u6218\u5907\u67B6\uFF0C\u6269\u7F16\u6C34\u624B\u5E2D\u6B21\u5E76\u63D0\u5347\u6218\u573A\u641C\u522E\u6536\u76CA\u3002",
+      en: "Additional hammocks and boarding lockers adding a crew berth and richer battle plunder."
+    },
+    perkLabel: {
+      "zh-TW": "\u6C34\u624B\u4E0A\u9650 +1\u30FB\u52AB\u63A0\u6253\u6488 +15%",
+      "zh-CN": "\u6C34\u624B\u4E0A\u9650 +1\u30FB\u52AB\u63A0\u6253\u635E +15%",
+      en: "+1 Crew Cap \xB7 +15% Plunder & Salvage"
+    },
+    crewCapBonus: 1,
+    plunderBonus: 0.15
+  },
+  armor_bulkhead: {
+    id: "armor_bulkhead",
+    icon: "\u{1F6E1}\uFE0F",
+    cost: 120,
+    name: {
+      "zh-TW": "\u7384\u9435\u88DD\u7532\u9694\u8259",
+      "zh-CN": "\u7384\u94C1\u88C5\u7532\u9694\u8231",
+      en: "Armored Bulkhead"
+    },
+    desc: {
+      "zh-TW": "\u4EE5\u91DC\u5C71\u7384\u9435\u808B\u9AA8\u52A0\u56FA\u6C34\u5BC6\u9694\u8259\uFF0C\u986F\u8457\u63D0\u9AD8\u8239\u9AD4\u8010\u4E45\u4E26\u5438\u6536\u7832\u706B\u885D\u64CA\u3002",
+      "zh-CN": "\u4EE5\u91DC\u5C71\u7384\u94C1\u808B\u9AA8\u52A0\u56FA\u6C34\u5BC6\u9694\u8231\uFF0C\u663E\u8457\u63D0\u9AD8\u8239\u4F53\u8010\u4E45\u5E76\u5438\u6536\u70AE\u706B\u51B2\u51FB\u3002",
+      en: "Black-iron watertight ribs reinforcing hull integrity and blunting incoming broadsides."
+    },
+    perkLabel: {
+      "zh-TW": "\u8010\u4E45\u4E0A\u9650 +35\u30FB\u6E1B\u50B7 +6%",
+      "zh-CN": "\u8010\u4E45\u4E0A\u9650 +35\u30FB\u51CF\u4F24 +6%",
+      en: "+35 Max Hull HP \xB7 +6% DMG Reduction"
+    },
+    maxHpBonus: 35,
+    dmgReduction: 0.06
+  },
+  infirmary: {
+    id: "infirmary",
+    icon: "\u{1F3E5}",
+    cost: 120,
+    name: {
+      "zh-TW": "\u91AB\u52D9\u640D\u7BA1\u8259",
+      "zh-CN": "\u533B\u52A1\u635F\u7BA1\u8231",
+      en: "Ship Infirmary & Damage Control"
+    },
+    desc: {
+      "zh-TW": "\u914D\u5099\u9748\u85E5\u6750\u5EAB\u8207\u640D\u7BA1\u6728\u5DE5\u574A\uFF0C\u822A\u884C\u6642\u6301\u7E8C\u4FEE\u88DC\u8239\u9AD4\u4E26\u5F37\u5316\u7DCA\u6025\u6436\u4FEE\u6548\u679C\u3002",
+      "zh-CN": "\u914D\u5907\u7075\u836F\u6750\u5E93\u4E0E\u635F\u7BA1\u6728\u5DE5\u574A\uFF0C\u822A\u884C\u65F6\u6301\u7EED\u4FEE\u8865\u8239\u4F53\u5E76\u5F3A\u5316\u7D27\u6025\u62A2\u4FEE\u6548\u679C\u3002",
+      en: "Apothecary stores and shipwright benches providing steady hull regen and stronger Brace repairs."
+    },
+    perkLabel: {
+      "zh-TW": "\u81EA\u7652 +2.5 HP/\u79D2\u30FB\u6436\u4FEE\u56DE\u5FA9 +18%",
+      "zh-CN": "\u81EA\u6108 +2.5 HP/\u79D2\u30FB\u62A2\u4FEE\u56DE\u590D +18%",
+      en: "+2.5 HP/s Regen \xB7 +18% Brace Heal"
+    },
+    regenPerSec: 2.5,
+    braceHealBonus: 0.18
+  },
+  crows_nest: {
+    id: "crows_nest",
+    icon: "\u{1F52D}",
+    cost: 120,
+    name: {
+      "zh-TW": "\u77AD\u671B\u89C0\u98A8\u53F0",
+      "zh-CN": "\u77AD\u671B\u89C2\u98CE\u53F0",
+      en: "Crow's Nest Observatory"
+    },
+    desc: {
+      "zh-TW": "\u9AD8\u8073\u6845\u9802\u89C0\u98A8\u6E2C\u6D41\u53F0\uFF0C\u52A9\u8235\u624B\u6436\u4F54\u9806\u98A8\u4E26\u5927\u5E45\u7E2E\u77ED\u9580\u6D3E\u7D55\u5B78\u51B7\u537B\u3002",
+      "zh-CN": "\u9AD8\u8038\u6845\u9876\u89C2\u98CE\u6D4B\u6D41\u53F0\uFF0C\u52A9\u8235\u624B\u62A2\u5360\u987A\u98CE\u5E76\u5927\u5E45\u7F29\u77ED\u95E8\u6D3E\u7EDD\u5B66\u51B7\u5374\u3002",
+      en: "High-mast wind lookout that boosts sailing speed and hastens sect skill cooldowns."
+    },
+    perkLabel: {
+      "zh-TW": "\u822A\u901F +8%\u30FB\u7D55\u5B78\u51B7\u537B -10%",
+      "zh-CN": "\u822A\u901F +8%\u30FB\u7EDD\u5B66\u51B7\u5374 -10%",
+      en: "+8% Speed \xB7 -10% Skill Cooldown"
+    },
+    speedBonus: 0.08,
+    skillCdBonus: 0.1
+  }
+};
+var CABIN_LIST = [
+  CABIN_DEFS.cargo_hold,
+  CABIN_DEFS.gun_deck,
+  CABIN_DEFS.crew_quarters,
+  CABIN_DEFS.armor_bulkhead,
+  CABIN_DEFS.infirmary,
+  CABIN_DEFS.crows_nest
+];
 var CREW_DEFS = {
   sailor: {
     id: "sailor",
@@ -452,7 +2539,136 @@ var CREW_LIST = [
   CREW_DEFS.veteran,
   CREW_DEFS.pcrew
 ];
-var MAX_ESCORTS = 2;
+var FIGUREHEAD_DEFS = {
+  golden_tripod: {
+    id: "golden_tripod",
+    icon: "\u{1FA99}",
+    costSilver: 220,
+    costCores: 0,
+    accentColor: 16765530,
+    name: {
+      "zh-TW": "\u91D1\u9F0E\u62DB\u8CA1\u5C0A\u50CF",
+      "zh-CN": "\u91D1\u9F0E\u62DB\u8D22\u5C0A\u50CF",
+      en: "Golden Tripod Fortune Figurehead"
+    },
+    desc: {
+      "zh-TW": "\u91D1\u9F0E\u5CF6\u9322\u80FD\u901A\u795E\u6D3E\u9444\u9020\u7684\u938F\u91D1\u4E09\u8DB3\u5BF6\u9F0E\u8239\u9996\u50CF\uFF0C\u6240\u7D93\u6E2F\u5E02\u5546\u8CC8\u96F2\u96C6\uFF0C\u6C89\u8239\u6697\u8259\u4EA6\u96E3\u9003\u5176\u62DB\u8CA1\u9748\u97FB\u3002",
+      "zh-CN": "\u91D1\u9F0E\u5C9B\u94B1\u80FD\u901A\u795E\u6D3E\u94F8\u9020\u7684\u938F\u91D1\u4E09\u8DB3\u5B9D\u9F0E\u8239\u9996\u50CF\uFF0C\u6240\u7ECF\u6E2F\u5E02\u5546\u8D3E\u4E91\u96C6\uFF0C\u6C89\u8239\u6697\u8231\u4EA6\u96BE\u9003\u5176\u62DB\u8D22\u7075\u97F5\u3002",
+      en: "A gilded three-legged tripod forged by Jinding\u2019s Coin-Transcendent Sect\u2014drawing top market bids and gleaming plunder from every wave."
+    },
+    perkLabel: {
+      "zh-TW": "\u8CE3\u8CA8\u6536\u76CA +12%\u30FB\u6253\u6488\u52AB\u63A0 +20%",
+      "zh-CN": "\u5356\u8D27\u6536\u76CA +12%\u30FB\u6253\u635E\u52AB\u63A0 +20%",
+      en: "+12% Trade Sell Price \xB7 +20% Plunder & Salvage"
+    },
+    tradeSellBonus: 0.12,
+    plunderBonus: 0.2
+  },
+  azure_dragon: {
+    id: "azure_dragon",
+    icon: "\u{1F409}",
+    costSilver: 380,
+    costCores: 0,
+    accentColor: 3462041,
+    name: {
+      "zh-TW": "\u9806\u5929\u9752\u9F8D\u9996\u50CF",
+      "zh-CN": "\u987A\u5929\u9752\u9F99\u9996\u50CF",
+      en: "Shuntian Azure Dragon Figurehead"
+    },
+    desc: {
+      "zh-TW": "\u9806\u5929\u738B\u671D\u9752\u5DDE\u8239\u5EE0\u5FA1\u96D5\u7684\u78A7\u9C57\u9752\u9F8D\u824F\u50CF\uFF0C\u9F8D\u9B1A\u5206\u6D6A\u3001\u9F8D\u76EE\u7834\u98A8\uFF0C\u4EE4\u65D7\u8266\u5288\u6CE2\u75BE\u99B3\u4E14\u8F49\u8235\u5982\u6E38\u9F8D\u3002",
+      "zh-CN": "\u987A\u5929\u738B\u671D\u9752\u5DDE\u8239\u5382\u5FA1\u96D5\u7684\u78A7\u9CDE\u9752\u9F99\u824F\u50CF\uFF0C\u9F99\u987B\u5206\u6D6A\u3001\u9F99\u76EE\u7834\u98CE\uFF0C\u4EE4\u65D7\u8230\u5288\u6CE2\u75BE\u9A70\u4E14\u8F6C\u8235\u5982\u6E38\u9F99\u3002",
+      en: "An imperial jade-scaled dragon prow carved at Qingzhou Shipyard, parting crosswinds for blistering speed and nimble helm turns."
+    },
+    perkLabel: {
+      "zh-TW": "\u822A\u901F +12%\u30FB\u8F49\u5411 +15%",
+      "zh-CN": "\u822A\u901F +12%\u30FB\u8F6C\u5411 +15%",
+      en: "+12% Sailing Speed \xB7 +15% Turn Rate"
+    },
+    speedBonus: 0.12,
+    turnBonus: 0.15
+  },
+  sakura_phoenix: {
+    id: "sakura_phoenix",
+    icon: "\u{1F525}",
+    costSilver: 420,
+    costCores: 0,
+    accentColor: 16739146,
+    name: {
+      "zh-TW": "\u6708\u51FA\u6731\u96C0\u9CF3\u9996\u50CF",
+      "zh-CN": "\u6708\u51FA\u6731\u96C0\u51E4\u9996\u50CF",
+      en: "Moonrise Sakura Phoenix Figurehead"
+    },
+    desc: {
+      "zh-TW": "\u6708\u51FA\u5E1D\u570B\u6708\u4EAC\u540D\u5320\u4EE5\u8D64\u9285\u6AFB\u6F06\u9444\u6210\u7684\u5C55\u7FFC\u6731\u96C0\u9996\u50CF\uFF0C\u71BE\u7FBD\u6620\u7D05\u8237\u5074\u7832\u9580\uFF0C\u6FC0\u767C\u731B\u70C8\u9F4A\u5C04\u8207\u75BE\u901F\u88DD\u586B\u3002",
+      "zh-CN": "\u6708\u51FA\u5E1D\u56FD\u6708\u4EAC\u540D\u5320\u4EE5\u8D64\u94DC\u6A31\u6F06\u94F8\u6210\u7684\u5C55\u7FFC\u6731\u96C0\u9996\u50CF\uFF0C\u70BD\u7FBD\u6620\u7EA2\u8237\u4FA7\u70AE\u95E8\uFF0C\u6FC0\u53D1\u731B\u70C8\u9F50\u5C04\u4E0E\u75BE\u901F\u88C5\u586B\u3002",
+      en: "A crimson-lacquered phoenix prow wrought in Tsukikyo, igniting broadside gunnery with scorching damage and rapid reloads."
+    },
+    perkLabel: {
+      "zh-TW": "\u706B\u7832\u50B7\u5BB3 +16%\u30FB\u88DD\u586B\u901F\u5EA6 +12%",
+      "zh-CN": "\u706B\u70AE\u4F24\u5BB3 +16%\u30FB\u88C5\u586B\u901F\u5EA6 +12%",
+      en: "+16% Cannon Damage \xB7 +12% Reload Speed"
+    },
+    cannonDmgBonus: 0.16,
+    reloadBonus: 0.12
+  },
+  jade_qilin: {
+    id: "jade_qilin",
+    icon: "\u{1F98C}",
+    costSilver: 480,
+    costCores: 1,
+    accentColor: 6222550,
+    name: {
+      "zh-TW": "\u6625\u96E8\u93AE\u6D77\u9E92\u9E9F\u50CF",
+      "zh-CN": "\u6625\u96E8\u9547\u6D77\u9E92\u9E9F\u50CF",
+      en: "Chunyu Jade Qilin Figurehead"
+    },
+    desc: {
+      "zh-TW": "\u9577\u5CF0\u6C11\u570B\u6625\u96E8\u5DE5\u574A\u5D4C\u4EE5\u7D14\u5316\u5996\u6838\u9748\u7389\u96D5\u6210\u7684\u78A7\u7389\u9E92\u9E9F\u50CF\uFF0C\u9748\u6C23\u6F64\u6FA4\u9F8D\u9AA8\uFF0C\u5927\u5E45\u589E\u539A\u8239\u9AD4\u4E26\u65BC\u822A\u884C\u9593\u81EA\u7652\u640D\u50B7\u3002",
+      "zh-CN": "\u957F\u5CF0\u6C11\u56FD\u6625\u96E8\u5DE5\u574A\u5D4C\u4EE5\u7EAF\u5316\u5996\u6838\u7075\u7389\u96D5\u6210\u7684\u78A7\u7389\u9E92\u9E9F\u50CF\uFF0C\u7075\u6C14\u6DA6\u6CFD\u9F99\u9AA8\uFF0C\u5927\u5E45\u589E\u539A\u8239\u4F53\u5E76\u4E8E\u822A\u884C\u95F4\u81EA\u6108\u635F\u4F24\u3002",
+      en: "A spirit-jade Qilin prow inlaid with a purified Demon Core in Chunyu, reinforcing the keel and steadily regenerating hull integrity at sea."
+    },
+    perkLabel: {
+      "zh-TW": "\u8010\u4E45\u4E0A\u9650 +45\u30FB\u812B\u706B\u81EA\u7652 +3 HP/\u79D2",
+      "zh-CN": "\u8010\u4E45\u4E0A\u9650 +45\u30FB\u8131\u706B\u81EA\u6108 +3 HP/\u79D2",
+      en: "+45 Max Hull HP \xB7 +3 HP/s Passive Regen"
+    },
+    maxHpBonus: 45,
+    regenPerSec: 3
+  },
+  boreal_leviathan: {
+    id: "boreal_leviathan",
+    icon: "\u2744\uFE0F",
+    costSilver: 650,
+    costCores: 2,
+    accentColor: 6809849,
+    name: {
+      "zh-TW": "\u5317\u6E9F\u7384\u9F8D\u93AE\u5996\u50CF",
+      "zh-CN": "\u5317\u6E9F\u7384\u9F99\u9547\u5996\u50CF",
+      en: "Boreal Leviathan Ward Figurehead"
+    },
+    desc: {
+      "zh-TW": "\u9756\u5317\u56DB\u570B\u806F\u9632\u4EE5\u96D9\u679A\u5BD2\u5317\u5996\u6838\u8207\u7384\u9435\u5408\u9444\u7684\u93AE\u6D77\u7384\u9F8D\u9996\u50CF\uFF0C\u5BD2\u971C\u7D50\u754C\u5E87\u8B77\u8239\u8EAB\uFF0C\u5C08\u7834\u5317\u6E9F\u5996\u8266\u8207\u50B3\u5947\u5DE8\u7378\u4E4B\u9C57\u7532\u3002",
+      "zh-CN": "\u9756\u5317\u56DB\u56FD\u8054\u9632\u4EE5\u53CC\u679A\u5BD2\u5317\u5996\u6838\u4E0E\u7384\u94C1\u5408\u94F8\u7684\u9547\u6D77\u7384\u9F99\u9996\u50CF\uFF0C\u5BD2\u971C\u7ED3\u754C\u5E87\u62A4\u8239\u8EAB\uFF0C\u4E13\u7834\u5317\u6E9F\u5996\u8230\u4E0E\u4F20\u5947\u5DE8\u517D\u4E4B\u9CDE\u7532\u3002",
+      en: "Forged by the Jingbei Coalition from black iron and twin Demon Cores\u2014warding off incoming fire while shattering demon warships and sea bosses."
+    },
+    perkLabel: {
+      "zh-TW": "\u5C0D\u5996\u8266\u8207\u9996\u9818\u50B7\u5BB3 +22%\u30FB\u6E1B\u50B7 +15%",
+      "zh-CN": "\u5BF9\u5996\u8230\u4E0E\u9996\u9886\u4F24\u5BB3 +22%\u30FB\u51CF\u4F24 +15%",
+      en: "+22% Boss & Demon Damage \xB7 +15% Damage Reduction"
+    },
+    bossDmgBonus: 0.22,
+    dmgReduction: 0.15
+  }
+};
+var FIGUREHEAD_LIST = [
+  FIGUREHEAD_DEFS.golden_tripod,
+  FIGUREHEAD_DEFS.azure_dragon,
+  FIGUREHEAD_DEFS.sakura_phoenix,
+  FIGUREHEAD_DEFS.jade_qilin,
+  FIGUREHEAD_DEFS.boreal_leviathan
+];
+var MAX_ESCORTS = 3;
 var ESCORT_DEFS = {
   trade_escort: {
     id: "trade_escort",
@@ -487,11 +2703,72 @@ var ESCORT_DEFS = {
     cargoBonus: 6,
     cannonDmg: 26,
     fireInterval: 3.2
+  },
+  fast_clipper: {
+    id: "fast_clipper",
+    name: {
+      "zh-TW": "\u75BE\u98A8\u65A5\u5019\u98DB\u5E06",
+      "zh-CN": "\u75BE\u98CE\u65A5\u5019\u98DE\u5E06",
+      en: "Swift Clipper Escort"
+    },
+    desc: {
+      "zh-TW": "\u8F15\u6377\u65A5\u5019\u98DB\u5E06\u9818\u822A\uFF0C\u8266\u968A\u822A\u901F +8%\u3001\u8259\u5BB9 +10\uFF0C\u9060\u8DDD\u6E38\u64CA\u63A9\u8B77",
+      "zh-CN": "\u8F7B\u6377\u65A5\u5019\u98DE\u5E06\u9886\u822A\uFF0C\u8230\u961F\u822A\u901F +8%\u3001\u8231\u5BB9 +10\uFF0C\u8FDC\u8DDD\u6E38\u51FB\u63A9\u62A4",
+      en: "Fleet speed +8%, +10 cargo hold & long-range skirmish cover"
+    },
+    cost: 480,
+    cargoBonus: 10,
+    cannonDmg: 10,
+    fireInterval: 4.5,
+    range: 220,
+    speedBonus: 0.08
+  },
+  fire_frigate: {
+    id: "fire_frigate",
+    name: {
+      "zh-TW": "\u6625\u96E8\u706B\u6CB9\u7832\u8266",
+      "zh-CN": "\u6625\u96E8\u706B\u6CB9\u70AE\u8230",
+      en: "Fire-Shot Frigate Escort"
+    },
+    desc: {
+      "zh-TW": "\u6EFF\u8F09\u6625\u96E8\u6A13\u731B\u706B\u6CB9\u5F48\uFF0C\u9060\u8DDD\u81EA\u52D5\u9F4A\u5C04\u9EDE\u71C3\u6575\u8266\uFF0C\u8259\u5BB9 +6",
+      "zh-CN": "\u6EE1\u8F7D\u6625\u96E8\u697C\u731B\u706B\u6CB9\u5F39\uFF0C\u8FDC\u8DDD\u81EA\u52A8\u9F50\u5C04\u70B9\u71C3\u654C\u8230\uFF0C\u8231\u5BB9 +6",
+      en: "Auto-fires incendiary fire-shot volleys up to 280m (+6 hold)"
+    },
+    cost: 680,
+    cargoBonus: 6,
+    cannonDmg: 26,
+    fireInterval: 3.4,
+    range: 280,
+    inflictsBurnSec: 3.5
+  },
+  iron_bastion: {
+    id: "iron_bastion",
+    name: {
+      "zh-TW": "\u9756\u5317\u9435\u7532\u8B77\u885B\u8266",
+      "zh-CN": "\u9756\u5317\u94C1\u7532\u62A4\u536B\u8230",
+      en: "Ironclad Bastion Escort"
+    },
+    desc: {
+      "zh-TW": "\u91CD\u7532\u9435\u8266\u8B77\u885B\u5074\u7FFC\uFF0C\u8266\u968A\u8010\u4E45 +60\u3001\u6E1B\u50B7 +8%\u3001\u8259\u5BB9 +8",
+      "zh-CN": "\u91CD\u7532\u94C1\u8230\u62A4\u536B\u4FA7\u7FFC\uFF0C\u8230\u961F\u8010\u4E45 +60\u3001\u51CF\u4F24 +8%\u3001\u8231\u5BB9 +8",
+      en: "Fleet Max HP +60, incoming DMG -8%, +8 cargo hold & heavy broadsides"
+    },
+    cost: 760,
+    cargoBonus: 8,
+    cannonDmg: 24,
+    fireInterval: 3.6,
+    range: 260,
+    maxHpBonus: 60,
+    dmgReduction: 0.08
   }
 };
 var ESCORT_LIST = [
   ESCORT_DEFS.trade_escort,
-  ESCORT_DEFS.war_escort
+  ESCORT_DEFS.war_escort,
+  ESCORT_DEFS.fast_clipper,
+  ESCORT_DEFS.fire_frigate,
+  ESCORT_DEFS.iron_bastion
 ];
 var SECT_SKILLS = {
   wealth_aura: {
@@ -925,7 +3202,32 @@ function deterministicPortGoodVariance(portId, goodId) {
   }
   return 0.96 + hash / 10006 * 0.12;
 }
-function getPortBuyPrice(port2, goodId, rep = 0) {
+var MAX_PORT_INVEST_LEVEL = 5;
+var PORT_INVEST_COSTS = [150, 300, 520, 800, 1200];
+var PORT_INVEST_BUY_DISCOUNT_PER_LV = 0.04;
+var PORT_INVEST_SELL_BONUS_PER_LV = 0.03;
+var PORT_INVEST_DIVIDEND_PER_LV = 8;
+var PORT_INVEST_REP_REWARD = 25;
+var PORT_INVEST_NOTORIETY_REWARD = 15;
+function getNextPortInvestCost(currentLevel) {
+  const lv = Math.floor(currentLevel);
+  if (!Number.isFinite(lv) || lv < 0 || lv >= MAX_PORT_INVEST_LEVEL) {
+    return null;
+  }
+  return PORT_INVEST_COSTS[lv] ?? null;
+}
+function getTotalInvestLevels(investments) {
+  if (!investments) return 0;
+  let total = 0;
+  for (const raw of Object.values(investments)) {
+    const lv = Math.floor(Number(raw));
+    if (Number.isFinite(lv) && lv > 0) {
+      total += Math.min(MAX_PORT_INVEST_LEVEL, lv);
+    }
+  }
+  return total;
+}
+function getPortBuyPrice(port2, goodId, rep = 0, investLevel = 0) {
   const good = TRADE_GOODS[goodId];
   if (!good) return 999;
   let base;
@@ -937,7 +3239,9 @@ function getPortBuyPrice(port2, goodId, rep = 0) {
     const variance = deterministicPortGoodVariance(port2.id, goodId);
     base = good.basePrice * variance;
   }
-  const discount = getKingdomRank(rep).discountPct / 100;
+  const safeInvest = Math.max(0, Math.min(MAX_PORT_INVEST_LEVEL, Math.floor(investLevel)));
+  const rankDiscount = getKingdomRank(rep).discountPct / 100;
+  const discount = Math.min(0.5, rankDiscount + safeInvest * PORT_INVEST_BUY_DISCOUNT_PER_LV);
   return Math.max(1, Math.round(base * (1 - discount)));
 }
 var MARKET_EVENT_POOL = [
@@ -1008,7 +3312,7 @@ var MARKET_EVENT_POOL = [
     }
   }
 ];
-function getPortSellPrice(port2, goodId, hasWealthAura = false, marketEvent, rep = 0) {
+function getPortSellPrice(port2, goodId, hasWealthAura = false, marketEvent, rep = 0, officerSellBonus = 0, investLevel = 0) {
   const good = TRADE_GOODS[goodId];
   if (!good) return 1;
   let val;
@@ -1029,6 +3333,13 @@ function getPortSellPrice(port2, goodId, hasWealthAura = false, marketEvent, rep
   }
   const bonus = getKingdomRank(rep).bonusPct / 100;
   val *= 1 + bonus;
+  if (officerSellBonus > 0) {
+    val *= 1 + officerSellBonus;
+  }
+  const safeInvest = Math.max(0, Math.min(MAX_PORT_INVEST_LEVEL, Math.floor(investLevel)));
+  if (safeInvest > 0) {
+    val *= 1 + safeInvest * PORT_INVEST_SELL_BONUS_PER_LV;
+  }
   return Math.max(1, Math.round(val));
 }
 var SHIPYARD_PORT_IDS = /* @__PURE__ */ new Set([
@@ -3615,6 +5926,794 @@ var PORT_RUMORS = {
     }
   ]
 };
+var SEA_WONDERS = [
+  {
+    id: "wonder_golden_buoy",
+    kind: "golden_buoy",
+    name: {
+      "zh-TW": "\u91D1\u9F0E\u842C\u5546\u53E4\u71C8\u5854",
+      "zh-CN": "\u91D1\u9F0E\u4E07\u5546\u53E4\u706F\u5854",
+      en: "Ancient Golden-Tripod Sea Beacon"
+    },
+    region: {
+      "zh-TW": "\u5546\u696D\u5171\u548C\u30FB\u91D1\u9F0E\u6771\u5916\u6D77",
+      "zh-CN": "\u5546\u4E1A\u5171\u548C\u30FB\u91D1\u9F0E\u4E1C\u5916\u6D77",
+      en: "Merchant Republic \u2014 East Jinding Waters"
+    },
+    lore: {
+      "zh-TW": "\u5546\u696D\u5171\u548C\u7ACB\u570B\u521D\u5E74\u6240\u9444\u7684\u5DE8\u578B\u9752\u9285\u4E09\u8DB3\u9F0E\u71C8\u6A19\uFF0C\u9802\u7AEF\u9577\u660E\u7409\u7483\u706B\u70BA\u842C\u570B\u5546\u8239\u6307\u5F15\u91D1\u9F0E\u65B9\u5B54\u5167\u6D77\u7684\u6B78\u822A\u4E4B\u8DEF\u3002",
+      "zh-CN": "\u5546\u4E1A\u5171\u548C\u7ACB\u56FD\u521D\u5E74\u6240\u94F8\u7684\u5DE8\u578B\u9752\u94DC\u4E09\u8DB3\u9F0E\u706F\u6807\uFF0C\u9876\u7AEF\u957F\u660E\u7409\u7483\u706B\u4E3A\u4E07\u56FD\u5546\u8239\u6307\u5F15\u91D1\u9F0E\u65B9\u5B54\u5185\u6D77\u7684\u5F52\u822A\u4E4B\u8DEF\u3002",
+      en: "A colossal bronze tripod beacon forged at the dawn of the Merchant Republic; its undying amber flame guides ten thousand merchant sails toward Jinding\u2019s inner lagoon."
+    },
+    x: 1100,
+    z: -400,
+    discoveryRadius: 185,
+    rewardSilver: 140,
+    rewardNotoriety: 25,
+    accentColor: 16765530
+  },
+  {
+    id: "wonder_shuntian_arch",
+    kind: "shuntian_arch",
+    name: {
+      "zh-TW": "\u9806\u5929\u9F8D\u9580\u77F3\u95D5",
+      "zh-CN": "\u987A\u5929\u9F99\u95E8\u77F3\u9619",
+      en: "Dragon-Gate Sea Monolith"
+    },
+    region: {
+      "zh-TW": "\u9806\u5929\u738B\u671D\u30FB\u6771\u6D77\u6F15\u904B\u6C34\u9053",
+      "zh-CN": "\u987A\u5929\u738B\u671D\u30FB\u4E1C\u6D77\u6F15\u8FD0\u6C34\u9053",
+      en: "Shuntian Dynasty \u2014 Eastern Canal Sea-Lane"
+    },
+    lore: {
+      "zh-TW": "\u5169\u5EA7\u62D4\u6D77\u767E\u4E08\u7684\u76E4\u9F8D\u7384\u77F3\u5DE8\u95D5\uFF0C\u50B3\u8AAA\u9806\u5929\u958B\u570B\u6C34\u5E2B\u66FE\u65BC\u6B64\u796D\u6D77\u5B9A\u9F0E\uFF0C\u51E1\u7A7F\u95D5\u800C\u904E\u7684\u6F15\u8239\u7686\u5949\u70BA\u5F97\u5929\u5E87\u4F51\u3002",
+      "zh-CN": "\u4E24\u5EA7\u62D4\u6D77\u767E\u4E08\u7684\u76D8\u9F99\u7384\u77F3\u5DE8\u9619\uFF0C\u4F20\u8BF4\u987A\u5929\u5F00\u56FD\u6C34\u5E08\u66FE\u4E8E\u6B64\u796D\u6D77\u5B9A\u9F0E\uFF0C\u51E1\u7A7F\u9619\u800C\u8FC7\u7684\u6F15\u8239\u7686\u5949\u4E3A\u5F97\u5929\u5E87\u4F51\u3002",
+      en: "Twin dragon-carved basalt monoliths rising sheer from the waves where Shuntian\u2019s founding armada offered sea-sacrifices; grain barges passing beneath still sound bells for luck."
+    },
+    x: 2800,
+    z: -3400,
+    discoveryRadius: 185,
+    rewardSilver: 170,
+    rewardNotoriety: 30,
+    accentColor: 16762980
+  },
+  {
+    id: "wonder_jade_torii",
+    kind: "jade_torii",
+    name: {
+      "zh-TW": "\u6708\u51FA\u6C89\u6D77\u6731\u96C0\u9CE5\u5C45",
+      "zh-CN": "\u6708\u51FA\u6C89\u6D77\u6731\u96C0\u9E1F\u5C45",
+      en: "Sunken Vermilion Torii"
+    },
+    region: {
+      "zh-TW": "\u6708\u51FA\u5E1D\u570B\u30FB\u6708\u4EAC\u8FD1\u6D77",
+      "zh-CN": "\u6708\u51FA\u5E1D\u56FD\u30FB\u6708\u4EAC\u8FD1\u6D77",
+      en: "Moonrise Empire \u2014 Tsukikyo Outer Shoals"
+    },
+    lore: {
+      "zh-TW": "\u534A\u6D78\u65BC\u78A7\u6CE2\u4E4B\u4E2D\u7684\u53E4\u6731\u6F06\u9CE5\u5C45\u8207\u7389\u77F3\u71C8\u7C60\uFF0C\u6F6E\u6C50\u6F32\u843D\u9593\u6620\u51FA\u6731\u96C0\u7FBD\u5149\uFF0C\u70BA\u5F71\u6708\u6D3E\u8207\u6708\u4EAC\u6C34\u624B\u4E16\u4EE3\u656C\u5949\u7684\u6D77\u795E\u9580\u6249\u3002",
+      "zh-CN": "\u534A\u6D78\u4E8E\u78A7\u6CE2\u4E4B\u4E2D\u7684\u53E4\u6731\u6F06\u9E1F\u5C45\u4E0E\u7389\u77F3\u706F\u7B3C\uFF0C\u6F6E\u6C50\u6DA8\u843D\u95F4\u6620\u51FA\u6731\u96C0\u7FBD\u5149\uFF0C\u4E3A\u5F71\u6708\u6D3E\u4E0E\u6708\u4EAC\u6C34\u624B\u4E16\u4EE3\u656C\u5949\u7684\u6D77\u795E\u95E8\u6249\u3002",
+      en: "An ancient vermilion torii standing half-submerged amid jade tide-lanterns; Tsukikyo mariners and Shadow-Moon adepts revere it as the sea-gate of the Vermilion Bird."
+    },
+    x: 5186,
+    z: -386,
+    discoveryRadius: 185,
+    rewardSilver: 180,
+    rewardNotoriety: 32,
+    accentColor: 16736839
+  },
+  {
+    id: "wonder_frost_spire",
+    kind: "frost_spire",
+    name: {
+      "zh-TW": "\u5317\u6E9F\u7384\u51B0\u6975\u5149\u5854",
+      "zh-CN": "\u5317\u6E9F\u7384\u51B0\u6781\u5149\u5854",
+      en: "Boreal Aurora Frost Spire"
+    },
+    region: {
+      "zh-TW": "\u9756\u5317\u5BD2\u6D77\u30FB\u6975\u6DF5\u51B0\u7DDA",
+      "zh-CN": "\u9756\u5317\u5BD2\u6D77\u30FB\u6781\u6E0A\u51B0\u7EBF",
+      en: "Northern Coalition \u2014 Boreal Ice Frontier"
+    },
+    lore: {
+      "zh-TW": "\u77D7\u7ACB\u65BC\u5317\u6E9F\u5BD2\u6D41\u4E4B\u4E2D\u7684\u842C\u5E74\u7384\u51B0\u5C16\u5854\uFF0C\u5854\u5C16\u5E38\u5E74\u6298\u5C04\u9752\u85CD\u6975\u5149\uFF0C\u76F8\u50B3\u5167\u5C01\u53E4\u5996\u6B98\u6838\uFF0C\u9023\u9756\u5317\u806F\u8ECD\u4EA6\u5217\u70BA\u91CD\u96AA\u5947\u5883\u3002",
+      "zh-CN": "\u77D7\u7ACB\u4E8E\u5317\u6E9F\u5BD2\u6D41\u4E4B\u4E2D\u7684\u4E07\u5E74\u7384\u51B0\u5C16\u5854\uFF0C\u5854\u5C16\u5E38\u5E74\u6298\u5C04\u9752\u84DD\u6781\u5149\uFF0C\u76F8\u4F20\u5185\u5C01\u53E4\u5996\u6B8B\u6838\uFF0C\u8FDE\u9756\u5317\u8054\u519B\u4EA6\u5217\u4E3A\u91CD\u9669\u5947\u5883\u3002",
+      en: "An ageless spire of glacial crystal rising from the northern current, refracting cerulean auroras around a sealed demon core charted only by the boldest Coalition captains."
+    },
+    x: -2200,
+    z: -6800,
+    discoveryRadius: 190,
+    rewardSilver: 220,
+    rewardNotoriety: 40,
+    rewardDemonCores: 1,
+    accentColor: 6222591
+  },
+  {
+    id: "wonder_sunken_galleon",
+    kind: "sunken_galleon",
+    name: {
+      "zh-TW": "\u9ED1\u6F6E\u5E7D\u9748\u5BF6\u8239\u9AB8",
+      "zh-CN": "\u9ED1\u6F6E\u5E7D\u7075\u5B9D\u8239\u9AB8",
+      en: "Phantom Treasure Wreck"
+    },
+    region: {
+      "zh-TW": "\u9ED1\u6F6E\u6D77\u57DF\u30FB\u65B7\u9B42\u6697\u7901",
+      "zh-CN": "\u9ED1\u6F6E\u6D77\u57DF\u30FB\u65AD\u9B42\u6697\u7901",
+      en: "Blacktide Reaches \u2014 Soul-Severing Shoals"
+    },
+    lore: {
+      "zh-TW": "\u4E00\u8258\u659C\u63D2\u6697\u7901\u7684\u820A\u671D\u4E03\u6845\u5DE8\u578B\u5BF6\u8239\u6B98\u9AB8\uFF0C\u591C\u9727\u8D77\u6642\u8239\u9AA8\u6CDB\u8D77\u78A7\u7DA0\u78F7\u706B\uFF0C\u6D77\u76DC\u738B\u76DF\u76F8\u50B3\u5176\u8259\u5E95\u4ECD\u85CF\u8457\u5931\u843D\u7684\u56DB\u6D77\u9280\u7968\u3002",
+      "zh-CN": "\u4E00\u8258\u659C\u63D2\u6697\u7901\u7684\u65E7\u671D\u4E03\u6845\u5DE8\u578B\u5B9D\u8239\u6B8B\u9AB8\uFF0C\u591C\u96FE\u8D77\u65F6\u8239\u9AA8\u6CDB\u8D77\u78A7\u7EFF\u78F7\u706B\uFF0C\u6D77\u76D7\u738B\u76DF\u76F8\u4F20\u5176\u8231\u5E95\u4ECD\u85CF\u7740\u5931\u843D\u7684\u56DB\u6D77\u94F6\u7968\u3002",
+      en: "The tilted ribs of a seven-masted ancient treasure galleon glowing with emerald sea-fire in the mist; Blacktide corsairs swear lost imperial bullion still rests beneath her keel."
+    },
+    x: -5600,
+    z: 4800,
+    discoveryRadius: 185,
+    rewardSilver: 200,
+    rewardNotoriety: 36,
+    accentColor: 4126120
+  },
+  {
+    id: "wonder_coral_atoll",
+    kind: "coral_atoll",
+    name: {
+      "zh-TW": "\u6625\u96E8\u73CA\u745A\u7409\u7483\u7901",
+      "zh-CN": "\u6625\u96E8\u73CA\u745A\u7409\u7483\u7901",
+      en: "Luminous Coral Atoll"
+    },
+    region: {
+      "zh-TW": "\u9577\u5CF0\u6C11\u570B\u30FB\u6771\u5357\u6625\u96E8\u6696\u6D77",
+      "zh-CN": "\u957F\u5CF0\u6C11\u56FD\u30FB\u4E1C\u5357\u6625\u96E8\u6696\u6D77",
+      en: "Changfeng Republic \u2014 Southeast Warm Current"
+    },
+    lore: {
+      "zh-TW": "\u7531\u842C\u5E74\u7DCB\u7D05\u73CA\u745A\u8207\u591C\u5149\u8C9D\u85FB\u7E54\u5C31\u7684\u74B0\u72C0\u7409\u7483\u7901\u7FA4\uFF0C\u6D77\u6C34\u6F84\u6F88\u5982\u93E1\uFF0C\u76DB\u7522\u73CD\u7A00\u5357\u73E0\u8207\u5165\u85E5\u9748\u85FB\uFF0C\u88AB\u8B7D\u70BA\u5357\u6D0B\u6700\u7F8E\u5947\u666F\u3002",
+      "zh-CN": "\u7531\u4E07\u5E74\u7EEF\u7EA2\u73CA\u745A\u4E0E\u591C\u5149\u8D1D\u85FB\u7EC7\u5C31\u7684\u73AF\u72B6\u7409\u7483\u7901\u7FA4\uFF0C\u6D77\u6C34\u6F84\u6F88\u5982\u955C\uFF0C\u76DB\u4EA7\u73CD\u7A00\u5357\u73E0\u4E0E\u5165\u836F\u7075\u85FB\uFF0C\u88AB\u8A89\u4E3A\u5357\u6D0B\u6700\u7F8E\u5947\u666F\u3002",
+      en: "A ring of rose-crimson coral and bioluminescent reefs bathed in Changfeng\u2019s warm current\u2014famed across the southern seas for translucent waters and rare medicinal pearls."
+    },
+    x: 5200,
+    z: 5200,
+    discoveryRadius: 185,
+    rewardSilver: 180,
+    rewardNotoriety: 32,
+    accentColor: 16744118
+  },
+  {
+    id: "wonder_sword_pillar",
+    kind: "sword_pillar",
+    name: {
+      "zh-TW": "\u528D\u6F6E\u53E4\u528D\u585A",
+      "zh-CN": "\u5251\u6F6E\u53E4\u5251\u51A2",
+      en: "Ancient Sword-Tide Stele"
+    },
+    region: {
+      "zh-TW": "\u897F\u6D77\u6975\u6F6E\u30FB\u53E4\u528D\u6D77\u57DF",
+      "zh-CN": "\u897F\u6D77\u6781\u6F6E\u30FB\u53E4\u5251\u6D77\u57DF",
+      en: "Western Myriad Sea \u2014 Sword-Tide Expanse"
+    },
+    lore: {
+      "zh-TW": "\u5B64\u7ACB\u65BC\u72C2\u6FE4\u4E4B\u4E2D\u7684\u5DE8\u578B\u77F3\u528D\u7891\u6797\uFF0C\u7891\u8EAB\u63D2\u6EFF\u767E\u5E74\u524D\u56DB\u6D77\u528D\u4FEE\u907A\u7559\u7684\u7384\u9435\u540D\u528D\uFF0C\u6BCF\u9022\u98A8\u6D6A\u4FBF\u9F4A\u8072\u9F8D\u541F\u9707\u5FB9\u6D77\u5929\u3002",
+      "zh-CN": "\u5B64\u7ACB\u4E8E\u72C2\u6D9B\u4E4B\u4E2D\u7684\u5DE8\u578B\u77F3\u5251\u7891\u6797\uFF0C\u7891\u8EAB\u63D2\u6EE1\u767E\u5E74\u524D\u56DB\u6D77\u5251\u4FEE\u9057\u7559\u7684\u7384\u94C1\u540D\u5251\uFF0C\u6BCF\u9022\u98CE\u6D6A\u4FBF\u9F50\u58F0\u9F99\u541F\u9707\u5F7B\u6D77\u5929\u3002",
+      en: "A sea-carved monolith bristling with black-iron blades left by wandering sword-masters of a bygone era; whenever gales rise, the stone stele rings like a chorus of drawn steel."
+    },
+    x: -7400,
+    z: -1600,
+    discoveryRadius: 185,
+    rewardSilver: 210,
+    rewardNotoriety: 38,
+    accentColor: 16769146
+  },
+  {
+    id: "wonder_abyssal_arch",
+    kind: "abyssal_arch",
+    name: {
+      "zh-TW": "\u6EC4\u6D77\u7384\u9F8D\u9AA8\u9580",
+      "zh-CN": "\u6CA7\u6D77\u7384\u9F99\u9AA8\u95E8",
+      en: "Leviathan Rib-Arch"
+    },
+    region: {
+      "zh-TW": "\u897F\u5357\u6DF1\u6D77\u30FB\u7384\u86DF\u6D77\u6E9D",
+      "zh-CN": "\u897F\u5357\u6DF1\u6D77\u30FB\u7384\u86DF\u6D77\u6C9F",
+      en: "Southwest Abyssal Trench \u2014 Serpent Waters"
+    },
+    lore: {
+      "zh-TW": "\u7531\u592A\u53E4\u6EC4\u6D77\u5DE8\u9F8D\u907A\u9AB8\u5316\u6210\u7684\u62F1\u5F62\u5DE8\u9AA8\u6D77\u9580\uFF0C\u6DF1\u9752\u9748\u9727\u7E5A\u7E5E\u5176\u9593\uFF0C\u64DA\u8AAA\u552F\u6709\u8DE8\u8D8A\u6B64\u9AA8\u9580\u7684\u8239\u9577\u65B9\u80FD\u7ABA\u898B\u842C\u6D0B\u6975\u6DF5\u4E4B\u79D8\u3002",
+      "zh-CN": "\u7531\u592A\u53E4\u6CA7\u6D77\u5DE8\u9F99\u9057\u9AB8\u5316\u6210\u7684\u62F1\u5F62\u5DE8\u9AA8\u6D77\u95E8\uFF0C\u6DF1\u9752\u7075\u96FE\u7F2D\u7ED5\u5176\u95F4\uFF0C\u636E\u8BF4\u552F\u6709\u8DE8\u8D8A\u6B64\u9AA8\u95E8\u7684\u8239\u957F\u65B9\u80FD\u7AA5\u89C1\u4E07\u6D0B\u6781\u6E0A\u4E4B\u79D8\u3002",
+      en: "An immense sea-arch formed from the fossilized ribs of a primordial leviathan, wreathed in teal abyssal mist\u2014crossing beneath it is a rite of passage for true sea-legends."
+    },
+    x: -1800,
+    z: 6400,
+    discoveryRadius: 190,
+    rewardSilver: 240,
+    rewardNotoriety: 45,
+    rewardDemonCores: 1,
+    accentColor: 3732952
+  }
+];
+var SEA_WONDER_BY_ID = Object.fromEntries(
+  SEA_WONDERS.map((wonder) => [wonder.id, wonder])
+);
+var TREASURE_MAP_COST = 80;
+var TREASURE_MAP_POOL = [
+  {
+    id: "tmap_jinding_vault",
+    rarity: "rare",
+    name: {
+      "zh-TW": "\u91D1\u9F0E\u6C88\u9280\u5546\u8239\u5BC6\u5323",
+      "zh-CN": "\u91D1\u9F0E\u6C89\u94F6\u5546\u8239\u5BC6\u5323",
+      en: "Jinding Sunken Bullion Coffer"
+    },
+    clue: {
+      "zh-TW": "\u5546\u696D\u5171\u548C\u91D1\u9F0E\u5CF6\u4EE5\u6771\u6DF1\u6C34\u822A\u9053\uFF0C\u6614\u5E74\u9322\u80FD\u901A\u795E\u6D3E\u8B77\u9280\u5FEB\u8239\u9047\u66B4\u98A8\u6C89\u6C92\u65BC\u6B64\u3002",
+      "zh-CN": "\u5546\u4E1A\u5171\u548C\u91D1\u9F0E\u5C9B\u4EE5\u4E1C\u6DF1\u6C34\u822A\u9053\uFF0C\u6614\u5E74\u94B1\u80FD\u901A\u795E\u6D3E\u62A4\u94F6\u5FEB\u8239\u9047\u66B4\u98CE\u6C89\u6CA1\u4E8E\u6B64\u3002",
+      en: "East of Jinding Island in open Merchant Republic waters, where a Coin-Transcendent silver packet sank in a squall."
+    },
+    x: 1450,
+    z: 320,
+    rewardSilver: 240,
+    rewardNotoriety: 28
+  },
+  {
+    id: "tmap_shuntian_seal",
+    rarity: "rare",
+    name: {
+      "zh-TW": "\u9806\u5929\u93AE\u6D77\u5C07\u8ECD\u5370",
+      "zh-CN": "\u987A\u5929\u9547\u6D77\u5C06\u519B\u5370",
+      en: "Shuntian Sea-Calming General\u2019s Seal"
+    },
+    clue: {
+      "zh-TW": "\u9806\u5929\u738B\u671D\u6771\u5317\u6F15\u904B\u5916\u6D0B\uFF0C\u524D\u671D\u5B9A\u6D77\u6C34\u5E2B\u6C89\u8266\u907A\u843D\u7684\u8D64\u91D1\u864E\u7B26\u8207\u8ECD\u9909\u7BB1\u3002",
+      "zh-CN": "\u987A\u5929\u738B\u671D\u4E1C\u5317\u6F15\u8FD0\u5916\u6D0B\uFF0C\u524D\u671D\u5B9A\u6D77\u6C34\u5E08\u6C89\u8230\u9057\u843D\u7684\u8D64\u91D1\u864E\u7B26\u4E0E\u519B\u9977\u7BB1\u3002",
+      en: "Northeast along Shuntian\u2019s outer grain lane\u2014an imperial bronze-gold command seal lost with an old war junk."
+    },
+    x: 3350,
+    z: -2600,
+    rewardSilver: 280,
+    rewardNotoriety: 32
+  },
+  {
+    id: "tmap_moonrise_blade",
+    rarity: "epic",
+    name: {
+      "zh-TW": "\u6708\u51FA\u6AFB\u9B42\u79D8\u5200\u7BB1",
+      "zh-CN": "\u6708\u51FA\u6A31\u9B42\u79D8\u5200\u7BB1",
+      en: "Moonrise Sakura-Soul Blade Chest"
+    },
+    clue: {
+      "zh-TW": "\u6708\u51FA\u5E1D\u570B\u6708\u4EAC\u6771\u5317\u78A7\u6CE2\u4E4B\u4E0B\uFF0C\u5F71\u6708\u6D3E\u79D8\u85CF\u540D\u5200\u8207\u9280\u898B\u5C71\u8CA2\u9280\u6C89\u65BC\u6AFB\u6F6E\u7901\u5916\u3002",
+      "zh-CN": "\u6708\u51FA\u5E1D\u56FD\u6708\u4EAC\u4E1C\u5317\u78A7\u6CE2\u4E4B\u4E0B\uFF0C\u5F71\u6708\u6D3E\u79D8\u85CF\u540D\u5200\u4E0E\u94F6\u89C1\u5C71\u8D21\u94F6\u6C89\u4E8E\u6A31\u6F6E\u7901\u5916\u3002",
+      en: "Northeast of Tsukikyo beneath the sakura current\u2014a Shadow-Moon lacquer chest of master blades and tribute silver."
+    },
+    x: 5700,
+    z: -900,
+    rewardSilver: 360,
+    rewardNotoriety: 42,
+    rewardDemonCores: 1
+  },
+  {
+    id: "tmap_spring_powder",
+    rarity: "rare",
+    name: {
+      "zh-TW": "\u6625\u96E8\u8D64\u7130\u706B\u85E5\u5716\u8B5C",
+      "zh-CN": "\u6625\u96E8\u8D64\u7130\u706B\u836F\u56FE\u8C31",
+      en: "Chunyu Crimson-Flame Ordnance Folio"
+    },
+    clue: {
+      "zh-TW": "\u9577\u5CF0\u6C11\u570B\u6771\u5357\u6625\u96E8\u6696\u6D77\uFF0C\u9739\u9742\u5802\u88DD\u904B\u79D8\u88FD\u8D64\u7130\u706B\u85E5\u8207\u6A5F\u95DC\u5716\u7D19\u7684\u93E2\u8239\u6B98\u5740\u3002",
+      "zh-CN": "\u957F\u5CF0\u6C11\u56FD\u4E1C\u5357\u6625\u96E8\u6696\u6D77\uFF0C\u9739\u96F3\u5802\u88C5\u8FD0\u79D8\u5236\u8D64\u7130\u706B\u836F\u4E0E\u673A\u5173\u56FE\u7EB8\u7684\u9556\u8239\u6B8B\u5740\u3002",
+      en: "In Changfeng\u2019s warm southeastern sea, where a Thunderbolt Hall ordnance brig went down with sealed blueprints."
+    },
+    x: 4700,
+    z: 4400,
+    rewardSilver: 290,
+    rewardNotoriety: 34
+  },
+  {
+    id: "tmap_blacktide_hoard",
+    rarity: "epic",
+    name: {
+      "zh-TW": "\u9ED1\u6F6E\u96D9\u738B\u6697\u7901\u5BF6\u5EAB",
+      "zh-CN": "\u9ED1\u6F6E\u53CC\u738B\u6697\u7901\u5B9D\u5E93",
+      en: "Blacktide Twin-Kings Reef Hoard"
+    },
+    clue: {
+      "zh-TW": "\u897F\u5357\u9ED1\u6F6E\u6D77\u57DF\u65B7\u9B42\u6697\u7901\u5916\u7DE3\uFF0C\u6D77\u76DC\u738B\u76DF\u96D9\u738B\u5BC6\u85CF\u7684\u6436\u63A0\u5B98\u9280\u8207\u7384\u5996\u6230\u5229\u5323\u3002",
+      "zh-CN": "\u897F\u5357\u9ED1\u6F6E\u6D77\u57DF\u65AD\u9B42\u6697\u7901\u5916\u7F18\uFF0C\u6D77\u76D7\u738B\u76DF\u53CC\u738B\u5BC6\u85CF\u7684\u62A2\u63A0\u5B98\u94F6\u4E0E\u7384\u5996\u6218\u5229\u5323\u3002",
+      en: "On the fringe of Blacktide\u2019s Soul-Severing shoals\u2014a sunken pirate-king cache of imperial bullion and demon spoils."
+    },
+    x: -4900,
+    z: 4200,
+    rewardSilver: 420,
+    rewardNotoriety: 48,
+    rewardDemonCores: 1
+  },
+  {
+    id: "tmap_sword_relic",
+    rarity: "epic",
+    name: {
+      "zh-TW": "\u528D\u6F6E\u53E4\u5B97\u79D8\u528D\u5323",
+      "zh-CN": "\u5251\u6F6E\u53E4\u5B97\u79D8\u5251\u5323",
+      en: "Sword-Tide Ancient Sect Reliquary"
+    },
+    clue: {
+      "zh-TW": "\u897F\u6D77\u6975\u6F6E\u53E4\u528D\u6D77\u57DF\u6DF1\u8655\uFF0C\u8700\u5C71\u5148\u8CE2\u93AE\u6D77\u65AC\u5996\u5F8C\u5C01\u5B58\u65BC\u6D77\u5E95\u77F3\u9F95\u7684\u7384\u9435\u528D\u5323\u3002",
+      "zh-CN": "\u897F\u6D77\u6781\u6F6E\u53E4\u5251\u6D77\u57DF\u6DF1\u5904\uFF0C\u8700\u5C71\u5148\u8D24\u9547\u6D77\u65A9\u5996\u540E\u5C01\u5B58\u4E8E\u6D77\u5E95\u77F3\u9F9B\u7684\u7384\u94C1\u5251\u5323\u3002",
+      en: "Deep in the western Sword-Tide expanse\u2014a black-iron Shushan sword reliquary sealed after an ancient demon purge."
+    },
+    x: -6800,
+    z: -900,
+    rewardSilver: 400,
+    rewardNotoriety: 45,
+    rewardDemonCores: 1
+  },
+  {
+    id: "tmap_boreal_crystal",
+    rarity: "legendary",
+    name: {
+      "zh-TW": "\u5317\u6E9F\u51B0\u9AD3\u7384\u6676\u5EAB",
+      "zh-CN": "\u5317\u6E9F\u51B0\u9AD3\u7384\u6676\u5E93",
+      en: "Boreal Glacial-Marrow Crystal Vault"
+    },
+    clue: {
+      "zh-TW": "\u9756\u5317\u5BD2\u6D77\u6975\u6DF5\u51B0\u7DDA\u4E4B\u4E0B\uFF0C\u6C89\u6C92\u8457\u6EFF\u8F09\u5BD2\u5317\u7384\u6676\u8207\u96D9\u679A\u7D14\u5316\u5996\u6838\u7684\u806F\u8ECD\u7834\u51B0\u5BF6\u8266\uFF01",
+      "zh-CN": "\u9756\u5317\u5BD2\u6D77\u6781\u6E0A\u51B0\u7EBF\u4E4B\u4E0B\uFF0C\u6C89\u6CA1\u7740\u6EE1\u8F7D\u5BD2\u5317\u7384\u6676\u4E0E\u53CC\u679A\u7EAF\u5316\u5996\u6838\u7684\u8054\u519B\u7834\u51B0\u5B9D\u8230\uFF01",
+      en: "Beneath the northern Boreal ice line lies a wrecked Coalition icebreaker packed with glacial crystals and twin Demon Cores!"
+    },
+    x: -1600,
+    z: -6200,
+    rewardSilver: 520,
+    rewardNotoriety: 60,
+    rewardDemonCores: 2
+  },
+  {
+    id: "tmap_abyssal_crown",
+    rarity: "legendary",
+    name: {
+      "zh-TW": "\u6EC4\u6D77\u53E4\u738B\u6C88\u6DF5\u51A0",
+      "zh-CN": "\u6CA7\u6D77\u53E4\u738B\u6C89\u6E0A\u51A0",
+      en: "Abyssal Sea-King\u2019s Sunken Crown"
+    },
+    clue: {
+      "zh-TW": "\u897F\u5357\u6DF1\u6D77\u7384\u86DF\u6D77\u6E9D\u5916\u6D0B\uFF0C\u76F8\u50B3\u592A\u53E4\u6EC4\u6D77\u9738\u4E3B\u907A\u843D\u51A0\u5195\u8207\u7A00\u4E16\u79D8\u5BF6\u65BC\u6B64\u6DF1\u6DF5\uFF01",
+      "zh-CN": "\u897F\u5357\u6DF1\u6D77\u7384\u86DF\u6D77\u6C9F\u5916\u6D0B\uFF0C\u76F8\u4F20\u592A\u53E4\u6CA7\u6D77\u9738\u4E3B\u9057\u843D\u51A0\u5195\u4E0E\u7A00\u4E16\u79D8\u5B9D\u4E8E\u6B64\u6DF1\u6E0A\uFF01",
+      en: "Above the southwest Abyssal Trench where the Sea Serpent prowls\u2014legend tells of a primordial Sea-King\u2019s crown resting below!"
+    },
+    x: -2400,
+    z: 5800,
+    rewardSilver: 560,
+    rewardNotoriety: 65,
+    rewardDemonCores: 2
+  }
+];
+var WANTED_BOUNTY_POOL = [
+  {
+    id: "bounty_blacktide_tu",
+    name: {
+      "zh-TW": "\u5C60\u6D77",
+      "zh-CN": "\u5C60\u6D77",
+      en: "Tu Hai"
+    },
+    title: {
+      "zh-TW": "\u9ED1\u6F6E\u7368\u773C\u9F8D",
+      "zh-CN": "\u9ED1\u6F6E\u72EC\u773C\u9F99",
+      en: "One-Eyed Dragon of Blacktide"
+    },
+    lore: {
+      "zh-TW": "\u76E4\u8E1E\u897F\u5357\u9ED1\u6F6E\u6697\u7901\u7684\u5147\u608D\u5927\u6D77\u76DC\uFF0C\u5C62\u52AB\u91D1\u9F0E\u5546\u6703\u9280\u8239\uFF0C\u5546\u696D\u5171\u548C\u8B70\u6703\u9AD8\u61F8\u91CD\u8CDE\u901A\u7DDD\u5176\u9996\u7D1A\u3002",
+      "zh-CN": "\u76D8\u8E1E\u897F\u5357\u9ED1\u6F6E\u6697\u7901\u7684\u51F6\u608D\u5927\u6D77\u76D7\uFF0C\u5C61\u52AB\u91D1\u9F0E\u5546\u4F1A\u94F6\u8239\uFF0C\u5546\u4E1A\u5171\u548C\u8BAE\u4F1A\u9AD8\u60AC\u91CD\u8D4F\u901A\u7F09\u5176\u9996\u7EA7\u3002",
+      en: "A ruthless Blacktide corsair lord preying on Jinding bullion convoys; the Merchant Republic Council has posted a steep bounty on his keel."
+    },
+    kingdom: "republic",
+    shipClass: "brigantine",
+    maxHp: 300,
+    martialPower: 74,
+    rewardSilver: 380,
+    rewardNotoriety: 45,
+    rewardDemonCores: 0,
+    patrolX: -4800,
+    patrolZ: 4100
+  },
+  {
+    id: "bounty_moon_onimaru",
+    name: {
+      "zh-TW": "\u9B3C\u4E38",
+      "zh-CN": "\u9B3C\u4E38",
+      en: "Onimaru"
+    },
+    title: {
+      "zh-TW": "\u6708\u51FA\u6D6A\u4EBA\u528D\u8C6A",
+      "zh-CN": "\u6708\u51FA\u6D6A\u4EBA\u5251\u8C6A",
+      en: "Moonrise Ronin Blademaster"
+    },
+    lore: {
+      "zh-TW": "\u53DB\u96E2\u6708\u51FA\u5F71\u6708\u6D3E\u7684\u6D41\u4EA1\u528D\u8C6A\uFF0C\u99D5\u8D64\u7130\u5FEB\u8266\u6A6B\u884C\u6708\u4EAC\u5916\u6D77\uFF0C\u4EE5\u51CC\u53B2\u62D4\u5200\u8853\u52AB\u63A0\u6771\u6D0B\u79D8\u5BF6\u3002",
+      "zh-CN": "\u53DB\u79BB\u6708\u51FA\u5F71\u6708\u6D3E\u7684\u6D41\u4EA1\u5251\u8C6A\uFF0C\u9A7E\u8D64\u7130\u5FEB\u8230\u6A2A\u884C\u6708\u4EAC\u5916\u6D77\uFF0C\u4EE5\u51CC\u5389\u62D4\u5200\u672F\u52AB\u63A0\u4E1C\u6D0B\u79D8\u5B9D\u3002",
+      en: "A renegade Shadow-Moon swordsman prowling Tsukikyo\u2019s outer waters aboard a crimson frigate, notorious for lethal deck duels."
+    },
+    kingdom: "moonrise",
+    shipClass: "crimson_frigate",
+    maxHp: 350,
+    martialPower: 82,
+    rewardSilver: 460,
+    rewardNotoriety: 55,
+    rewardDemonCores: 1,
+    patrolX: 5500,
+    patrolZ: -800
+  },
+  {
+    id: "bounty_shuntian_shark",
+    name: {
+      "zh-TW": "\u8D64\u9C2D",
+      "zh-CN": "\u8D64\u9CCD",
+      en: "Crimson Fin"
+    },
+    title: {
+      "zh-TW": "\u65B7\u9B42\u7063\u8840\u9BCA",
+      "zh-CN": "\u65AD\u9B42\u6E7E\u8840\u9CA8",
+      en: "Blood Shark of Soul-Severing Bay"
+    },
+    lore: {
+      "zh-TW": "\u5C08\u52AB\u9806\u5929\u6771\u6D77\u6F15\u904B\u7CE7\u8336\u7684\u7384\u9435\u91CD\u8266\u532A\u9996\uFF0C\u7532\u5805\u7832\u731B\uFF0C\u671D\u5EF7\u6C34\u5E2B\u61F8\u8CDE\u4E94\u767E\u5169\u767D\u9280\u6349\u62FF\u3002",
+      "zh-CN": "\u4E13\u52AB\u987A\u5929\u4E1C\u6D77\u6F15\u8FD0\u7CAE\u8336\u7684\u7384\u94C1\u91CD\u8230\u532A\u9996\uFF0C\u7532\u575A\u70AE\u731B\uFF0C\u671D\u5EF7\u6C34\u5E08\u60AC\u8D4F\u4E94\u767E\u4E24\u767D\u94F6\u6349\u62FF\u3002",
+      en: "Armored ironclad raider terrorizing Shuntian\u2019s eastern grain lanes\u2014Imperial Admiralty offers 500 taels for his capture."
+    },
+    kingdom: "shuntian",
+    shipClass: "ironclad",
+    maxHp: 380,
+    martialPower: 78,
+    rewardSilver: 500,
+    rewardNotoriety: 60,
+    rewardDemonCores: 1,
+    patrolX: 3200,
+    patrolZ: -2500
+  },
+  {
+    id: "bounty_boreal_hansha",
+    name: {
+      "zh-TW": "\u5BD2\u715E",
+      "zh-CN": "\u5BD2\u715E",
+      en: "Han Sha"
+    },
+    title: {
+      "zh-TW": "\u5317\u6E9F\u7384\u971C\u5996\u5C07",
+      "zh-CN": "\u5317\u6E9F\u7384\u971C\u5996\u5C06",
+      en: "Boreal Frost-Demon Warlord"
+    },
+    lore: {
+      "zh-TW": "\u52FE\u7D50\u5317\u6E9F\u5BD2\u5996\u7684\u53DB\u8ECD\u91CD\u8266\u5DE8\u5BC7\uFF0C\u5EA7\u8266\u8986\u6EFF\u7384\u971C\u91CD\u7532\uFF0C\u9756\u5317\u56DB\u570B\u806F\u9632\u796D\u51FA\u6700\u9AD8\u61F8\u8CDE\u8207\u96D9\u679A\u5996\u6838\u61F8\u8CDE\u3002",
+      "zh-CN": "\u52FE\u7ED3\u5317\u6E9F\u5BD2\u5996\u7684\u53DB\u519B\u91CD\u8230\u5DE8\u5BC7\uFF0C\u5EA7\u8230\u8986\u6EE1\u7384\u971C\u91CD\u7532\uFF0C\u9756\u5317\u56DB\u56FD\u8054\u9632\u796D\u51FA\u6700\u9AD8\u60AC\u8D4F\u4E0E\u53CC\u679A\u5996\u6838\u60AC\u8D4F\u3002",
+      en: "A frost-forged renegade dreadnought warlord allied with Boreal demons\u2014top priority warrant of the Jingbei Four-Kingdom Coalition."
+    },
+    kingdom: "coalition",
+    shipClass: "dragon_dreadnought",
+    maxHp: 440,
+    martialPower: 86,
+    rewardSilver: 620,
+    rewardNotoriety: 75,
+    rewardDemonCores: 2,
+    patrolX: -1700,
+    patrolZ: -6100
+  }
+];
+var WANTED_BOUNTY_BY_ID = Object.fromEntries(
+  WANTED_BOUNTY_POOL.map((b) => [b.id, b])
+);
+var MAX_ACTIVE_TRADE_ROUTES = 2;
+var TRADE_ROUTES = [
+  {
+    id: "route_silk_jinding",
+    name: {
+      "zh-TW": "\u91D1\u9F0E\u21C4\u9752\u5DDE \u7D72\u8336\u5B98\u9053",
+      "zh-CN": "\u91D1\u9F0E\u21C4\u9752\u5DDE \u4E1D\u8336\u5B98\u9053",
+      en: "Jinding \u21C4 Qingzhou Silk & Tea"
+    },
+    desc: {
+      "zh-TW": "\u81EA\u5546\u696D\u5171\u548C\u91D1\u9F0E\u5CF6\u8F09\u904B\u7CBE\u88FD\u6D77\u9E7D\u8207\u9326\u888D\u6771\u822A\u9806\u5929\u9752\u5DDE\uFF0C\u8FD4\u7A0B\u6EFF\u8F09\u96F2\u971E\u9326\u7DDE\u8207\u540D\u8336\uFF0C\u98A8\u5E73\u6D6A\u975C\u3001\u7A69\u5065\u751F\u8CA1\u3002",
+      "zh-CN": "\u81EA\u5546\u4E1A\u5171\u548C\u91D1\u9F0E\u5C9B\u8F7D\u8FD0\u7CBE\u5236\u6D77\u76D0\u4E0E\u9526\u888D\u4E1C\u822A\u987A\u5929\u9752\u5DDE\uFF0C\u8FD4\u7A0B\u6EE1\u8F7D\u4E91\u971E\u9526\u7F0E\u4E0E\u540D\u8336\uFF0C\u98CE\u5E73\u6D6A\u9759\u3001\u7A33\u5065\u751F\u8D22\u3002",
+      en: "Runs refined Republic sea salt east to Qingzhou and returns laden with Shuntian silk brocade and imperial tea along calm coastal lanes."
+    },
+    fromPortId: "jinding",
+    toPortId: "qingzhou",
+    kingdom: "republic",
+    costSilver: 100,
+    durationSec: 90,
+    baseRewardSilver: 165,
+    rewardNotoriety: 12,
+    rewardAffinity: 5,
+    rewardDemonCores: 0
+  },
+  {
+    id: "route_sakura_moon",
+    name: {
+      "zh-TW": "\u6708\u4EAC\u21C4\u6625\u96E8 \u6AFB\u9152\u540D\u5200\u7DDA",
+      "zh-CN": "\u6708\u4EAC\u21C4\u6625\u96E8 \u6A31\u9152\u540D\u5200\u7EBF",
+      en: "Tsukikyo \u21C4 Chunyu Sake & Blades"
+    },
+    desc: {
+      "zh-TW": "\u6A6B\u6E21\u6771\u6D0B\u5B63\u98A8\u822A\u7DDA\uFF0C\u4EE5\u6708\u4EAC\u82B1\u971E\u79D8\u91C0\u8207\u7CBE\u935B\u540D\u5200\u63DB\u53D6\u9577\u5CF0\u5357\u5DBA\u9748\u85E5\u8207\u91D1\u7802\uFF0C\u5229\u6F64\u8C50\u539A\u3002",
+      "zh-CN": "\u6A2A\u6E21\u4E1C\u6D0B\u5B63\u98CE\u822A\u7EBF\uFF0C\u4EE5\u6708\u4EAC\u82B1\u971E\u79D8\u917F\u4E0E\u7CBE\u953B\u540D\u5200\u6362\u53D6\u957F\u5CF0\u5357\u5CAD\u7075\u836F\u4E0E\u91D1\u7802\uFF0C\u5229\u6DA6\u4E30\u539A\u3002",
+      en: "Crosses the monsoon strait carrying Tsukikyo blossom sake and forged katana in exchange for Changfeng panacea and Jinhu gold sand."
+    },
+    fromPortId: "tsukikyo",
+    toPortId: "chunyu",
+    kingdom: "moonrise",
+    costSilver: 180,
+    durationSec: 120,
+    baseRewardSilver: 310,
+    rewardNotoriety: 18,
+    rewardAffinity: 8,
+    rewardDemonCores: 0
+  },
+  {
+    id: "route_jade_spring",
+    name: {
+      "zh-TW": "\u6625\u96E8\u21C4\u9F8D\u5317 \u706B\u5668\u7FE1\u7FE0\u5546\u8DEF",
+      "zh-CN": "\u6625\u96E8\u21C4\u9F99\u5317 \u706B\u5668\u7FE1\u7FE0\u5546\u8DEF",
+      en: "Chunyu \u21C4 Longbei Jade & Powder"
+    },
+    desc: {
+      "zh-TW": "\u7531\u9577\u5CF0\u6C11\u570B\u6625\u96E8\u57CE\u62BC\u904B\u9739\u9742\u706B\u85E5\u6750\u8207\u5357\u5DBA\u7FE1\u7FE0\u5317\u4E0A\u9806\u5929\u7687\u90FD\u9F8D\u5317\u57CE\uFF0C\u56DE\u7A0B\u627F\u8CFC\u91DC\u5C71\u7384\u9435\u8207\u53E4\u7AAF\u74F7\u5668\u3002",
+      "zh-CN": "\u7531\u957F\u5CF0\u6C11\u56FD\u6625\u96E8\u57CE\u62BC\u8FD0\u9739\u96F3\u706B\u836F\u6750\u4E0E\u5357\u5CAD\u7FE1\u7FE0\u5317\u4E0A\u987A\u5929\u7687\u90FD\u9F99\u5317\u57CE\uFF0C\u56DE\u7A0B\u627F\u8D2D\u91DC\u5C71\u7384\u94C1\u4E0E\u53E4\u7A91\u74F7\u5668\u3002",
+      en: "Convoys Changfeng thunder-powder and southern jade north to Longbei, returning with Fushan black iron and royal kiln porcelain."
+    },
+    fromPortId: "chunyu",
+    toPortId: "longbei",
+    kingdom: "changfeng",
+    costSilver: 260,
+    durationSec: 150,
+    baseRewardSilver: 460,
+    rewardNotoriety: 24,
+    rewardAffinity: 10,
+    rewardDemonCores: 0
+  },
+  {
+    id: "route_boreal_iron",
+    name: {
+      "zh-TW": "\u9756\u5317\u21C4\u9ED1\u6F6E \u7384\u9435\u79D8\u85E5\u9060\u822A",
+      "zh-CN": "\u9756\u5317\u21C4\u9ED1\u6F6E \u7384\u94C1\u79D8\u836F\u8FDC\u822A",
+      en: "Jingbei \u21C4 Blacktide Boreal Iron"
+    },
+    desc: {
+      "zh-TW": "\u7E31\u8CAB\u842C\u6D0B\u5357\u5317\u6975\u7DDA\u7684\u96AA\u5CFB\u9060\u6D0B\u5546\u968A\uFF1A\u5317\u9001\u9748\u85E5\u7384\u9435\u8D74\u9756\u5317\u6297\u5996\u524D\u7DDA\uFF0C\u5357\u8FD4\u9ED1\u6F6E\u6613\u5F97\u73CD\u7A00\u5BD2\u5317\u5996\u6838\u8207\u5357\u73E0\uFF01",
+      "zh-CN": "\u7EB5\u8D2F\u4E07\u6D0B\u5357\u5317\u6781\u7EBF\u7684\u9669\u5CFB\u8FDC\u6D0B\u5546\u961F\uFF1A\u5317\u9001\u7075\u836F\u7384\u94C1\u8D74\u9756\u5317\u6297\u5996\u524D\u7EBF\uFF0C\u5357\u8FD4\u9ED1\u6F6E\u6613\u5F97\u73CD\u7A00\u5BD2\u5317\u5996\u6838\u4E0E\u5357\u73E0\uFF01",
+      en: "A daring pole-to-reef expedition supplying Jingbei\u2019s anti-demon front with iron and elixirs, returning from Blacktide with high bullion and a Northern Demon Core."
+    },
+    fromPortId: "jingbei",
+    toPortId: "blacktide",
+    kingdom: "coalition",
+    costSilver: 360,
+    durationSec: 180,
+    baseRewardSilver: 660,
+    rewardNotoriety: 35,
+    rewardAffinity: 12,
+    rewardDemonCores: 1
+  }
+];
+var TRADE_ROUTE_BY_ID = Object.fromEntries(
+  TRADE_ROUTES.map((r) => [r.id, r])
+);
+var CAPTAIN_TITLES = [
+  {
+    id: "title_first_sail",
+    icon: "\u{1F30A}",
+    name: {
+      "zh-TW": "\u521D\u5165\u842C\u6D0B",
+      "zh-CN": "\u521D\u5165\u4E07\u6D0B",
+      en: "First Voyage"
+    },
+    desc: {
+      "zh-TW": "\u555F\u5E06\u96E2\u958B\u91D1\u9F0E\u5167\u6D77\uFF0C\u8E0F\u4E0A\u5C6C\u65BC\u81EA\u5DF1\u7684\u842C\u6D0B\u5927\u822A\u6D77\u5F81\u9014\u3002",
+      "zh-CN": "\u542F\u5E06\u79BB\u5F00\u91D1\u9F0E\u5185\u6D77\uFF0C\u8E0F\u4E0A\u5C5E\u4E8E\u81EA\u5DF1\u7684\u4E07\u6D0B\u5927\u822A\u6D77\u5F81\u9014\u3002",
+      en: "Set sail across the Myriad Seas and log your first port of call."
+    },
+    reqKind: "ports_visited",
+    reqTarget: 1,
+    rewardSilver: 60,
+    rewardNotoriety: 10
+  },
+  {
+    id: "title_tycoon",
+    icon: "\u{1F4B0}",
+    name: {
+      "zh-TW": "\u91D1\u9F0E\u5927\u5546\u8CC8",
+      "zh-CN": "\u91D1\u9F0E\u5927\u5546\u8D3E",
+      en: "Golden Tycoon"
+    },
+    desc: {
+      "zh-TW": "\u5EAB\u9280\u7D2F\u7A4D\u9054 1,000 \u5169\uFF0C\u6216\u5B8C\u6210\u81F3\u5C11 1 \u8D9F\u81EA\u4E3B\u9060\u6D0B\u5546\u968A\u822A\u884C\u3002",
+      "zh-CN": "\u5E93\u94F6\u7D2F\u79EF\u8FBE 1,000 \u4E24\uFF0C\u6216\u5B8C\u6210\u81F3\u5C11 1 \u8D9F\u81EA\u4E3B\u8FDC\u6D0B\u5546\u961F\u822A\u884C\u3002",
+      en: "Amass 1,000 taels in your treasury or complete at least 1 autonomous trade convoy."
+    },
+    reqKind: "treasury_or_convoy",
+    reqTarget: 1e3,
+    rewardSilver: 120,
+    rewardNotoriety: 20
+  },
+  {
+    id: "title_patron",
+    icon: "\u{1F451}",
+    name: {
+      "zh-TW": "\u56DB\u6D77\u5546\u4E3B",
+      "zh-CN": "\u56DB\u6D77\u5546\u4E3B",
+      en: "Port Patron"
+    },
+    desc: {
+      "zh-TW": "\u65BC\u842C\u6D0B\u5404\u6E2F\u7D2F\u8A08\u5546\u696D\u6295\u8CC7\u9054 5 \u7D1A\uFF0C\u5750\u64C1\u56DB\u6D77\u5546\u9053\u5206\u7D05\u3002",
+      "zh-CN": "\u4E8E\u4E07\u6D0B\u5404\u6E2F\u7D2F\u8BA1\u5546\u4E1A\u6295\u8D44\u8FBE 5 \u7EA7\uFF0C\u5750\u62E5\u56DB\u6D77\u5546\u9053\u5206\u7EA2\u3002",
+      en: "Reach 5 total port commercial investment levels across the Myriad Seas."
+    },
+    reqKind: "total_invest",
+    reqTarget: 5,
+    rewardSilver: 200,
+    rewardNotoriety: 30
+  },
+  {
+    id: "title_explorer",
+    icon: "\u{1F52D}",
+    name: {
+      "zh-TW": "\u842C\u6D0B\u5927\u63A2\u96AA\u5BB6",
+      "zh-CN": "\u4E07\u6D0B\u5927\u63A2\u9669\u5BB6",
+      en: "Grand Explorer"
+    },
+    desc: {
+      "zh-TW": "\u89AA\u8EAB\u822A\u62B5\u4E26\u767C\u73FE\u81F3\u5C11 4 \u5EA7\u842C\u6D0B\u6D77\u4E0A\u5947\u89C0\u79D8\u5883\u3002",
+      "zh-CN": "\u4EB2\u8EAB\u822A\u62B5\u5E76\u53D1\u73B0\u81F3\u5C11 4 \u5EA7\u4E07\u6D0B\u6D77\u4E0A\u5947\u89C2\u79D8\u5883\u3002",
+      en: "Chart and discover at least 4 canonical Sea Wonders across Fantatopia."
+    },
+    reqKind: "wonders_min",
+    reqTarget: 4,
+    rewardSilver: 220,
+    rewardNotoriety: 35
+  },
+  {
+    id: "title_treasure_hunter",
+    icon: "\u{1F5FA}\uFE0F",
+    name: {
+      "zh-TW": "\u5C0B\u5BF6\u8239\u9577",
+      "zh-CN": "\u5BFB\u5B9D\u8239\u957F",
+      en: "Treasure Hunter"
+    },
+    desc: {
+      "zh-TW": "\u4F9D\u5FAA\u85CF\u5BF6\u5716\u7DDA\u7D22\uFF0C\u6210\u529F\u6253\u6488\u81F3\u5C11 1 \u8655\u9060\u6D0B\u79D8\u5BF6\u6C89\u8239\u3002",
+      "zh-CN": "\u4F9D\u5FAA\u85CF\u5B9D\u56FE\u7EBF\u7D22\uFF0C\u6210\u529F\u6253\u635E\u81F3\u5C11 1 \u5904\u8FDC\u6D0B\u79D8\u5B9D\u6C89\u8239\u3002",
+      en: "Follow a treasure chart and salvage at least 1 sunken ocean hoard."
+    },
+    reqKind: "treasures_min",
+    reqTarget: 1,
+    rewardSilver: 150,
+    rewardNotoriety: 25
+  },
+  {
+    id: "title_officer_lord",
+    icon: "\u{1F396}\uFE0F",
+    name: {
+      "zh-TW": "\u7FA4\u82F1\u8588\u8403",
+      "zh-CN": "\u7FA4\u82F1\u835F\u8403",
+      en: "Commander of Heroes"
+    },
+    desc: {
+      "zh-TW": "\u5EF6\u652C\u56DB\u570B\u82F1\u5091\uFF0C\u9EBE\u4E0B\u62DB\u52DF\u81F3\u5C11 5 \u540D\u842C\u6D0B\u822A\u6D77\u58EB\u3002",
+      "zh-CN": "\u5EF6\u63FD\u56DB\u56FD\u82F1\u6770\uFF0C\u9EBE\u4E0B\u62DB\u52DF\u81F3\u5C11 5 \u540D\u4E07\u6D0B\u822A\u6D77\u58EB\u3002",
+      en: "Recruit at least 5 naval officers from across the Four Kingdoms into your roster."
+    },
+    reqKind: "officers_min",
+    reqTarget: 5,
+    rewardSilver: 180,
+    rewardNotoriety: 30
+  },
+  {
+    id: "title_armada",
+    icon: "\u2693",
+    name: {
+      "zh-TW": "\u56DB\u8266\u7D71\u5E25",
+      "zh-CN": "\u56DB\u8230\u7EDF\u5E05",
+      en: "Armada Admiral"
+    },
+    desc: {
+      "zh-TW": "\u7DE8\u7D44\u6EFF\u7DE8 3 \u8258\u8B77\u885B\u50DA\u8266\u96A8\u4E3B\u8266\u51FA\u5F81\uFF0C\u6210\u56DB\u8266\u6A6B\u6D77\u4E4B\u52E2\u3002",
+      "zh-CN": "\u7F16\u7EC4\u6EE1\u7F16 3 \u8258\u62A4\u536B\u50DA\u8230\u968F\u4E3B\u8230\u51FA\u5F81\uFF0C\u6210\u56DB\u8230\u6A2A\u6D77\u4E4B\u52BF\u3002",
+      en: "Commission a full squadron of 3 escort ships to sail alongside your flagship."
+    },
+    reqKind: "escorts_min",
+    reqTarget: 3,
+    rewardSilver: 240,
+    rewardNotoriety: 40
+  },
+  {
+    id: "title_warlord",
+    icon: "\u2694\uFE0F",
+    name: {
+      "zh-TW": "\u7834\u6D6A\u6230\u795E",
+      "zh-CN": "\u7834\u6D6A\u6218\u795E",
+      en: "Broadside Warlord"
+    },
+    desc: {
+      "zh-TW": "\u65BC\u842C\u6D0B\u7832\u706B\u4EA4\u92D2\u4E2D\u64CA\u6C89\u81F3\u5C11 5 \u8258\u6575\u8266\uFF0C\u5A01\u9707\u56DB\u6D77\u3002",
+      "zh-CN": "\u4E8E\u4E07\u6D0B\u70AE\u706B\u4EA4\u950B\u4E2D\u51FB\u6C89\u81F3\u5C11 5 \u8258\u654C\u8230\uFF0C\u5A01\u9707\u56DB\u6D77\u3002",
+      en: "Sink at least 5 hostile vessels in naval combat across the Myriad Seas."
+    },
+    reqKind: "sunk_min",
+    reqTarget: 5,
+    rewardSilver: 180,
+    rewardNotoriety: 35
+  },
+  {
+    id: "title_conqueror",
+    icon: "\u{1F6A9}",
+    name: {
+      "zh-TW": "\u653B\u57CE\u62D4\u5BE8",
+      "zh-CN": "\u653B\u57CE\u62D4\u5BE8",
+      en: "Port Conqueror"
+    },
+    desc: {
+      "zh-TW": "\u540D\u63DA\u842C\u6D0B\u8AF8\u6E2F\uFF0C\u7D2F\u7A4D\u5A01\u540D\u9054 150 \u9EDE\u4EE5\u4E0A\u3002",
+      "zh-CN": "\u540D\u626C\u4E07\u6D0B\u8BF8\u6E2F\uFF0C\u7D2F\u79EF\u5A01\u540D\u8FBE 150 \u70B9\u4EE5\u4E0A\u3002",
+      en: "Build your maritime renown to at least 150 across the ports of Fantatopia."
+    },
+    reqKind: "notoriety_min",
+    reqTarget: 150,
+    rewardSilver: 250,
+    rewardNotoriety: 45
+  },
+  {
+    id: "title_sect_elder",
+    icon: "\u26E9\uFE0F",
+    name: {
+      "zh-TW": "\u5B97\u9580\u5BA2\u537F",
+      "zh-CN": "\u5B97\u95E8\u5BA2\u537F",
+      en: "Sect Elder"
+    },
+    desc: {
+      "zh-TW": "\u8207\u4EFB\u4E00\u842C\u6D0B\u6B66\u5B78\u5B97\u9580\u7684\u9999\u706B\u597D\u611F\u9054 85 \u9EDE\u4EE5\u4E0A\uFF0C\u7372\u5949\u5BA2\u537F\u5C0A\u4F4D\u3002",
+      "zh-CN": "\u4E0E\u4EFB\u4E00\u4E07\u6D0B\u6B66\u5B66\u5B97\u95E8\u7684\u9999\u706B\u597D\u611F\u8FBE 85 \u70B9\u4EE5\u4E0A\uFF0C\u83B7\u5949\u5BA2\u537F\u5C0A\u4F4D\u3002",
+      en: "Reach 85+ affinity with any martial sect to be honored as an Elder."
+    },
+    reqKind: "sect_affinity_min",
+    reqTarget: 85,
+    rewardSilver: 220,
+    rewardNotoriety: 40
+  },
+  {
+    id: "title_demon_slayer",
+    icon: "\u2744\uFE0F",
+    name: {
+      "zh-TW": "\u9756\u5317\u93AE\u5996\u738B",
+      "zh-CN": "\u9756\u5317\u9547\u5996\u738B",
+      en: "Boreal Demon Slayer"
+    },
+    desc: {
+      "zh-TW": "\u633A\u9032\u5BD2\u5317\u6297\u5996\u6230\u7DDA\uFF0C\u624B\u63E1\u81F3\u5C11 3 \u679A\u5317\u6E9F\u5996\u6838\u3002",
+      "zh-CN": "\u633A\u8FDB\u5BD2\u5317\u6297\u5996\u6218\u7EBF\uFF0C\u624B\u63E1\u81F3\u5C11 3 \u679A\u5317\u6E9F\u5996\u6838\u3002",
+      en: "Brave the northern anti-demon front and hold at least 3 Northern Demon Cores."
+    },
+    reqKind: "demon_cores_min",
+    reqTarget: 3,
+    rewardSilver: 300,
+    rewardNotoriety: 55
+  },
+  {
+    id: "title_sovereign",
+    icon: "\u{1F409}",
+    name: {
+      "zh-TW": "\u842C\u6D0B\u9738\u4E3B",
+      "zh-CN": "\u4E07\u6D0B\u9738\u4E3B",
+      en: "Sovereign of the Myriad Seas"
+    },
+    desc: {
+      "zh-TW": "\u7DE0\u9020\u4E0D\u673D\u822A\u6D77\u50B3\u5947\uFF1A\u9818\u53D6\u81F3\u5C11 6 \u9805\u5176\u9918\u842C\u6D0B\u50B3\u5947\u7A31\u865F\uFF01",
+      "zh-CN": "\u7F14\u9020\u4E0D\u673D\u822A\u6D77\u4F20\u5947\uFF1A\u9886\u53D6\u81F3\u5C11 6 \u9879\u5176\u4F59\u4E07\u6D0B\u4F20\u5947\u79F0\u53F7\uFF01",
+      en: "Forge an immortal maritime legend by claiming at least 6 other Captain Titles!"
+    },
+    reqKind: "titles_min",
+    reqTarget: 6,
+    rewardSilver: 500,
+    rewardNotoriety: 80,
+    rewardDemonCores: 1
+  }
+];
+var CAPTAIN_TITLE_BY_ID = Object.fromEntries(
+  CAPTAIN_TITLES.map((t) => [t.id, t])
+);
 
 // src/shared/sim.ts
 var WORLD_CLAMP_X = WORLD_HALF_X - 60;
@@ -3634,9 +6733,26 @@ var RELOAD_STEP = 0.22;
 var RELOAD_MIN = 2.1;
 var BALL_SPEED = 155;
 var BALL_GRAVITY = 42;
+var CHAIN_SHOT_DAMAGE_MULT = 0.78;
+var CHAIN_SHOT_CRIPPLE_SEC = 4.5;
+var CHAIN_SHOT_SLOW_MULT = 0.6;
+var FIRE_SHOT_DAMAGE_MULT = 0.88;
+var FIRE_SHOT_BURN_SEC = 5;
+var FIRE_SHOT_DPS = 8;
+var LONG_SHOT_RANGE = 520;
+var LONG_SHOT_COOLDOWN = 6.5;
+var BOARDING_RANGE = 115;
+var BOARDING_COOLDOWN = 8;
+var PORT_OCCUPY_DURATION_SEC = 300;
+var PORT_CAPTURE_SILVER_REWARD = 250;
+var PORT_CAPTURE_NOTORIETY_REWARD = 50;
+var PORT_BATTERY_RANGE = 420;
 var BRACE_COOLDOWN = 10;
 var BRACE_DURATION = 2.5;
 var BRACE_HEAL_RATIO = 0.15;
+var TAVERN_FEAST_COST = 35;
+var TAVERN_FEAST_DURATION_SEC = 180;
+var TAVERN_FEAST_HEAL_HP = 25;
 var HUMAN_RESPAWN_TIME = 4;
 var AI_RESPAWN_TIME = 7;
 var MAX_FLOTSAM_CHESTS = 48;
@@ -3645,6 +6761,13 @@ var CHEST_PICKUP_RADIUS = 19;
 var HARBOR_REPAIR_RATE = 15;
 var UPGRADE_MAX_LEVEL = 5;
 var UPGRADE_BASE_COST = 100;
+var MAX_OFFICER_STARS = 3;
+var OFFICER_SLOTS = ["navigator", "gunner", "quartermaster"];
+var OFFICER_SLOT_LABELS = {
+  navigator: { "zh-TW": "\u9818\u822A\u5E2D", "zh-CN": "\u9886\u822A\u5E2D", en: "Navigator Post" },
+  gunner: { "zh-TW": "\u7832\u8853\u5E2D", "zh-CN": "\u70AE\u672F\u5E2D", en: "Gunner Post" },
+  quartermaster: { "zh-TW": "\u5546\u52D9\u5E2D", "zh-CN": "\u5546\u52A1\u5E2D", en: "Quartermaster Post" }
+};
 var SHIP_RADIUS = 10;
 var SHIP_HIT_RADIUS = 12;
 var CHEST_SPAWN_HALF_X = WORLD_HALF_X - 360;
@@ -3657,6 +6780,8 @@ var DEMON_BOSS_ID = "boss-demon-dreadnought";
 var SEA_SERPENT_HOME_X = gridToWorldX(14);
 var SEA_SERPENT_HOME_Z = gridToWorldZ(27);
 var SEA_SERPENT_ID = "boss-sea-serpent";
+var MAX_ACTIVE_WANTED_LORDS = 2;
+var WANTED_RESPAWN_DELAY_SEC = 90;
 var WEATHER_WEIGHTS = [
   { kind: "clear", weight: 3 },
   { kind: "monsoon", weight: 3 },
@@ -3710,6 +6835,32 @@ function pickNextWeather(current) {
   }
   return candidates[0].kind;
 }
+function rollTreasureMap(excludeId) {
+  const pool = excludeId ? TREASURE_MAP_POOL.filter((t) => t.id !== excludeId) : TREASURE_MAP_POOL;
+  const candidates = pool.length > 0 ? pool : TREASURE_MAP_POOL;
+  const rarityWeight = (r2) => r2 === "rare" ? 5 : r2 === "epic" ? 3 : 2;
+  const totalWeight = candidates.reduce((acc, t) => acc + rarityWeight(t.rarity), 0);
+  let r = Math.random() * totalWeight;
+  let picked = candidates[0];
+  for (const t of candidates) {
+    r -= rarityWeight(t.rarity);
+    if (r <= 0) {
+      picked = t;
+      break;
+    }
+  }
+  return {
+    id: picked.id,
+    rarity: picked.rarity,
+    name: picked.name,
+    clue: picked.clue,
+    x: picked.x,
+    z: picked.z,
+    rewardSilver: picked.rewardSilver,
+    rewardNotoriety: picked.rewardNotoriety,
+    rewardDemonCores: picked.rewardDemonCores ?? 0
+  };
+}
 function computeWindMultiplier(heading, windAngle) {
   const diff = Math.abs(normalizeAngle(heading - windAngle));
   const deg = diff * 180 / Math.PI;
@@ -3738,7 +6889,9 @@ function createEmptyInput() {
     fireStarboard: false,
     fireAuto: false,
     brace: false,
-    useSkill: false
+    useSkill: false,
+    fireLongShot: false,
+    boardNearest: false
   };
 }
 function cargoUsedCount(cargoItems) {
@@ -3750,22 +6903,292 @@ function cargoUsedCount(cargoItems) {
   }
   return total;
 }
-function cargoCapForShip(shipClass, escorts = []) {
-  const base = SHIP_CLASSES[shipClass].cargoCap;
-  let bonus = 0;
+function getOfficerStarMultiplier(stars) {
+  if (stars >= MAX_OFFICER_STARS) return 1.55;
+  if (stars === 2) return 1.25;
+  return 1;
+}
+function getOfficerPromoteCost(officer, currentStars) {
+  if (currentStars >= MAX_OFFICER_STARS) return null;
+  if (currentStars <= 1) {
+    return { silver: Math.round(officer.cost * 0.75), cores: 0 };
+  }
+  return {
+    silver: Math.round(officer.cost * 1.4),
+    cores: officer.rarity === "super" || officer.rarity === "legendary" ? 1 : 0
+  };
+}
+function syncActiveOfficerId(deck) {
+  return deck.navigator ?? deck.gunner ?? deck.quartermaster ?? null;
+}
+function getCombinedOfficerBonuses(ship) {
+  const totals = {
+    speedBonus: 0,
+    cannonDmgBonus: 0,
+    bossDmgBonus: 0,
+    reloadBonus: 0,
+    skillCdBonus: 0,
+    braceHealBonus: 0,
+    dmgReduction: 0,
+    tradeSellBonus: 0,
+    holdBonus: 0,
+    plunderBonus: 0
+  };
+  const seen = /* @__PURE__ */ new Set();
+  const ids = [];
+  if (ship.officerDeck) {
+    for (const slot of OFFICER_SLOTS) {
+      const id = ship.officerDeck[slot];
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        ids.push(id);
+      }
+    }
+  }
+  if (ids.length === 0 && ship.activeOfficerId && !seen.has(ship.activeOfficerId)) {
+    seen.add(ship.activeOfficerId);
+    ids.push(ship.activeOfficerId);
+  }
+  let rawHoldBonus = 0;
+  for (const id of ids) {
+    const def = OFFICER_DEFS[id];
+    if (!def) continue;
+    const stars = clampNumber(Math.floor(ship.officerStars?.[id] ?? 1), 1, MAX_OFFICER_STARS);
+    const mult = getOfficerStarMultiplier(stars);
+    if (def.speedBonus) totals.speedBonus += def.speedBonus * mult;
+    if (def.cannonDmgBonus) totals.cannonDmgBonus += def.cannonDmgBonus * mult;
+    if (def.bossDmgBonus) totals.bossDmgBonus += def.bossDmgBonus * mult;
+    if (def.reloadBonus) totals.reloadBonus += def.reloadBonus * mult;
+    if (def.skillCdBonus) totals.skillCdBonus += def.skillCdBonus * mult;
+    if (def.braceHealBonus) totals.braceHealBonus += def.braceHealBonus * mult;
+    if (def.dmgReduction) totals.dmgReduction += def.dmgReduction * mult;
+    if (def.tradeSellBonus) totals.tradeSellBonus += def.tradeSellBonus * mult;
+    if (def.holdBonus) rawHoldBonus += def.holdBonus * mult;
+    if (def.plunderBonus) totals.plunderBonus += def.plunderBonus * mult;
+  }
+  totals.holdBonus = Math.round(rawHoldBonus);
+  return totals;
+}
+var SEA_WONDER_ID_SET = new Set(SEA_WONDERS.map((w) => w.id));
+function checkOfficerUnlock(ship, officer) {
+  const req = officer.unlockReq;
+  if (!req) {
+    return { unlocked: true, current: 1, target: 1 };
+  }
+  switch (req.kind) {
+    case "quest_done": {
+      const done = (ship.completedQuests ?? []).includes(req.questId);
+      return { unlocked: done, current: done ? 1 : 0, target: 1 };
+    }
+    case "story_done": {
+      const chain = STORY_CHAIN_BY_ID[req.storyId];
+      const stage = ship.storyProgress?.[req.storyId] ?? 0;
+      const target = chain?.chapters.length ?? 3;
+      return { unlocked: stage >= target, current: stage, target };
+    }
+    case "sunk_min": {
+      const current = Math.max(0, Math.floor(ship.shipsSunk ?? 0));
+      return { unlocked: current >= req.count, current, target: req.count };
+    }
+    case "wonders_min": {
+      const current = (ship.discoveries ?? []).filter((id) => SEA_WONDER_ID_SET.has(id)).length;
+      return { unlocked: current >= req.count, current, target: req.count };
+    }
+    case "treasures_min": {
+      const current = Math.max(0, Math.floor(ship.treasuresFound ?? 0));
+      return { unlocked: current >= req.count, current, target: req.count };
+    }
+    case "kingdom_rep": {
+      const current = Math.floor(ship.kingdomRep?.[req.kingdom] ?? 0);
+      return { unlocked: current >= req.minRep, current, target: req.minRep };
+    }
+    case "port_invest": {
+      const current = Math.max(0, Math.floor(ship.portInvestments?.[req.portId] ?? 0));
+      return { unlocked: current >= req.minLevel, current, target: req.minLevel };
+    }
+    case "total_invest": {
+      const current = getTotalInvestLevels(ship.portInvestments);
+      return { unlocked: current >= req.minLevels, current, target: req.minLevels };
+    }
+    case "demon_cores_min": {
+      const current = Math.max(0, Math.floor(ship.demonCores ?? 0));
+      return { unlocked: current >= req.count, current, target: req.count };
+    }
+    case "notoriety_min": {
+      const current = Math.floor(ship.notoriety ?? 0);
+      return { unlocked: current >= req.count, current, target: req.count };
+    }
+  }
+}
+function checkTitleUnlocked(ship, def) {
+  const target = def.reqTarget;
+  switch (def.reqKind) {
+    case "ports_visited": {
+      const current = Math.max(1, (ship.visitedEvents ?? []).length);
+      return { unlocked: current >= target, current, target };
+    }
+    case "treasury_or_convoy": {
+      const treasury = Math.max(0, Math.floor(ship.treasuryGold ?? 0));
+      const convoys = Math.max(0, Math.floor(ship.convoysCompleted ?? 0));
+      const unlocked = treasury >= target || convoys >= 1;
+      return { unlocked, current: unlocked ? Math.max(treasury, target) : treasury, target };
+    }
+    case "total_invest": {
+      const current = getTotalInvestLevels(ship.portInvestments);
+      return { unlocked: current >= target, current, target };
+    }
+    case "wonders_min": {
+      const current = (ship.discoveries ?? []).filter((id) => SEA_WONDER_ID_SET.has(id)).length;
+      return { unlocked: current >= target, current, target };
+    }
+    case "treasures_min": {
+      const current = Math.max(0, Math.floor(ship.treasuresFound ?? 0));
+      return { unlocked: current >= target, current, target };
+    }
+    case "officers_min": {
+      const current = (ship.recruitedOfficers ?? []).length;
+      return { unlocked: current >= target, current, target };
+    }
+    case "escorts_min": {
+      const current = (ship.escorts ?? []).length;
+      return { unlocked: current >= target, current, target };
+    }
+    case "sunk_min": {
+      const current = Math.max(0, Math.floor(ship.shipsSunk ?? 0));
+      return { unlocked: current >= target, current, target };
+    }
+    case "notoriety_min": {
+      const current = Math.max(0, Math.floor(ship.notoriety ?? 0));
+      return { unlocked: current >= target, current, target };
+    }
+    case "sect_affinity_min": {
+      const vals = Object.values(ship.sectAffinity ?? {}).filter(
+        (v) => typeof v === "number" && Number.isFinite(v)
+      );
+      const current = vals.length > 0 ? Math.max(0, Math.floor(Math.max(...vals))) : 0;
+      return { unlocked: current >= target, current, target };
+    }
+    case "demon_cores_min": {
+      const current = Math.max(0, Math.floor(ship.demonCores ?? 0));
+      return { unlocked: current >= target, current, target };
+    }
+    case "titles_min": {
+      const current = (ship.claimedTitles ?? []).filter((id) => id !== def.id).length;
+      return { unlocked: current >= target, current, target };
+    }
+  }
+}
+function getActiveFigurehead(ship) {
+  if (!ship.activeFigureheadId) return null;
+  return FIGUREHEAD_DEFS[ship.activeFigureheadId] ?? null;
+}
+function getCombinedCabinBonuses(cabins, cabinOfficers, officerStars) {
+  const totals = {
+    cargoBonus: 0,
+    cannonDmgBonus: 0,
+    reloadBonus: 0,
+    crewCapBonus: 0,
+    plunderBonus: 0,
+    maxHpBonus: 0,
+    dmgReduction: 0,
+    regenPerSec: 0,
+    braceHealBonus: 0,
+    speedBonus: 0,
+    skillCdBonus: 0
+  };
+  if (!cabins || cabins.length === 0) return totals;
+  let rawCargo = 0;
+  let rawCrewCap = 0;
+  let rawMaxHp = 0;
+  for (let i = 0; i < cabins.length; i++) {
+    const id = cabins[i];
+    const def = CABIN_DEFS[id];
+    if (!def) continue;
+    const assignedOfficerId = cabinOfficers?.[i] ?? null;
+    let mult = 1;
+    if (assignedOfficerId && OFFICER_DEFS[assignedOfficerId]) {
+      const stars = clampNumber(
+        Math.floor(officerStars?.[assignedOfficerId] ?? 1),
+        1,
+        MAX_OFFICER_STARS
+      );
+      mult = 1.5 + (stars - 1) * 0.15;
+    }
+    if (def.cargoBonus) rawCargo += def.cargoBonus * mult;
+    if (def.cannonDmgBonus) totals.cannonDmgBonus += def.cannonDmgBonus * mult;
+    if (def.reloadBonus) totals.reloadBonus += def.reloadBonus * mult;
+    if (def.crewCapBonus) rawCrewCap += def.crewCapBonus * mult;
+    if (def.plunderBonus) totals.plunderBonus += def.plunderBonus * mult;
+    if (def.maxHpBonus) rawMaxHp += def.maxHpBonus * mult;
+    if (def.dmgReduction) totals.dmgReduction += def.dmgReduction * mult;
+    if (def.regenPerSec) totals.regenPerSec += def.regenPerSec * mult;
+    if (def.braceHealBonus) totals.braceHealBonus += def.braceHealBonus * mult;
+    if (def.speedBonus) totals.speedBonus += def.speedBonus * mult;
+    if (def.skillCdBonus) totals.skillCdBonus += def.skillCdBonus * mult;
+  }
+  totals.cargoBonus = Math.round(rawCargo);
+  totals.crewCapBonus = Math.round(rawCrewCap);
+  totals.maxHpBonus = Math.round(rawMaxHp);
+  return totals;
+}
+function getShipCrewCap(ship) {
+  return SHIP_CLASSES[ship.shipClass].crewCap + getCombinedCabinBonuses(ship.shipCabins, ship.cabinOfficers, ship.officerStars).crewCapBonus;
+}
+function getCombinedEscortBonuses(escorts) {
+  const totals = {
+    cargoBonus: 0,
+    speedBonus: 0,
+    maxHpBonus: 0,
+    dmgReduction: 0
+  };
+  if (!escorts || escorts.length === 0) return totals;
   for (const e of escorts) {
     const def = ESCORT_DEFS[e];
-    if (def) bonus += def.cargoBonus;
+    if (!def) continue;
+    totals.cargoBonus += def.cargoBonus;
+    if (def.speedBonus) totals.speedBonus += def.speedBonus;
+    if (def.maxHpBonus) totals.maxHpBonus += def.maxHpBonus;
+    if (def.dmgReduction) totals.dmgReduction += def.dmgReduction;
   }
+  return totals;
+}
+function cargoCapForShip(shipClass, escorts = [], activeOfficerId = null, officerDeck, officerStars, shipCabins, cabinOfficers) {
+  const base = SHIP_CLASSES[shipClass].cargoCap;
+  let bonus = getCombinedEscortBonuses(escorts).cargoBonus;
+  const officerBonuses = getCombinedOfficerBonuses({
+    officerDeck,
+    activeOfficerId,
+    officerStars
+  });
+  bonus += officerBonuses.holdBonus;
+  bonus += getCombinedCabinBonuses(shipCabins, cabinOfficers, officerStars).cargoBonus;
   return base + bonus;
 }
-function maxHpForShip(shipClass, hullUpgrade) {
-  return SHIP_CLASSES[shipClass].maxHp + (Math.max(1, hullUpgrade) - 1) * HP_PER_HULL_LVL;
+function getShipCargoCapacity(ship) {
+  return cargoCapForShip(
+    ship.shipClass,
+    ship.escorts,
+    ship.activeOfficerId,
+    ship.officerDeck,
+    ship.officerStars,
+    ship.shipCabins,
+    ship.cabinOfficers
+  );
+}
+function maxHpForShip(shipClass, hullUpgrade, activeFigureheadId = null, shipCabins, cabinOfficers, officerStars, escorts) {
+  const fhBonus = activeFigureheadId ? FIGUREHEAD_DEFS[activeFigureheadId]?.maxHpBonus ?? 0 : 0;
+  const cabinBonus = getCombinedCabinBonuses(shipCabins, cabinOfficers, officerStars).maxHpBonus;
+  const escortBonus = getCombinedEscortBonuses(escorts).maxHpBonus;
+  return SHIP_CLASSES[shipClass].maxHp + (Math.max(1, hullUpgrade) - 1) * HP_PER_HULL_LVL + fhBonus + cabinBonus + escortBonus;
 }
 function cannonDamageForShip(ship) {
   const base = BASE_CANNON_DMG + (Math.max(1, ship.cannonUpgrade) - 1) * DMG_PER_CANNON_LVL;
   const veteranCount = ship.crew.filter((c) => c === "veteran").length;
-  return Math.round(base * (1 + veteranCount * 0.18));
+  const officerBonuses = getCombinedOfficerBonuses(ship);
+  const figurehead = ship.activeFigureheadId ? FIGUREHEAD_DEFS[ship.activeFigureheadId] : void 0;
+  const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins, ship.cabinOfficers, ship.officerStars);
+  const cannonBonus = officerBonuses.cannonDmgBonus + (figurehead?.cannonDmgBonus ?? 0) + cabinBonuses.cannonDmgBonus;
+  return Math.round(base * (1 + veteranCount * 0.18 + cannonBonus));
 }
 function reloadTimeForLevel(cannonUpgrade) {
   return Math.max(RELOAD_MIN, RELOAD_BASE - (Math.max(1, cannonUpgrade) - 1) * RELOAD_STEP);
@@ -3778,11 +7201,42 @@ function repairHullCost(ship, freeRepair = false) {
   if (ship.hp >= ship.maxHp || freeRepair) return 0;
   return Math.max(10, Math.ceil((ship.maxHp - ship.hp) * 0.45));
 }
+function computeTradeRouteExpectedSilver(route, ship, officerId) {
+  let mult = 1;
+  const off = officerId ? OFFICER_DEFS[officerId] : void 0;
+  if (officerId && off) {
+    const stars = clampNumber(
+      Math.floor(ship.officerStars?.[officerId] ?? 1),
+      1,
+      MAX_OFFICER_STARS
+    );
+    mult += 0.15 + (off.tradeSellBonus ?? 0) + (stars - 1) * 0.1;
+  }
+  const fromLv = clampNumber(
+    Math.floor(ship.portInvestments?.[route.fromPortId] ?? 0),
+    0,
+    MAX_PORT_INVEST_LEVEL
+  );
+  const toLv = clampNumber(
+    Math.floor(ship.portInvestments?.[route.toPortId] ?? 0),
+    0,
+    MAX_PORT_INVEST_LEVEL
+  );
+  mult += (fromLv + toLv) * 0.03;
+  return Math.round(route.baseRewardSilver * mult);
+}
 function veteranMultiplier(ship) {
   return 1 + ship.crew.filter((c) => c === "veteran").length * 0.18;
 }
 function plunderMultiplier(ship) {
-  return 1 + ship.crew.filter((c) => c === "pcrew").length * 0.25;
+  const officerPlunder = getCombinedOfficerBonuses(ship).plunderBonus;
+  const figureheadPlunder = (ship.activeFigureheadId ? FIGUREHEAD_DEFS[ship.activeFigureheadId]?.plunderBonus : 0) ?? 0;
+  const cabinPlunder = getCombinedCabinBonuses(
+    ship.shipCabins,
+    ship.cabinOfficers,
+    ship.officerStars
+  ).plunderBonus;
+  return 1 + ship.crew.filter((c) => c === "pcrew").length * 0.25 + officerPlunder + figureheadPlunder + cabinPlunder;
 }
 function sailorSpeedMultiplier(ship) {
   return 1 + ship.crew.filter((c) => c === "sailor").length * 0.08;
@@ -3802,8 +7256,19 @@ function damageReductionForShip(ship) {
   const classRed = SHIP_CLASSES[ship.shipClass].dmgReduction;
   const formRed = getFormationModifiers(ship.formation).incomingDmgReduction;
   const guardRed = ship.crew.filter((c) => c === "guard").length * 0.12;
+  const officerRed = getCombinedOfficerBonuses(ship).dmgReduction;
+  const figureheadRed = (ship.activeFigureheadId ? FIGUREHEAD_DEFS[ship.activeFigureheadId]?.dmgReduction : 0) ?? 0;
+  const cabinRed = getCombinedCabinBonuses(
+    ship.shipCabins,
+    ship.cabinOfficers,
+    ship.officerStars
+  ).dmgReduction;
+  const escortRed = getCombinedEscortBonuses(ship.escorts).dmgReduction;
   const braceRed = ship.braceTimer > 0 ? 0.35 : 0;
-  return Math.min(0.55, classRed + formRed + guardRed + braceRed);
+  return Math.min(
+    0.68,
+    classRed + formRed + guardRed + officerRed + figureheadRed + cabinRed + escortRed + braceRed
+  );
 }
 function isClearOfPorts(x, z, pad, ports) {
   for (const port2 of ports) {
@@ -3926,6 +7391,42 @@ function findSpawnPointAtPort(portId = STARTER_PORT_ID, angleSeed) {
   const safe = findNearestWater(port2.x, port2.z);
   return { x: safe.x, z: safe.z, heading: baseAngle };
 }
+function defaultSectAffinity() {
+  return {
+    wealth_aura: 0,
+    tiangong_volley: 0,
+    shushan_thunder: 0,
+    qimen_wind: 0,
+    kagemoon_slash: 0,
+    thunderbolt_blast: 0,
+    blacktide_fury: 0
+  };
+}
+function defaultKingdomAffinity() {
+  return {
+    republic: 0,
+    shuntian: 0,
+    moonrise: 0,
+    changfeng: 0,
+    coalition: 0,
+    outlaw: 0
+  };
+}
+function adjustPortAffinity(ship, portId, delta) {
+  const next = clampNumber(Math.round((ship.portAffinity[portId] ?? 0) + delta), -100, 100);
+  ship.portAffinity[portId] = next;
+  return next;
+}
+function adjustKingdomAffinity(ship, kingdom, delta) {
+  const next = clampNumber(Math.round((ship.kingdomAffinity[kingdom] ?? 0) + delta), -100, 100);
+  ship.kingdomAffinity[kingdom] = next;
+  return next;
+}
+function adjustSectAffinity(ship, skillId, delta) {
+  const next = clampNumber(Math.round((ship.sectAffinity[skillId] ?? 0) + delta), 0, 100);
+  ship.sectAffinity[skillId] = next;
+  return next;
+}
 function createShip(opts) {
   const kind = opts.kind ?? "player";
   const shipClass = opts.shipClass && SHIP_CLASSES[opts.shipClass] ? opts.shipClass : "skiff";
@@ -3935,7 +7436,6 @@ function createShip(opts) {
   const cannonUpgrade = clampNumber(Math.floor(opts.cannonUpgrade ?? 1), 1, UPGRADE_MAX_LEVEL);
   const sailUpgrade = clampNumber(Math.floor(opts.sailUpgrade ?? 1), 1, UPGRADE_MAX_LEVEL);
   const classDef = SHIP_CLASSES[shipClass];
-  const maxHp = maxHpForShip(shipClass, hullUpgrade);
   const cargoItems = {};
   if (opts.cargoItems) {
     for (const [goodId, qty] of Object.entries(opts.cargoItems)) {
@@ -3944,12 +7444,69 @@ function createShip(opts) {
       }
     }
   }
-  const crewCap = classDef.crewCap;
+  const shipCabins = (opts.shipCabins ?? []).filter((id) => Boolean(id && CABIN_DEFS[id])).slice(0, classDef.cabinSlots);
+  const recruitedOfficers = [
+    ...new Set(
+      (opts.recruitedOfficers ?? []).filter((id) => Boolean(id && OFFICER_DEFS[id]))
+    )
+  ];
+  const officerStars = {};
+  for (const id of recruitedOfficers) {
+    const rawStar = opts.officerStars?.[id];
+    officerStars[id] = typeof rawStar === "number" && Number.isFinite(rawStar) ? clampNumber(Math.floor(rawStar), 1, MAX_OFFICER_STARS) : 1;
+  }
+  const assignedCabinOfficers = /* @__PURE__ */ new Set();
+  const cabinOfficers = shipCabins.map((_, idx) => {
+    const candidate = opts.cabinOfficers?.[idx] ?? null;
+    if (candidate && OFFICER_DEFS[candidate] && recruitedOfficers.includes(candidate) && !assignedCabinOfficers.has(candidate)) {
+      assignedCabinOfficers.add(candidate);
+      return candidate;
+    }
+    return null;
+  });
+  const crewCap = getShipCrewCap({ shipClass, shipCabins, cabinOfficers, officerStars });
   const crew = [...opts.crew ?? []].slice(0, crewCap);
-  const escorts = [...opts.escorts ?? []].filter((e) => e === "trade_escort" || e === "war_escort").slice(0, MAX_ESCORTS);
+  const officerDeck = {
+    navigator: null,
+    gunner: null,
+    quartermaster: null
+  };
+  const assignedOfficers = /* @__PURE__ */ new Set();
+  if (opts.officerDeck) {
+    for (const slot of OFFICER_SLOTS) {
+      const candidate = opts.officerDeck[slot];
+      if (candidate && OFFICER_DEFS[candidate] && recruitedOfficers.includes(candidate) && !assignedOfficers.has(candidate)) {
+        officerDeck[slot] = candidate;
+        assignedOfficers.add(candidate);
+      }
+    }
+  }
+  if (assignedOfficers.size === 0 && opts.activeOfficerId && OFFICER_DEFS[opts.activeOfficerId] && recruitedOfficers.includes(opts.activeOfficerId)) {
+    officerDeck.navigator = opts.activeOfficerId;
+  }
+  const activeOfficerId = syncActiveOfficerId(officerDeck);
+  const ownedFigureheads = [
+    ...new Set(
+      (opts.ownedFigureheads ?? []).filter(
+        (id) => Boolean(id && FIGUREHEAD_DEFS[id])
+      )
+    )
+  ];
+  const activeFigureheadId = opts.activeFigureheadId && FIGUREHEAD_DEFS[opts.activeFigureheadId] && ownedFigureheads.includes(opts.activeFigureheadId) ? opts.activeFigureheadId : null;
+  const escorts = [...opts.escorts ?? []].filter((e) => Boolean(e && Object.prototype.hasOwnProperty.call(ESCORT_DEFS, e))).slice(0, MAX_ESCORTS);
   const escortCooldowns = escorts.map(() => 0);
+  const maxHp = maxHpForShip(
+    shipClass,
+    hullUpgrade,
+    activeFigureheadId,
+    shipCabins,
+    cabinOfficers,
+    officerStars,
+    escorts
+  );
   const learnedSkills = [...new Set(opts.learnedSkills ?? [])];
   const discoveries = [...new Set(opts.discoveries ?? [])];
+  const completedQuests = [...new Set(opts.completedQuests ?? [])];
   const visitedEvents = [...new Set(opts.visitedEvents ?? [])];
   const defaultTreasury = kind === "player" ? STARTER_TREASURY : 0;
   const kingdomRep = createDefaultKingdomRep();
@@ -3972,6 +7529,50 @@ function createShip(opts) {
       }
     }
   }
+  const portInvestments = {};
+  if (opts.portInvestments) {
+    for (const [portId, rawLv] of Object.entries(opts.portInvestments)) {
+      if (!PORT_BY_ID[portId]) continue;
+      const lv = Math.floor(Number(rawLv));
+      if (Number.isFinite(lv) && lv > 0) {
+        portInvestments[portId] = clampNumber(lv, 0, MAX_PORT_INVEST_LEVEL);
+      }
+    }
+  }
+  const portAffinity = {};
+  if (opts.portAffinity) {
+    for (const [portId, rawVal] of Object.entries(opts.portAffinity)) {
+      if (!PORT_BY_ID[portId]) continue;
+      const val = Math.round(Number(rawVal));
+      if (Number.isFinite(val)) {
+        portAffinity[portId] = clampNumber(val, -100, 100);
+      }
+    }
+  }
+  const sectAffinity = defaultSectAffinity();
+  if (opts.sectAffinity) {
+    for (const skillId of Object.keys(sectAffinity)) {
+      const rawVal = opts.sectAffinity[skillId];
+      if (typeof rawVal === "number" && Number.isFinite(rawVal)) {
+        sectAffinity[skillId] = clampNumber(Math.round(rawVal), 0, 100);
+      }
+    }
+  }
+  const kingdomAffinity = defaultKingdomAffinity();
+  if (opts.kingdomAffinity) {
+    for (const k of Object.keys(kingdomAffinity)) {
+      const rawVal = opts.kingdomAffinity[k];
+      if (typeof rawVal === "number" && Number.isFinite(rawVal)) {
+        kingdomAffinity[k] = clampNumber(Math.round(rawVal), -100, 100);
+      }
+    }
+  }
+  const claimedTitles = [
+    ...new Set(
+      (opts.claimedTitles ?? []).filter((id) => Boolean(id && CAPTAIN_TITLE_BY_ID[id]))
+    )
+  ];
+  const activeTitleId = opts.activeTitleId && CAPTAIN_TITLE_BY_ID[opts.activeTitleId] && claimedTitles.includes(opts.activeTitleId) ? opts.activeTitleId : null;
   return {
     id: opts.id,
     uid: opts.uid ?? null,
@@ -3992,13 +7593,30 @@ function createShip(opts) {
     cargoGold: 0,
     treasuryGold: Math.max(0, Math.floor(opts.treasuryGold ?? defaultTreasury)),
     cargoItems,
-    cargoCap: cargoCapForShip(shipClass, escorts),
+    cargoCap: cargoCapForShip(
+      shipClass,
+      escorts,
+      activeOfficerId,
+      officerDeck,
+      officerStars,
+      shipCabins,
+      cabinOfficers
+    ),
     crew,
     crewCap,
+    recruitedOfficers,
+    activeOfficerId,
+    officerDeck,
+    officerStars,
+    ownedFigureheads,
+    activeFigureheadId,
+    shipCabins,
+    cabinOfficers,
     sectSkill: opts.sectSkill ?? null,
     learnedSkills,
     skillCooldown: 0,
     windBuffTimer: 0,
+    crewFeastTimer: 0,
     notoriety: Math.max(0, Math.floor(opts.notoriety ?? 0)),
     shipsSunk: Math.max(0, Math.floor(opts.shipsSunk ?? 0)),
     hullUpgrade,
@@ -4006,13 +7624,20 @@ function createShip(opts) {
     sailUpgrade,
     portCooldown: 0,
     starboardCooldown: 0,
+    longShotCd: 0,
+    boardingCd: 0,
+    hostilePorts: {},
     braceCooldown: 0,
     braceTimer: 0,
+    ammoType: "round",
+    burnTimer: 0,
+    sailCrippleTimer: 0,
     inSafeHarbor: isInsideSafeHarbor(spawn.x, spawn.z, PORTS),
     dockedPortId: findNearestDockablePort(spawn.x, spawn.z, PORTS)?.id ?? null,
     discoveries,
     activeQuestId: opts.activeQuestId ?? null,
     questProgress: Math.max(0, Math.floor(opts.questProgress ?? 0)),
+    completedQuests,
     visitedEvents,
     demonCores: Math.max(0, Math.floor(opts.demonCores ?? 0)),
     alive: true,
@@ -4027,7 +7652,18 @@ function createShip(opts) {
     escortCooldowns,
     formation: opts.formation === "line" || opts.formation === "wedge" || opts.formation === "crane" ? opts.formation : "line",
     kingdomRep,
+    portAffinity,
+    sectAffinity,
+    kingdomAffinity,
     storyProgress,
+    portInvestments,
+    dividendTimer: 60,
+    activeTreasureMap: opts.activeTreasureMap ? { ...opts.activeTreasureMap } : null,
+    treasuresFound: Math.max(0, Math.floor(opts.treasuresFound ?? 0)),
+    activeTradeRoutes: [],
+    convoysCompleted: 0,
+    claimedTitles,
+    activeTitleId,
     input: createEmptyInput()
   };
 }
@@ -4159,6 +7795,45 @@ function spawnSeaSerpent(world2) {
   world2.ships.set(serpent.id, serpent);
   return serpent;
 }
+function spawnWantedPirateLord(world2, preferredDef) {
+  const activeIds = /* @__PURE__ */ new Set();
+  for (const s of world2.ships.values()) {
+    if (s.alive && s.wantedBountyId) {
+      activeIds.add(s.wantedBountyId);
+    }
+  }
+  let def = preferredDef;
+  if (!def) {
+    const candidates = WANTED_BOUNTY_POOL.filter((b) => !activeIds.has(b.id));
+    if (candidates.length === 0) return null;
+    def = candidates[Math.floor(Math.random() * candidates.length)];
+  }
+  const nudged = nudgeClearOfPorts(def.patrolX, def.patrolZ, 55, world2.ports);
+  const pos = findNearestWater(nudged.x, nudged.z);
+  const lord = createShip({
+    id: `wanted-${def.id}`,
+    name: `${def.name["zh-TW"]}\u300C${def.title["zh-TW"]}\u300D`,
+    kind: "pirate",
+    shipClass: def.shipClass,
+    kingdom: "outlaw",
+    color: "#8f1d22",
+    x: pos.x,
+    z: pos.z,
+    heading: Math.atan2(-pos.x, -pos.z),
+    hullUpgrade: 2,
+    cannonUpgrade: 2,
+    sailUpgrade: 2
+  });
+  lord.wantedBountyId = def.id;
+  lord.maxHp = def.maxHp;
+  lord.hp = def.maxHp;
+  lord.sailLevel = 2;
+  lord.cargoGold = 140;
+  lord.aiTargetX = pos.x;
+  lord.aiTargetZ = pos.z;
+  world2.ships.set(lord.id, lord);
+  return lord;
+}
 function defaultAiCargoGold(kind) {
   if (kind === "merchant") return 85;
   if (kind === "demon") return 110;
@@ -4275,6 +7950,19 @@ function spawnSeaEncounter(world2) {
 }
 function createWorld(seedWindAngle = Math.PI * 0.28) {
   const initialBoom = MARKET_EVENT_POOL[0];
+  const portForts = /* @__PURE__ */ new Map();
+  for (const port2 of PORTS) {
+    const maxFortHp = port2.isCapital || port2.id === "jingbei" || port2.id === "jinding" ? 520 : 360;
+    portForts.set(port2.id, {
+      portId: port2.id,
+      fortHp: maxFortHp,
+      maxFortHp,
+      occupiedByShipId: null,
+      occupiedByName: null,
+      occupyRemainingSec: 0,
+      batteryCd: 0
+    });
+  }
   const world2 = {
     tick: 0,
     time: 0,
@@ -4287,6 +7975,7 @@ function createWorld(seedWindAngle = Math.PI * 0.28) {
     bossDamageByShip: {},
     serpentRespawnTimer: 0,
     serpentDamageByShip: {},
+    wantedRespawnTimers: [],
     marketEvent: initialBoom ? {
       ...initialBoom,
       goodIds: [...initialBoom.goodIds],
@@ -4296,6 +7985,7 @@ function createWorld(seedWindAngle = Math.PI * 0.28) {
     seaEncounter: null,
     seaEncounterTimer: 85,
     ports: PORTS.map((p) => ({ ...p })),
+    portForts,
     whirlpools: WHIRLPOOLS.map((w) => ({ ...w })),
     ships: /* @__PURE__ */ new Map(),
     projectiles: [],
@@ -4326,6 +8016,9 @@ function createWorld(seedWindAngle = Math.PI * 0.28) {
   }
   spawnDemonBoss(world2);
   spawnSeaSerpent(world2);
+  for (let i = 0; i < MAX_ACTIVE_WANTED_LORDS; i++) {
+    spawnWantedPirateLord(world2);
+  }
   spawnSeaEncounter(world2);
   for (let i = 0; i < MIN_RELIC_CHESTS; i++) {
     spawnRelicChest(world2);
@@ -4342,6 +8035,8 @@ function handleShipSunk(world2, attacker, victim, callbacks = {}) {
   victim.respawnTimer = victim.kind === "player" ? HUMAN_RESPAWN_TIME : AI_RESPAWN_TIME;
   victim.speed = 0;
   victim.turnVel = 0;
+  victim.burnTimer = 0;
+  victim.sailCrippleTimer = 0;
   const dropped = Math.floor(victim.cargoGold * 0.5);
   const baseDrop = dropped + (victim.kind === "demon" ? 90 : 40);
   const dropGold = attacker ? Math.round(baseDrop * plunderMultiplier(attacker)) : baseDrop;
@@ -4360,6 +8055,24 @@ function handleShipSunk(world2, attacker, victim, callbacks = {}) {
       const nearPort = findNearestPort(victim.x, victim.z, world2.ports);
       const repKingdom = nearPort?.kingdom ?? "republic";
       attacker.kingdomRep[repKingdom] = (attacker.kingdomRep[repKingdom] ?? 0) + 8;
+      if (!victim.wantedBountyId && attacker.kind === "player" && !attacker.activeTreasureMap && Math.random() < 0.35) {
+        const rolled = rollTreasureMap();
+        attacker.activeTreasureMap = rolled;
+        const mapDropText = trilingual(
+          `\u{1F5FA}\uFE0F \u81EA\u6D77\u76DC\u8239\u9577\u8259\u4E2D\u641C\u7372\u50B3\u5947\u85CF\u5BF6\u5716\u3010${rolled.name["zh-TW"]}\u3011\uFF01`,
+          `\u{1F5FA}\uFE0F \u81EA\u6D77\u76D7\u8239\u957F\u8231\u4E2D\u641C\u83B7\u4F20\u5947\u85CF\u5B9D\u56FE\u3010${rolled.name["zh-CN"]}\u3011\uFF01`,
+          `\u{1F5FA}\uFE0F Looted Legendary Treasure Map: ${rolled.name.en}!`
+        );
+        world2.pendingEvents.push({
+          type: "callout",
+          x: victim.x,
+          y: 4,
+          z: victim.z,
+          shipId: attacker.id,
+          text: mapDropText.en,
+          textI18n: mapDropText
+        });
+      }
     } else if (victim.kind === "demon") {
       attacker.kingdomRep.coalition = (attacker.kingdomRep.coalition ?? 0) + 15;
     }
@@ -4508,11 +8221,62 @@ function handleShipSunk(world2, attacker, victim, callbacks = {}) {
     world2.bossDamageByShip = {};
     world2.bossRespawnTimer = 90;
     world2.ships.delete(victim.id);
+  } else if (victim.wantedBountyId) {
+    const wantedDef = WANTED_BOUNTY_BY_ID[victim.wantedBountyId];
+    if (wantedDef) {
+      if (attacker && attacker.kind === "player") {
+        attacker.treasuryGold += wantedDef.rewardSilver;
+        attacker.notoriety += wantedDef.rewardNotoriety;
+        if (wantedDef.rewardDemonCores > 0) {
+          attacker.demonCores += wantedDef.rewardDemonCores;
+        }
+        adjustKingdomAffinity(attacker, wantedDef.kingdom, 20);
+        if (wantedDef.kingdom !== "outlaw") {
+          attacker.kingdomRep[wantedDef.kingdom] = (attacker.kingdomRep[wantedDef.kingdom] ?? 0) + 15;
+        }
+        let grantedMapTw = "";
+        let grantedMapCn = "";
+        let grantedMapEn = "";
+        if (!attacker.activeTreasureMap) {
+          const rolled = rollTreasureMap();
+          attacker.activeTreasureMap = rolled;
+          grantedMapTw = `\u3001\u4E26\u641C\u7372\u85CF\u5BF6\u5716\u3010${rolled.name["zh-TW"]}\u3011`;
+          grantedMapCn = `\u3001\u5E76\u641C\u83B7\u85CF\u5B9D\u56FE\u3010${rolled.name["zh-CN"]}\u3011`;
+          grantedMapEn = ` & looted Treasure Map [${rolled.name.en}]`;
+        }
+        const coreTw = wantedDef.rewardDemonCores > 0 ? `\u3001\u5BD2\u5317\u5996\u6838 \xD7${wantedDef.rewardDemonCores}` : "";
+        const coreCn = wantedDef.rewardDemonCores > 0 ? `\u3001\u5BD2\u5317\u5996\u6838 \xD7${wantedDef.rewardDemonCores}` : "";
+        const coreEn = wantedDef.rewardDemonCores > 0 ? `, +${wantedDef.rewardDemonCores} Demon Core${wantedDef.rewardDemonCores > 1 ? "s" : ""}` : "";
+        const bountyText = trilingual(
+          `\u{1F3F4}\u200D\u2620\uFE0F \u61F8\u8CDE\u901A\u7DDD\u65AC\u9996\uFF01${attacker.name} \u64CA\u6F70\u3010${wantedDef.name["zh-TW"]}\u30FB${wantedDef.title["zh-TW"]}\u3011\uFF01\u7372\u5F97\u8CDE\u9280 ${wantedDef.rewardSilver} \u5169\u3001\u8072\u671B +${wantedDef.rewardNotoriety}${coreTw}\u3001${KINGDOM_NAMES[wantedDef.kingdom]["zh-TW"]}\u597D\u611F +20${grantedMapTw}\uFF01`,
+          `\u{1F3F4}\u200D\u2620\uFE0F \u60AC\u8D4F\u901A\u7F09\u65A9\u9996\uFF01${attacker.name} \u51FB\u6E83\u3010${wantedDef.name["zh-CN"]}\u30FB${wantedDef.title["zh-CN"]}\u3011\uFF01\u83B7\u5F97\u8D4F\u94F6 ${wantedDef.rewardSilver} \u4E24\u3001\u58F0\u671B +${wantedDef.rewardNotoriety}${coreCn}\u3001${KINGDOM_NAMES[wantedDef.kingdom]["zh-CN"]}\u597D\u611F +20${grantedMapCn}\uFF01`,
+          `\u{1F3F4}\u200D\u2620\uFE0F Wanted Bounty Claimed! ${attacker.name} defeated ${wantedDef.name.en} (${wantedDef.title.en})! Earned ${wantedDef.rewardSilver} taels, +${wantedDef.rewardNotoriety} Renown${coreEn}, +20 ${KINGDOM_NAMES[wantedDef.kingdom].en} Affinity${grantedMapEn}!`
+        );
+        world2.pendingEvents.push({
+          type: "bounty_claimed",
+          x: victim.x,
+          y: 4,
+          z: victim.z,
+          shipId: attacker.id,
+          targetId: victim.id,
+          amount: wantedDef.rewardSilver,
+          text: bountyText.en,
+          textI18n: bountyText
+        });
+        callbacks.onCaptainStateChanged?.(attacker);
+      }
+      world2.wantedRespawnTimers.push(WANTED_RESPAWN_DELAY_SEC);
+      world2.ships.delete(victim.id);
+    }
   }
 }
 function applyDirectDamage(world2, attacker, target, rawDamage, callbacks) {
+  const attackerOfficerBonuses = getCombinedOfficerBonuses(attacker);
+  const attackerFigurehead = getActiveFigurehead(attacker);
+  const totalBossBonus = attackerOfficerBonuses.bossDmgBonus + (attackerFigurehead?.bossDmgBonus ?? 0);
+  const bossMult = (target.isBoss || target.kind === "demon") && totalBossBonus > 0 ? 1 + totalBossBonus : 1;
   const red = damageReductionForShip(target);
-  const dmg = Math.max(1, Math.round(rawDamage * (1 - red)));
+  const dmg = Math.max(1, Math.round(rawDamage * bossMult * (1 - red)));
   target.hp = Math.max(0, target.hp - dmg);
   target.lastAttackerId = attacker.id;
   if (target.isSeaSerpent) {
@@ -4553,13 +8317,28 @@ function fireBroadside(world2, ship, side) {
   if (!ship.alive) return false;
   if (side === "port" && ship.portCooldown > 0) return false;
   if (side === "starboard" && ship.starboardCooldown > 0) return false;
-  const reload = reloadTimeForLevel(ship.cannonUpgrade);
+  const baseReload = reloadTimeForLevel(ship.cannonUpgrade);
+  const officerBonuses = getCombinedOfficerBonuses(ship);
+  const figurehead = getActiveFigurehead(ship);
+  const cabinBonuses = getCombinedCabinBonuses(
+    ship.shipCabins,
+    ship.cabinOfficers,
+    ship.officerStars
+  );
+  const officerReloadMult = 1 + officerBonuses.reloadBonus;
+  const figureheadReloadMult = 1 + (figurehead?.reloadBonus ?? 0);
+  const cabinReloadMult = 1 + cabinBonuses.reloadBonus;
+  const feastReloadMult = ship.crewFeastTimer > 0 ? 1.15 : 1;
+  const reload = baseReload / (officerReloadMult * figureheadReloadMult * cabinReloadMult * feastReloadMult);
   if (side === "port") ship.portCooldown = reload;
   else ship.starboardCooldown = reload;
   const dir = side === "port" ? portVector(ship.heading) : starboardVector(ship.heading);
   const fwd = forwardVector(ship.heading);
-  const dmg = Math.round(
-    cannonDamageForShip(ship) * getFormationModifiers(ship.formation).dmgMult
+  const ammo = ship.ammoType ?? "round";
+  const ammoDmgMult = ammo === "chain" ? CHAIN_SHOT_DAMAGE_MULT : ammo === "fire" ? FIRE_SHOT_DAMAGE_MULT : 1;
+  const dmg = Math.max(
+    1,
+    Math.round(cannonDamageForShip(ship) * getFormationModifiers(ship.formation).dmgMult * ammoDmgMult)
   );
   const cannons = Math.max(1, SHIP_CLASSES[ship.shipClass].cannonsPerSide);
   for (let i = 0; i < cannons; i++) {
@@ -4579,7 +8358,8 @@ function fireBroadside(world2, ship, side) {
       vy: 19 + (Math.random() - 0.5) * 2.2,
       vz: dz * BALL_SPEED + fwd.z * ship.speed * 0.35,
       damage: dmg,
-      life: 2.2
+      life: 2.2,
+      ammoType: ammo
     });
   }
   ship.heel += side === "port" ? -0.14 : 0.14;
@@ -4593,14 +8373,388 @@ function fireBroadside(world2, ship, side) {
   });
   return true;
 }
+function damagePortFort(world2, portId, attacker, damage, callbacks = {}) {
+  const port2 = world2.ports.find((p) => p.id === portId);
+  const fort = world2.portForts.get(portId);
+  if (!port2 || !fort || !attacker.alive) return false;
+  if (fort.occupiedByShipId === attacker.id) return false;
+  attacker.hostilePorts[portId] = 180;
+  adjustPortAffinity(attacker, portId, -25);
+  adjustKingdomAffinity(attacker, port2.kingdom, -12);
+  const dmg = Math.max(1, Math.round(damage));
+  fort.fortHp = Math.max(0, fort.fortHp - dmg);
+  const bombardText = trilingual(
+    `\u{1F4A5} ${attacker.name} \u7832\u8F5F\u3010${port2.name["zh-TW"]}\u3011\u8981\u585E\uFF01\uFF08\u9632\u79A6\u503C ${Math.round(fort.fortHp)}/${fort.maxFortHp}\uFF09`,
+    `\u{1F4A5} ${attacker.name} \u70AE\u8F70\u3010${port2.name["zh-CN"]}\u3011\u8981\u585E\uFF01\uFF08\u9632\u5FA1\u503C ${Math.round(fort.fortHp)}/${fort.maxFortHp}\uFF09`,
+    `\u{1F4A5} ${attacker.name} bombarded ${port2.name.en} fort! (HP ${Math.round(fort.fortHp)}/${fort.maxFortHp})`
+  );
+  world2.pendingEvents.push({
+    type: "port_bombard",
+    x: port2.x,
+    y: 6,
+    z: port2.z,
+    shipId: attacker.id,
+    portId: port2.id,
+    targetX: port2.x,
+    targetZ: port2.z,
+    amount: dmg,
+    text: bombardText.en,
+    textI18n: bombardText
+  });
+  if (fort.fortHp <= 0) {
+    fort.occupiedByShipId = attacker.id;
+    fort.occupiedByName = attacker.name;
+    fort.occupyRemainingSec = PORT_OCCUPY_DURATION_SEC;
+    fort.fortHp = Math.round(fort.maxFortHp * 0.5);
+    delete attacker.hostilePorts[portId];
+    attacker.treasuryGold += PORT_CAPTURE_SILVER_REWARD;
+    attacker.notoriety += PORT_CAPTURE_NOTORIETY_REWARD;
+    const captureText = trilingual(
+      `\u{1F3F4} ${attacker.name} \u653B\u514B\u3010${port2.name["zh-TW"]}\u3011\uFF01\u9650\u6642\u4F54\u9818 5 \u5206\u9418\uFF08\u8CDE\u9280 +${PORT_CAPTURE_SILVER_REWARD} \u5169\u3001\u8072\u671B +${PORT_CAPTURE_NOTORIETY_REWARD}\u3001\u514D\u8CBB\u4FEE\u8239\u3001\u8CB7\u8CA8 -15%\uFF0F\u8CE3\u8CA8 +20%\uFF09\uFF01`,
+      `\u{1F3F4} ${attacker.name} \u653B\u514B\u3010${port2.name["zh-CN"]}\u3011\uFF01\u9650\u65F6\u5360\u9886 5 \u5206\u949F\uFF08\u8D4F\u94F6 +${PORT_CAPTURE_SILVER_REWARD} \u4E24\u3001\u58F0\u671B +${PORT_CAPTURE_NOTORIETY_REWARD}\u3001\u514D\u8D39\u4FEE\u8239\u3001\u4E70\u8D27 -15%\uFF0F\u5356\u8D27 +20%\uFF09\uFF01`,
+      `\u{1F3F4} ${attacker.name} captured ${port2.name.en} for 5 min! (+${PORT_CAPTURE_SILVER_REWARD} taels, +${PORT_CAPTURE_NOTORIETY_REWARD} Renown, Free Repair, -15% Buy / +20% Sell!)`
+    );
+    world2.pendingEvents.push({
+      type: "port_captured",
+      x: port2.x,
+      y: 8,
+      z: port2.z,
+      shipId: attacker.id,
+      portId: port2.id,
+      amount: PORT_CAPTURE_SILVER_REWARD,
+      text: captureText.en,
+      textI18n: captureText
+    });
+    callbacks.onCaptainStateChanged?.(attacker);
+  }
+  return true;
+}
+function fireLongShot(world2, ship, _callbacks = {}) {
+  if (!ship.alive || ship.longShotCd > 0) return false;
+  const officerBonuses = getCombinedOfficerBonuses(ship);
+  const figurehead = getActiveFigurehead(ship);
+  const cabinBonuses = getCombinedCabinBonuses(
+    ship.shipCabins,
+    ship.cabinOfficers,
+    ship.officerStars
+  );
+  const reloadBonus = officerBonuses.reloadBonus + (figurehead?.reloadBonus ?? 0) + cabinBonuses.reloadBonus + (ship.crewFeastTimer > 0 ? 0.15 : 0);
+  ship.longShotCd = LONG_SHOT_COOLDOWN / (1 + reloadBonus);
+  const rangeSq = LONG_SHOT_RANGE * LONG_SHOT_RANGE;
+  let targetShip = null;
+  let bestShipDistSq = rangeSq;
+  for (const s of world2.ships.values()) {
+    if (s.id === ship.id || !s.alive || s.inSafeHarbor) continue;
+    const dx = s.x - ship.x;
+    const dz = s.z - ship.z;
+    const dSq = dx * dx + dz * dz;
+    if (dSq <= bestShipDistSq) {
+      bestShipDistSq = dSq;
+      targetShip = s;
+    }
+  }
+  let targetPort = null;
+  if (!targetShip) {
+    let bestPortDistSq = rangeSq;
+    for (const port2 of world2.ports) {
+      const fort = world2.portForts.get(port2.id);
+      if (!fort || fort.occupiedByShipId === ship.id) continue;
+      const dx = port2.x - ship.x;
+      const dz = port2.z - ship.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq <= bestPortDistSq) {
+        bestPortDistSq = dSq;
+        targetPort = port2;
+      }
+    }
+  }
+  const fwd = forwardVector(ship.heading);
+  let aimX = fwd.x;
+  let aimZ = fwd.z;
+  let dist = 460;
+  let targetPortId;
+  if (targetShip) {
+    const dx = targetShip.x - ship.x;
+    const dz = targetShip.z - ship.z;
+    dist = Math.max(1, Math.hypot(dx, dz));
+    aimX = dx / dist;
+    aimZ = dz / dist;
+  } else if (targetPort) {
+    const dx = targetPort.x - ship.x;
+    const dz = targetPort.z - ship.z;
+    dist = Math.max(1, Math.hypot(dx, dz));
+    aimX = dx / dist;
+    aimZ = dz / dist;
+    targetPortId = targetPort.id;
+  }
+  const shellSpeed = 310;
+  const ttl = 2.2;
+  const startY = 4.5;
+  const tFlight = clampNumber(dist / shellSpeed, 0.25, 2.05);
+  const vy = (3 - startY + 0.5 * BALL_GRAVITY * tFlight * tFlight) / tFlight;
+  const ammo = ship.ammoType ?? "round";
+  const ammoDmgMult = ammo === "chain" ? CHAIN_SHOT_DAMAGE_MULT : ammo === "fire" ? FIRE_SHOT_DAMAGE_MULT : 1;
+  const dmg = Math.max(
+    1,
+    Math.round(
+      cannonDamageForShip(ship) * 1.15 * getFormationModifiers(ship.formation).dmgMult * ammoDmgMult
+    )
+  );
+  const perpX = -aimZ;
+  const perpZ = aimX;
+  for (let i = 0; i < 2; i++) {
+    const sideOffset = i === 0 ? -2.2 : 2.2;
+    const spread = i === 0 ? -6e-3 : 6e-3;
+    const cosS = Math.cos(spread);
+    const sinS = Math.sin(spread);
+    const dx = aimX * cosS - aimZ * sinS;
+    const dz = aimX * sinS + aimZ * cosS;
+    world2.projectiles.push({
+      id: world2.nextProjectileId++,
+      ownerId: ship.id,
+      x: ship.x + aimX * 7 + perpX * sideOffset,
+      y: startY,
+      z: ship.z + aimZ * 7 + perpZ * sideOffset,
+      vx: dx * shellSpeed,
+      vy,
+      vz: dz * shellSpeed,
+      damage: dmg,
+      life: ttl,
+      maxLife: ttl,
+      ammoType: ammo,
+      isHighArc: true,
+      ...targetPortId ? { targetPortId } : {},
+      arcProgress: 0
+    });
+  }
+  world2.pendingEvents.push({
+    type: "fire",
+    x: ship.x + aimX * 7,
+    y: startY,
+    z: ship.z + aimZ * 7,
+    shipId: ship.id,
+    ...targetPortId ? { portId: targetPortId } : {}
+  });
+  return true;
+}
+var SHIPSIDE_CABIN_SET = /* @__PURE__ */ new Set(["crew_quarters", "gun_deck", "armor_bulkhead"]);
+function collectShipsideOfficers(ship) {
+  const seen = /* @__PURE__ */ new Set();
+  const result = [];
+  for (let i = 0; i < ship.shipCabins.length; i++) {
+    if (!SHIPSIDE_CABIN_SET.has(ship.shipCabins[i])) continue;
+    const oid = ship.cabinOfficers[i];
+    if (oid && OFFICER_DEFS[oid] && !seen.has(oid)) {
+      seen.add(oid);
+      result.push(oid);
+    }
+  }
+  const gunnerId = ship.officerDeck.gunner;
+  if (gunnerId && OFFICER_DEFS[gunnerId] && !seen.has(gunnerId)) {
+    seen.add(gunnerId);
+    result.push(gunnerId);
+  }
+  return result;
+}
+function pickTopBoardingChampion(ship) {
+  const officers = collectShipsideOfficers(ship);
+  let best = null;
+  for (const oid of officers) {
+    const officer = OFFICER_DEFS[oid];
+    if (!officer) continue;
+    const profile = getOfficerMartialProfile(officer);
+    const stars = clampNumber(Math.floor(ship.officerStars[oid] ?? 1), 1, MAX_OFFICER_STARS);
+    const sectTier = getSectAffinityTier(ship.sectAffinity[profile.sectStyle] ?? 0);
+    const effectivePower = Math.round(
+      profile.martialPower * getOfficerStarMultiplier(stars) * (1 + sectTier.powerBonus)
+    );
+    if (!best || effectivePower > best.effectivePower) {
+      best = { officer, effectivePower, profile };
+    }
+  }
+  return best;
+}
+function attemptBoarding(world2, ship, callbacks = {}) {
+  if (!ship.alive || ship.inSafeHarbor || ship.boardingCd > 0) return false;
+  let target = null;
+  let bestDistSq = BOARDING_RANGE * BOARDING_RANGE;
+  for (const other of world2.ships.values()) {
+    if (other.id === ship.id || !other.alive || other.inSafeHarbor) continue;
+    const dx = other.x - ship.x;
+    const dz = other.z - ship.z;
+    const dSq = dx * dx + dz * dz;
+    if (dSq <= bestDistSq) {
+      bestDistSq = dSq;
+      target = other;
+    }
+  }
+  if (!target) return false;
+  const shipsideOfficers = collectShipsideOfficers(ship);
+  const champion = shipsideOfficers.length > 0 ? pickTopBoardingChampion(ship) : null;
+  let duelResult;
+  let duelTextI18n;
+  let sectStyle;
+  let duelChampName;
+  let duelChampIcon;
+  let duelChampMartial;
+  let duelEnemyName;
+  let duelEnemyMartial;
+  let duelArtName;
+  let champBonusDmg = 0;
+  let bonusDuelGold = 0;
+  let meleeMult = 1;
+  let plunderMult = 1;
+  if (champion) {
+    const champPower = champion.effectivePower;
+    const wantedTargetDef = target.wantedBountyId ? WANTED_BOUNTY_BY_ID[target.wantedBountyId] : void 0;
+    let enemyPower;
+    if (target.kind === "player") {
+      const enemyChamp = pickTopBoardingChampion(target);
+      enemyPower = enemyChamp ? enemyChamp.effectivePower : 48;
+    } else if (wantedTargetDef) {
+      enemyPower = wantedTargetDef.martialPower;
+    } else if (target.isBoss || target.isSeaSerpent) {
+      enemyPower = 86;
+    } else if (target.kind === "demon") {
+      enemyPower = 75;
+    } else if (target.kind === "pirate") {
+      enemyPower = 62;
+    } else {
+      enemyPower = 48;
+    }
+    duelChampName = champion.officer.name;
+    duelChampIcon = champion.officer.icon;
+    duelChampMartial = champPower;
+    duelEnemyName = target.name;
+    duelEnemyMartial = enemyPower;
+    duelArtName = champion.profile.duelArtName;
+    sectStyle = champion.profile.sectStyle;
+    if (champPower >= enemyPower + 2) {
+      duelResult = "win";
+      champBonusDmg = clampNumber(Math.round(26 + (champPower - enemyPower) * 0.65), 26, 52);
+      meleeMult = 1.35;
+      plunderMult = 1.4;
+      switch (champion.profile.sectStyle) {
+        case "tiangong_volley":
+          target.burnTimer = Math.max(target.burnTimer, 4);
+          break;
+        case "blacktide_fury":
+          ship.hp = Math.min(ship.maxHp, ship.hp + 18);
+          break;
+        case "thunderbolt_blast":
+        case "qimen_wind":
+          target.sailCrippleTimer = Math.max(target.sailCrippleTimer, 4.5);
+          break;
+        case "wealth_aura":
+          bonusDuelGold = 30;
+          break;
+        case "shushan_thunder":
+        case "kagemoon_slash":
+          champBonusDmg += 16;
+          break;
+      }
+      adjustSectAffinity(ship, champion.profile.sectStyle, 3);
+      duelTextI18n = trilingual(
+        `\u2694\uFE0F \u6B66\u5C07\u55AE\u6311\uFF01\u3010${champion.officer.name["zh-TW"]}\u30FB\u6B66\u529B ${champPower}\u3011\u65BD\u5C55${champion.profile.duelArtName["zh-TW"]}\u5927\u52DD\u6575\u5C07\uFF01\u5168\u8ECD\u58EB\u6C23\u6CB8\u9A30\uFF01`,
+        `\u2694\uFE0F \u6B66\u5C06\u5355\u6311\uFF01\u3010${champion.officer.name["zh-CN"]}\u30FB\u6B66\u529B ${champPower}\u3011\u65BD\u5C55${champion.profile.duelArtName["zh-CN"]}\u5927\u80DC\u654C\u5C06\uFF01\u5168\u519B\u58EB\u6C14\u6CB8\u817E\uFF01`,
+        `\u2694\uFE0F Champion Duel! [${champion.officer.name.en} \xB7 Martial ${champPower}] unleashed ${champion.profile.duelArtName.en} and crushed the enemy champion! Morale surges!`
+      );
+    } else if (champPower <= enemyPower - 8) {
+      duelResult = "loss";
+      meleeMult = 0.85;
+      ship.hp = Math.max(1, ship.hp - 10);
+      duelTextI18n = trilingual(
+        `\u2694\uFE0F \u6B66\u5C07\u55AE\u6311\uFF01\u3010${champion.officer.name["zh-TW"]}\u30FB\u6B66\u529B ${champPower}\u3011\u8FCE\u6230\u6575\u5C07\uFF08\u6B66\u529B ${enemyPower}\uFF09\u60DC\u6557\u8CA0\u50B7\uFF0C\u5168\u8ECD\u4ECD\u596E\u52C7\u6BBA\u4E0A\u6575\u8237\uFF01`,
+        `\u2694\uFE0F \u6B66\u5C06\u5355\u6311\uFF01\u3010${champion.officer.name["zh-CN"]}\u30FB\u6B66\u529B ${champPower}\u3011\u8FCE\u6218\u654C\u5C06\uFF08\u6B66\u529B ${enemyPower}\uFF09\u60DC\u8D25\u8D1F\u4F24\uFF0C\u5168\u519B\u4ECD\u594B\u52C7\u6740\u4E0A\u654C\u8237\uFF01`,
+        `\u2694\uFE0F Champion Duel! [${champion.officer.name.en} \xB7 Martial ${champPower}] was bested by the enemy champion (${enemyPower}), yet the crew storms aboard!`
+      );
+    } else {
+      duelResult = "draw";
+      meleeMult = 1.12;
+      plunderMult = 1.1;
+      duelTextI18n = trilingual(
+        `\u2694\uFE0F \u6B66\u5C07\u55AE\u6311\uFF01\u3010${champion.officer.name["zh-TW"]}\u30FB\u6B66\u529B ${champPower}\u3011\u4EE5${champion.profile.duelArtName["zh-TW"]}\u8207\u6575\u5C07\u6FC0\u6230\u5E73\u624B\uFF01\u773E\u8ECD\u8D81\u52E2\u885D\u92D2\uFF01`,
+        `\u2694\uFE0F \u6B66\u5C06\u5355\u6311\uFF01\u3010${champion.officer.name["zh-CN"]}\u30FB\u6B66\u529B ${champPower}\u3011\u4EE5${champion.profile.duelArtName["zh-CN"]}\u4E0E\u654C\u5C06\u6FC0\u6218\u5E73\u624B\uFF01\u4F17\u519B\u8D81\u52BF\u51B2\u950B\uFF01`,
+        `\u2694\uFE0F Champion Duel! [${champion.officer.name.en} \xB7 Martial ${champPower}] matched the enemy champion with ${champion.profile.duelArtName.en}! All hands charge!`
+      );
+    }
+  }
+  let activeOfficerCount = OFFICER_SLOTS.filter((slot) => ship.officerDeck[slot] !== null).length;
+  if (activeOfficerCount === 0 && ship.activeOfficerId) {
+    activeOfficerCount = 1;
+  }
+  const cabinBonuses = getCombinedCabinBonuses(
+    ship.shipCabins,
+    ship.cabinOfficers,
+    ship.officerStars
+  );
+  const officerBonuses = getCombinedOfficerBonuses(ship);
+  const base = 34 + ship.crew.length * 10 + (activeOfficerCount + shipsideOfficers.length) * 8;
+  const meleeDmg = Math.round(
+    base * (1 + cabinBonuses.plunderBonus + officerBonuses.cannonDmgBonus) * meleeMult
+  );
+  const boardingDmg = meleeDmg + champBonusDmg;
+  const stolen = Math.round((20 + Math.min(45, target.maxHp * 0.12)) * plunderMultiplier(ship) * plunderMult) + bonusDuelGold;
+  ship.treasuryGold += stolen;
+  target.sailCrippleTimer = Math.max(target.sailCrippleTimer, 2.5);
+  ship.boardingCd = BOARDING_COOLDOWN;
+  applyDirectDamage(world2, ship, target, boardingDmg, callbacks);
+  const clashText = champion ? trilingual(
+    `\u{1F3F4}\u200D\u2620\uFE0F \u4E00\u64C1\u800C\u4E0A\uFF01${ship.name} \u773E\u5C07\u58EB\u6BBA\u4E0A ${target.name} \u7532\u677F\uFF0C\u65AC\u7372 ${boardingDmg} \u50B7\u4E26\u52AB\u63A0 ${stolen} \u5169\u767D\u9280\uFF01`,
+    `\u{1F3F4}\u200D\u2620\uFE0F \u4E00\u62E5\u800C\u4E0A\uFF01${ship.name} \u4F17\u5C06\u58EB\u6740\u4E0A ${target.name} \u7532\u677F\uFF0C\u65A9\u83B7 ${boardingDmg} \u4F24\u5E76\u52AB\u63A0 ${stolen} \u4E24\u767D\u94F6\uFF01`,
+    `\u{1F3F4}\u200D\u2620\uFE0F All-Out Melee! ${ship.name} swarmed ${target.name}'s deck for ${boardingDmg} dmg & plundered ${stolen} taels!`
+  ) : trilingual(
+    `\u2694\uFE0F ${ship.name} \u767C\u52D5\u63A5\u8237\u767D\u5203\u6230\uFF01\u91CD\u5275 ${target.name} \u4E26\u52AB\u63A0 ${stolen} \u5169\u767D\u9280\uFF01`,
+    `\u2694\uFE0F ${ship.name} \u53D1\u52A8\u63A5\u8237\u767D\u5203\u6218\uFF01\u91CD\u521B ${target.name} \u5E76\u52AB\u63A0 ${stolen} \u4E24\u767D\u94F6\uFF01`,
+    `\u2694\uFE0F ${ship.name} boarded ${target.name}! Heavy melee damage & plundered ${stolen} taels!`
+  );
+  world2.pendingEvents.push({
+    type: "boarding_clash",
+    x: ship.x,
+    y: 3.5,
+    z: ship.z,
+    shipId: ship.id,
+    targetId: target.id,
+    targetX: target.x,
+    targetZ: target.z,
+    amount: stolen,
+    text: clashText.en,
+    textI18n: clashText,
+    ...duelResult ? { duelResult } : {},
+    ...duelTextI18n ? { duelText: duelTextI18n.en, duelTextI18n } : {},
+    ...sectStyle ? { sectStyle } : {},
+    ...duelChampName ? { duelChampName } : {},
+    ...duelChampIcon ? { duelChampIcon } : {},
+    ...duelChampMartial !== void 0 ? { duelChampMartial } : {},
+    ...duelEnemyName ? { duelEnemyName } : {},
+    ...duelEnemyMartial !== void 0 ? { duelEnemyMartial } : {},
+    ...duelArtName ? { duelArtName } : {},
+    meleeDamage: boardingDmg
+  });
+  callbacks.onCaptainStateChanged?.(ship);
+  return true;
+}
 function activateSectSkill(world2, ship, callbacks = {}) {
   if (!ship.alive) return { ok: false, error: "Ship is sunk." };
   if (!ship.sectSkill) return { ok: false, error: "No active sect skill equipped." };
   const skill = SECT_SKILLS[ship.sectSkill];
   if (!skill || skill.passive) return { ok: false, error: "Selected sect skill is passive." };
   if (ship.skillCooldown > 0) return { ok: false, error: "Sect skill is on cooldown." };
-  ship.skillCooldown = skill.cooldown;
+  const officerBonuses = getCombinedOfficerBonuses(ship);
+  const cabinBonuses = getCombinedCabinBonuses(
+    ship.shipCabins,
+    ship.cabinOfficers,
+    ship.officerStars
+  );
+  const sectTier = getSectAffinityTier(ship.sectAffinity[ship.sectSkill] ?? 0);
+  const skillCdMult = Math.max(
+    0.25,
+    1 - officerBonuses.skillCdBonus - cabinBonuses.skillCdBonus - sectTier.cdReduction
+  );
+  ship.skillCooldown = skill.cooldown * skillCdMult;
   const vetMult = veteranMultiplier(ship);
+  const powerMult = 1 + sectTier.powerBonus;
+  adjustSectAffinity(ship, ship.sectSkill, 2);
   let eventX = ship.x;
   let eventZ = ship.z;
   let targetId;
@@ -4612,7 +8766,7 @@ function activateSectSkill(world2, ship, callbacks = {}) {
         eventX = target.x;
         eventZ = target.z;
         targetId = target.id;
-        totalDmg = applyDirectDamage(world2, ship, target, 45 * vetMult, callbacks);
+        totalDmg = applyDirectDamage(world2, ship, target, 45 * vetMult * powerMult, callbacks);
       }
       break;
     }
@@ -4622,12 +8776,12 @@ function activateSectSkill(world2, ship, callbacks = {}) {
         eventX = target.x;
         eventZ = target.z;
         targetId = target.id;
-        totalDmg = applyDirectDamage(world2, ship, target, 55 * vetMult, callbacks);
+        totalDmg = applyDirectDamage(world2, ship, target, 55 * vetMult * powerMult, callbacks);
       }
       break;
     }
     case "qimen_wind": {
-      ship.windBuffTimer = 6;
+      ship.windBuffTimer = 6 * powerMult;
       break;
     }
     case "kagemoon_slash": {
@@ -4637,7 +8791,7 @@ function activateSectSkill(world2, ship, callbacks = {}) {
         eventZ = target.z;
         targetId = target.id;
         target.speed *= 0.35;
-        totalDmg = applyDirectDamage(world2, ship, target, 60 * vetMult, callbacks);
+        totalDmg = applyDirectDamage(world2, ship, target, 60 * vetMult * powerMult, callbacks);
       }
       break;
     }
@@ -4648,7 +8802,7 @@ function activateSectSkill(world2, ship, callbacks = {}) {
         const dx = other.x - ship.x;
         const dz = other.z - ship.z;
         if (dx * dx + dz * dz <= rangeSq) {
-          totalDmg += applyDirectDamage(world2, ship, other, 50 * vetMult, callbacks);
+          totalDmg += applyDirectDamage(world2, ship, other, 50 * vetMult * powerMult, callbacks);
         }
       }
       break;
@@ -4656,14 +8810,14 @@ function activateSectSkill(world2, ship, callbacks = {}) {
     case "blacktide_fury": {
       ship.portCooldown = 0;
       ship.starboardCooldown = 0;
-      ship.hp = Math.min(ship.maxHp, ship.hp + 28);
+      ship.hp = Math.min(ship.maxHp, ship.hp + Math.round(28 * powerMult));
       const rangeSq = 130 * 130;
       for (const other of world2.ships.values()) {
         if (!other.alive || other.id === ship.id || other.inSafeHarbor) continue;
         const dx = other.x - ship.x;
         const dz = other.z - ship.z;
         if (dx * dx + dz * dz <= rangeSq) {
-          totalDmg += applyDirectDamage(world2, ship, other, 32 * vetMult, callbacks);
+          totalDmg += applyDirectDamage(world2, ship, other, 32 * vetMult * powerMult, callbacks);
         }
       }
       break;
@@ -4718,7 +8872,15 @@ function applyUpgrade(ship, kind) {
   const next = current + 1;
   if (kind === "hull") {
     ship.hullUpgrade = next;
-    ship.maxHp = maxHpForShip(ship.shipClass, next);
+    ship.maxHp = maxHpForShip(
+      ship.shipClass,
+      next,
+      ship.activeFigureheadId,
+      ship.shipCabins,
+      ship.cabinOfficers,
+      ship.officerStars,
+      ship.escorts
+    );
     ship.hp = Math.min(ship.maxHp, ship.hp + HP_PER_HULL_LVL);
   } else if (kind === "cannon") {
     ship.cannonUpgrade = next;
@@ -4727,7 +8889,7 @@ function applyUpgrade(ship, kind) {
   }
   return { ok: true, cost, level: next };
 }
-function applyPortAction(world2, ship, payload) {
+function applyPortAction(world2, ship, payload, callbacks = {}) {
   if (payload.action === "set_formation") {
     const f = payload.formation;
     if (f !== "line" && f !== "wedge" && f !== "crane") {
@@ -4764,12 +8926,21 @@ function applyPortAction(world2, ship, payload) {
         return { ok: false, error: "Insufficient cargo hold space." };
       }
       const portRep = ship.kingdomRep[port2.kingdom] ?? 0;
-      const total = getPortBuyPrice(port2, goodId, portRep) * qty;
+      const portInvestLv = ship.portInvestments[port2.id] ?? 0;
+      const isOccupier = world2.portForts.get(port2.id)?.occupiedByShipId === ship.id;
+      const baseBuyUnit = getPortBuyPrice(port2, goodId, portRep, portInvestLv);
+      const rawBuyAffMod = getAffinityTier(ship.portAffinity[port2.id] ?? 0).priceMod + getAffinityTier(ship.kingdomAffinity[port2.kingdom] ?? 0).priceMod * 0.5;
+      const buyAffMod = isOccupier ? Math.max(0, rawBuyAffMod) : rawBuyAffMod;
+      const affBuyUnit = buyAffMod !== 0 ? Math.max(1, Math.round(baseBuyUnit * (1 - buyAffMod))) : baseBuyUnit;
+      const unitBuyPrice = isOccupier ? Math.max(1, Math.round(affBuyUnit * 0.85)) : affBuyUnit;
+      const total = unitBuyPrice * qty;
       if (ship.treasuryGold < total) {
         return { ok: false, error: `Need ${total} taels silver.` };
       }
       ship.treasuryGold -= total;
       ship.cargoItems[goodId] = (ship.cargoItems[goodId] ?? 0) + qty;
+      adjustPortAffinity(ship, port2.id, 2);
+      adjustKingdomAffinity(ship, port2.kingdom, 1);
       return {
         ok: true,
         messageI18n: trilingual(
@@ -4790,7 +8961,25 @@ function applyPortAction(world2, ship, payload) {
       const sellQty = reqQty >= 999 ? owned : Math.min(owned, Math.max(1, Math.floor(reqQty)));
       const hasWealthAura = ship.learnedSkills.includes("wealth_aura");
       const portRep = ship.kingdomRep[port2.kingdom] ?? 0;
-      const total = getPortSellPrice(port2, goodId, hasWealthAura, world2.marketEvent, portRep) * sellQty;
+      const officerSellBonus = getCombinedOfficerBonuses(ship).tradeSellBonus;
+      const figureheadSellBonus = getActiveFigurehead(ship)?.tradeSellBonus ?? 0;
+      const totalSellBonus = officerSellBonus + figureheadSellBonus;
+      const portInvestLv = ship.portInvestments[port2.id] ?? 0;
+      const isOccupier = world2.portForts.get(port2.id)?.occupiedByShipId === ship.id;
+      const baseSellUnit = getPortSellPrice(
+        port2,
+        goodId,
+        hasWealthAura,
+        world2.marketEvent,
+        portRep,
+        totalSellBonus,
+        portInvestLv
+      );
+      const rawSellAffMod = getAffinityTier(ship.portAffinity[port2.id] ?? 0).priceMod + getAffinityTier(ship.kingdomAffinity[port2.kingdom] ?? 0).priceMod * 0.5;
+      const sellAffMod = isOccupier ? Math.max(0, rawSellAffMod) : rawSellAffMod;
+      const affSellUnit = sellAffMod !== 0 ? Math.max(1, Math.round(baseSellUnit * (1 + sellAffMod))) : baseSellUnit;
+      const unitSellPrice = isOccupier ? Math.max(1, Math.round(affSellUnit * 1.2)) : affSellUnit;
+      const total = unitSellPrice * sellQty;
       const renownGain = Math.floor(total / 25);
       const repGain = Math.max(1, Math.min(8, sellQty));
       ship.treasuryGold += total;
@@ -4799,6 +8988,8 @@ function applyPortAction(world2, ship, payload) {
       else ship.cargoItems[goodId] = remaining;
       ship.notoriety += renownGain;
       ship.kingdomRep[port2.kingdom] = (ship.kingdomRep[port2.kingdom] ?? 0) + repGain;
+      adjustPortAffinity(ship, port2.id, 2);
+      adjustKingdomAffinity(ship, port2.kingdom, 1);
       if (ship.activeQuestId) {
         const quest = QUEST_BY_ID[ship.activeQuestId];
         if (quest && quest.kind === "trade" && quest.targetPortId === port2.id && quest.goodId === goodId) {
@@ -4826,7 +9017,17 @@ function applyPortAction(world2, ship, payload) {
       if (ship.shipClass === nextClass) {
         return { ok: false, error: "You already command this vessel class." };
       }
-      const nextCargoCap = cargoCapForShip(newDef.id, ship.escorts);
+      const nextCabins = ship.shipCabins.slice(0, newDef.cabinSlots);
+      const nextCabinOfficers = ship.cabinOfficers.slice(0, nextCabins.length);
+      const nextCargoCap = cargoCapForShip(
+        newDef.id,
+        ship.escorts,
+        ship.activeOfficerId,
+        ship.officerDeck,
+        ship.officerStars,
+        nextCabins,
+        nextCabinOfficers
+      );
       if (cargoUsedCount(ship.cargoItems) > nextCargoCap) {
         return { ok: false, error: "Current cargo exceeds the new vessel capacity." };
       }
@@ -4837,12 +9038,22 @@ function applyPortAction(world2, ship, payload) {
       }
       ship.treasuryGold -= netCost;
       ship.shipClass = newDef.id;
+      ship.shipCabins = nextCabins;
+      ship.cabinOfficers = nextCabinOfficers;
       ship.cargoCap = nextCargoCap;
-      ship.crewCap = newDef.crewCap;
+      ship.crewCap = getShipCrewCap(ship);
       if (ship.crew.length > ship.crewCap) {
         ship.crew = ship.crew.slice(0, ship.crewCap);
       }
-      ship.maxHp = maxHpForShip(newDef.id, ship.hullUpgrade);
+      ship.maxHp = maxHpForShip(
+        newDef.id,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+        ship.escorts
+      );
       ship.hp = ship.maxHp;
       const msg = trilingual(
         `\u5DF2\u63DB\u8CFC\u65B0\u8266\u3010${newDef.name["zh-TW"]}\u3011\uFF08\u6DE8\u4ED8 ${netCost} \u5169\uFF09`,
@@ -4895,7 +9106,8 @@ function applyPortAction(world2, ship, payload) {
       if (ship.hp >= ship.maxHp) {
         return { ok: false, error: "Hull is already at full integrity." };
       }
-      const freeRepair = getKingdomRank(ship.kingdomRep[port2.kingdom] ?? 0).freeRepair;
+      const isOccupier = world2.portForts.get(port2.id)?.occupiedByShipId === ship.id;
+      const freeRepair = isOccupier || getKingdomRank(ship.kingdomRep[port2.kingdom] ?? 0).freeRepair || (ship.portInvestments[port2.id] ?? 0) >= MAX_PORT_INVEST_LEVEL;
       const cost = repairHullCost(ship, freeRepair);
       if (ship.treasuryGold < cost) {
         return { ok: false, error: "Not enough silver in treasury." };
@@ -4928,6 +9140,7 @@ function applyPortAction(world2, ship, payload) {
       if (def.onlyPortId && port2.id !== def.onlyPortId) {
         return { ok: false, error: "This crew can only be recruited at their home port." };
       }
+      ship.crewCap = getShipCrewCap(ship);
       if (ship.crew.length >= ship.crewCap) {
         return { ok: false, error: "Crew quarters are full." };
       }
@@ -4964,13 +9177,398 @@ function applyPortAction(world2, ship, payload) {
         )
       };
     }
+    case "recruit_officer": {
+      if (!port2) return { ok: false, error: "Must be docked at a port to recruit an officer." };
+      const officerId = payload.officerId;
+      const officer = officerId ? OFFICER_DEFS[officerId] : void 0;
+      if (!officerId || !officer) return { ok: false, error: "Unknown naval officer." };
+      if (port2.id !== officer.homePortId) {
+        const homePort = PORT_BY_ID[officer.homePortId];
+        const homeLabel = homePort ? homePort.name.en : officer.homePortId;
+        return {
+          ok: false,
+          error: `${officer.name.en} can only be recruited at ${homeLabel}.`
+        };
+      }
+      if (ship.recruitedOfficers.includes(officer.id)) {
+        return { ok: false, error: "This naval officer has already been recruited." };
+      }
+      const unlockStatus = checkOfficerUnlock(ship, officer);
+      if (!unlockStatus.unlocked) {
+        return {
+          ok: false,
+          error: "You must complete this officer\u2019s unlock trial first.",
+          messageI18n: {
+            "zh-TW": "\u{1F512} \u5C1A\u672A\u901A\u904E\u6B64\u540D\u5C07\u7684\u89E3\u9396\u8A66\u7149\uFF0C\u7121\u6CD5\u62DB\u52DF\uFF01",
+            "zh-CN": "\u{1F512} \u5C1A\u672A\u901A\u8FC7\u6B64\u540D\u5C06\u7684\u89E3\u9501\u8BD5\u70BC\uFF0C\u65E0\u6CD5\u62DB\u52DF\uFF01",
+            en: "\u{1F512} Complete this officer\u2019s unlock quest before recruiting!"
+          }
+        };
+      }
+      if (ship.treasuryGold < officer.cost) {
+        return { ok: false, error: `Need ${officer.cost} taels silver.` };
+      }
+      ship.treasuryGold -= officer.cost;
+      ship.recruitedOfficers.push(officer.id);
+      ship.officerStars[officer.id] = 1;
+      const emptySlot = OFFICER_SLOTS.find((slot) => ship.officerDeck[slot] === null);
+      if (emptySlot) {
+        ship.officerDeck[emptySlot] = officer.id;
+      }
+      ship.activeOfficerId = syncActiveOfficerId(ship.officerDeck);
+      ship.cargoCap = getShipCargoCapacity(ship);
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: emptySlot ? trilingual(
+          `\u5DF2\u62DB\u52DF\u540D\u5C07\u526F\u5B98\u3010${officer.name["zh-TW"]}\u30FB${officer.title["zh-TW"]}\u3011\u4E26\u4EFB\u547D\u81F3${OFFICER_SLOT_LABELS[emptySlot]["zh-TW"]}\uFF08${officer.perkLabel["zh-TW"]}\uFF09`,
+          `\u5DF2\u62DB\u52DF\u540D\u5C06\u526F\u5B98\u3010${officer.name["zh-CN"]}\u30FB${officer.title["zh-CN"]}\u3011\u5E76\u4EFB\u547D\u81F3${OFFICER_SLOT_LABELS[emptySlot]["zh-CN"]}\uFF08${officer.perkLabel["zh-CN"]}\uFF09`,
+          `Recruited & assigned Naval Officer ${officer.name.en} to ${OFFICER_SLOT_LABELS[emptySlot].en} (${officer.perkLabel.en})`
+        ) : trilingual(
+          `\u5DF2\u62DB\u52DF\u540D\u5C07\u526F\u5B98\u3010${officer.name["zh-TW"]}\u30FB${officer.title["zh-TW"]}\u3011\u5165\u5E33\u5019\u547D\uFF08\u4E09\u5E2D\u5DF2\u6EFF\uFF0C\u53EF\u65BC\u540D\u5C07\u9304\u8ABF\u5EA6\uFF09`,
+          `\u5DF2\u62DB\u52DF\u540D\u5C06\u526F\u5B98\u3010${officer.name["zh-CN"]}\u30FB${officer.title["zh-CN"]}\u3011\u5165\u5E10\u5019\u547D\uFF08\u4E09\u5E2D\u5DF2\u6EE1\uFF0C\u53EF\u4E8E\u540D\u5C06\u5F55\u8C03\u5EA6\uFF09`,
+          `Recruited Naval Officer ${officer.name.en} (${officer.title.en}) to reserve roster (bridge full)`
+        )
+      };
+    }
+    case "assign_officer": {
+      if (!port2) return { ok: false, error: "Must be docked at a port to assign an officer." };
+      const slot = payload.officerSlot && OFFICER_SLOTS.includes(payload.officerSlot) ? payload.officerSlot : "navigator";
+      const slotLabel = OFFICER_SLOT_LABELS[slot];
+      if (payload.officerId === null) {
+        ship.officerDeck[slot] = null;
+        ship.activeOfficerId = syncActiveOfficerId(ship.officerDeck);
+        ship.cargoCap = getShipCargoCapacity(ship);
+        callbacks.onCaptainStateChanged?.(ship);
+        return {
+          ok: true,
+          messageI18n: trilingual(
+            `\u5DF2\u89E3\u9664${slotLabel["zh-TW"]}\u526F\u5B98\u4EFB\u547D`,
+            `\u5DF2\u89E3\u9664${slotLabel["zh-CN"]}\u526F\u5B98\u4EFB\u547D`,
+            `Cleared ${slotLabel.en} officer assignment`
+          )
+        };
+      }
+      const officerId = payload.officerId;
+      const officer = officerId ? OFFICER_DEFS[officerId] : void 0;
+      if (!officerId || !officer) return { ok: false, error: "Unknown naval officer." };
+      if (!ship.recruitedOfficers.includes(officer.id)) {
+        return { ok: false, error: "You have not recruited this naval officer yet." };
+      }
+      for (const s of OFFICER_SLOTS) {
+        if (ship.officerDeck[s] === officer.id) {
+          ship.officerDeck[s] = null;
+        }
+      }
+      ship.officerDeck[slot] = officer.id;
+      ship.activeOfficerId = syncActiveOfficerId(ship.officerDeck);
+      ship.cargoCap = getShipCargoCapacity(ship);
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `\u5DF2\u4EFB\u547D\u3010${officer.name["zh-TW"]}\u30FB${officer.title["zh-TW"]}\u3011\u5165\u4E3B${slotLabel["zh-TW"]}\uFF08${officer.perkLabel["zh-TW"]}\uFF09`,
+          `\u5DF2\u4EFB\u547D\u3010${officer.name["zh-CN"]}\u30FB${officer.title["zh-CN"]}\u3011\u5165\u4E3B${slotLabel["zh-CN"]}\uFF08${officer.perkLabel["zh-CN"]}\uFF09`,
+          `Assigned ${officer.name.en} (${officer.title.en}) to ${slotLabel.en} (${officer.perkLabel.en})`
+        )
+      };
+    }
+    case "promote_officer": {
+      if (!port2) return { ok: false, error: "Must be docked at a port to promote an officer." };
+      const officerId = payload.officerId;
+      const officer = officerId ? OFFICER_DEFS[officerId] : void 0;
+      if (!officerId || !officer) return { ok: false, error: "Unknown naval officer." };
+      if (!ship.recruitedOfficers.includes(officer.id)) {
+        return { ok: false, error: "You have not recruited this naval officer yet." };
+      }
+      const curStars = clampNumber(
+        Math.floor(ship.officerStars[officer.id] ?? 1),
+        1,
+        MAX_OFFICER_STARS
+      );
+      const cost = getOfficerPromoteCost(officer, curStars);
+      if (!cost) {
+        return { ok: false, error: "This officer has already reached maximum star rank (\u26053)." };
+      }
+      if (ship.treasuryGold < cost.silver) {
+        return { ok: false, error: `Need ${cost.silver} taels silver.` };
+      }
+      if (ship.demonCores < cost.cores) {
+        return { ok: false, error: `Need ${cost.cores} Demon Core(s).` };
+      }
+      ship.treasuryGold -= cost.silver;
+      ship.demonCores -= cost.cores;
+      const nextStars = curStars + 1;
+      const prevMaxHp = ship.maxHp;
+      ship.officerStars[officer.id] = nextStars;
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+        ship.escorts
+      );
+      const hpDelta = ship.maxHp - prevMaxHp;
+      if (hpDelta > 0) {
+        ship.hp = Math.min(ship.maxHp, ship.hp + hpDelta);
+      } else {
+        ship.hp = Math.min(ship.maxHp, ship.hp);
+      }
+      ship.cargoCap = getShipCargoCapacity(ship);
+      ship.crewCap = getShipCrewCap(ship);
+      callbacks.onCaptainStateChanged?.(ship);
+      const multPct = Math.round(getOfficerStarMultiplier(nextStars) * 100);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `\u2B50 \u540D\u5C07\u5347\u661F\u6210\u529F\uFF01\u3010${officer.name["zh-TW"]}\u3011\u6649\u5347 \u2605${nextStars}\uFF08\u7279\u6027\u500D\u7387 ${multPct}%\uFF09`,
+          `\u2B50 \u540D\u5C06\u5347\u661F\u6210\u529F\uFF01\u3010${officer.name["zh-CN"]}\u3011\u664B\u5347 \u2605${nextStars}\uFF08\u7279\u6027\u500D\u7387 ${multPct}%\uFF09`,
+          `\u2B50 Officer Promoted! ${officer.name.en} reached \u2605${nextStars} (${multPct}% perk power)`
+        )
+      };
+    }
+    case "buy_figurehead": {
+      if (!port2) return { ok: false, error: "Must be docked at a port to forge a figurehead." };
+      const figureheadId = payload.figureheadId;
+      const fh = figureheadId ? FIGUREHEAD_DEFS[figureheadId] : void 0;
+      if (!figureheadId || !fh) return { ok: false, error: "Unknown legendary figurehead." };
+      if (ship.ownedFigureheads.includes(fh.id)) {
+        return { ok: false, error: "You already own this figurehead." };
+      }
+      if (ship.treasuryGold < fh.costSilver) {
+        return { ok: false, error: `Need ${fh.costSilver} taels silver.` };
+      }
+      if (ship.demonCores < fh.costCores) {
+        return { ok: false, error: `Need ${fh.costCores} Demon Core(s).` };
+      }
+      ship.treasuryGold -= fh.costSilver;
+      ship.demonCores -= fh.costCores;
+      ship.ownedFigureheads.push(fh.id);
+      const prevMaxHp = ship.maxHp;
+      ship.activeFigureheadId = fh.id;
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+        ship.escorts
+      );
+      const hpDelta = ship.maxHp - prevMaxHp;
+      if (hpDelta > 0) {
+        ship.hp = Math.min(ship.maxHp, ship.hp + hpDelta);
+      } else {
+        ship.hp = Math.min(ship.maxHp, ship.hp);
+      }
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `\u5DF2\u935B\u9020\u4E26\u5B89\u88DD\u50B3\u5947\u8239\u9996\u50CF\u3010${fh.name["zh-TW"]}\u3011\uFF08${fh.perkLabel["zh-TW"]}\uFF09`,
+          `\u5DF2\u953B\u9020\u5E76\u5B89\u88C5\u4F20\u5947\u8239\u9996\u50CF\u3010${fh.name["zh-CN"]}\u3011\uFF08${fh.perkLabel["zh-CN"]}\uFF09`,
+          `Forged & mounted Legendary Figurehead: ${fh.name.en} (${fh.perkLabel.en})`
+        )
+      };
+    }
+    case "equip_figurehead": {
+      if (!port2) return { ok: false, error: "Must be docked at a port to equip a figurehead." };
+      if (payload.figureheadId === null) {
+        ship.activeFigureheadId = null;
+        ship.maxHp = maxHpForShip(
+          ship.shipClass,
+          ship.hullUpgrade,
+          null,
+          ship.shipCabins,
+          ship.cabinOfficers,
+          ship.officerStars,
+          ship.escorts
+        );
+        ship.hp = Math.min(ship.hp, ship.maxHp);
+        callbacks.onCaptainStateChanged?.(ship);
+        return {
+          ok: true,
+          messageI18n: trilingual(
+            "\u5DF2\u5378\u4E0B\u7576\u524D\u50B3\u5947\u8239\u9996\u50CF",
+            "\u5DF2\u5378\u4E0B\u5F53\u524D\u4F20\u5947\u8239\u9996\u50CF",
+            "Unequipped active ship figurehead"
+          )
+        };
+      }
+      const figureheadId = payload.figureheadId;
+      const fh = figureheadId ? FIGUREHEAD_DEFS[figureheadId] : void 0;
+      if (!figureheadId || !fh) return { ok: false, error: "Unknown legendary figurehead." };
+      if (!ship.ownedFigureheads.includes(fh.id)) {
+        return { ok: false, error: "You have not forged this figurehead yet." };
+      }
+      ship.activeFigureheadId = fh.id;
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+        ship.escorts
+      );
+      ship.hp = Math.min(ship.hp, ship.maxHp);
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `\u5DF2\u5B89\u88DD\u50B3\u5947\u8239\u9996\u50CF\u3010${fh.name["zh-TW"]}\u3011\uFF08${fh.perkLabel["zh-TW"]}\uFF09`,
+          `\u5DF2\u5B89\u88C5\u4F20\u5947\u8239\u9996\u50CF\u3010${fh.name["zh-CN"]}\u3011\uFF08${fh.perkLabel["zh-CN"]}\uFF09`,
+          `Mounted Legendary Figurehead: ${fh.name.en} (${fh.perkLabel.en})`
+        )
+      };
+    }
+    case "install_cabin": {
+      if (!port2) return { ok: false, error: "Must be docked at a port to refit ship cabins." };
+      const cabinId = payload.cabinId;
+      const cabin = cabinId ? CABIN_DEFS[cabinId] : void 0;
+      if (!cabinId || !cabin) return { ok: false, error: "Unknown ship cabin module." };
+      const maxSlots = SHIP_CLASSES[ship.shipClass].cabinSlots;
+      const requestedIdx = payload.cabinSlotIndex !== void 0 ? Math.floor(payload.cabinSlotIndex) : ship.shipCabins.length;
+      if (!Number.isFinite(requestedIdx) || requestedIdx < 0 || requestedIdx >= maxSlots) {
+        return {
+          ok: false,
+          error: `Cabin slot out of range (max ${maxSlots} slots on this vessel).`
+        };
+      }
+      if (ship.treasuryGold < cabin.cost) {
+        return { ok: false, error: `Need ${cabin.cost} taels silver.` };
+      }
+      const targetIdx = Math.min(requestedIdx, ship.shipCabins.length);
+      ship.treasuryGold -= cabin.cost;
+      const prevMaxHp = ship.maxHp;
+      ship.shipCabins[targetIdx] = cabin.id;
+      while (ship.cabinOfficers.length < ship.shipCabins.length) {
+        ship.cabinOfficers.push(null);
+      }
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+        ship.escorts
+      );
+      const hpDelta = ship.maxHp - prevMaxHp;
+      if (hpDelta > 0) {
+        ship.hp = Math.min(ship.maxHp, ship.hp + hpDelta);
+      } else {
+        ship.hp = Math.min(ship.maxHp, ship.hp);
+      }
+      ship.cargoCap = getShipCargoCapacity(ship);
+      ship.crewCap = getShipCrewCap(ship);
+      if (ship.crew.length > ship.crewCap) {
+        ship.crew = ship.crew.slice(0, ship.crewCap);
+      }
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `\u{1F527} \u5DF2\u6539\u88DD\u7B2C ${targetIdx + 1} \u865F\u8239\u8259\u70BA\u3010${cabin.name["zh-TW"]}\u3011\uFF08${cabin.perkLabel["zh-TW"]}\uFF0C\u82B1\u8CBB ${cabin.cost} \u5169\uFF09`,
+          `\u{1F527} \u5DF2\u6539\u88C5\u7B2C ${targetIdx + 1} \u53F7\u8239\u8231\u4E3A\u3010${cabin.name["zh-CN"]}\u3011\uFF08${cabin.perkLabel["zh-CN"]}\uFF0C\u82B1\u8D39 ${cabin.cost} \u4E24\uFF09`,
+          `\u{1F527} Refitted Cabin #${targetIdx + 1} to ${cabin.name.en} (${cabin.perkLabel.en}, ${cabin.cost} taels)`
+        )
+      };
+    }
+    case "assign_cabin_officer": {
+      if (!port2) return { ok: false, error: "Must be docked at a port to assign cabin officers." };
+      const slotIdx = Math.floor(payload.cabinSlotIndex ?? 0);
+      if (!Number.isFinite(slotIdx) || slotIdx < 0 || slotIdx >= ship.shipCabins.length || !ship.shipCabins[slotIdx]) {
+        return { ok: false, error: "No installed cabin in this slot." };
+      }
+      while (ship.cabinOfficers.length < ship.shipCabins.length) {
+        ship.cabinOfficers.push(null);
+      }
+      const cabin = CABIN_DEFS[ship.shipCabins[slotIdx]];
+      const prevMaxHp = ship.maxHp;
+      if (payload.officerId === null || payload.officerId === void 0) {
+        ship.cabinOfficers[slotIdx] = null;
+        ship.maxHp = maxHpForShip(
+          ship.shipClass,
+          ship.hullUpgrade,
+          ship.activeFigureheadId,
+          ship.shipCabins,
+          ship.cabinOfficers,
+          ship.officerStars,
+          ship.escorts
+        );
+        ship.hp = Math.min(ship.maxHp, ship.hp);
+        ship.cargoCap = getShipCargoCapacity(ship);
+        ship.crewCap = getShipCrewCap(ship);
+        if (ship.crew.length > ship.crewCap) {
+          ship.crew = ship.crew.slice(0, ship.crewCap);
+        }
+        callbacks.onCaptainStateChanged?.(ship);
+        return {
+          ok: true,
+          messageI18n: trilingual(
+            `\u5DF2\u64A4\u56DE\u7B2C ${slotIdx + 1} \u865F\u8239\u8259\u3010${cabin.name["zh-TW"]}\u3011\u7684\u99D0\u8259\u526F\u5B98`,
+            `\u5DF2\u64A4\u56DE\u7B2C ${slotIdx + 1} \u53F7\u8239\u8231\u3010${cabin.name["zh-CN"]}\u3011\u7684\u9A7B\u8231\u526F\u5B98`,
+            `Unassigned officer from Cabin #${slotIdx + 1} (${cabin.name.en})`
+          )
+        };
+      }
+      const officerId = payload.officerId;
+      const officer = OFFICER_DEFS[officerId];
+      if (!officer || !ship.recruitedOfficers.includes(officerId)) {
+        return { ok: false, error: "You have not recruited this naval officer yet." };
+      }
+      for (let i = 0; i < ship.cabinOfficers.length; i++) {
+        if (ship.cabinOfficers[i] === officerId) {
+          ship.cabinOfficers[i] = null;
+        }
+      }
+      ship.cabinOfficers[slotIdx] = officerId;
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+        ship.escorts
+      );
+      const hpDelta = ship.maxHp - prevMaxHp;
+      if (hpDelta > 0) {
+        ship.hp = Math.min(ship.maxHp, ship.hp + hpDelta);
+      } else {
+        ship.hp = Math.min(ship.maxHp, ship.hp);
+      }
+      ship.cargoCap = getShipCargoCapacity(ship);
+      ship.crewCap = getShipCrewCap(ship);
+      if (ship.crew.length > ship.crewCap) {
+        ship.crew = ship.crew.slice(0, ship.crewCap);
+      }
+      const stars = clampNumber(
+        Math.floor(ship.officerStars[officerId] ?? 1),
+        1,
+        MAX_OFFICER_STARS
+      );
+      const synergyPct = Math.round((0.5 + (stars - 1) * 0.15) * 100);
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `\u{1F6A2} \u5DF2\u6307\u6D3E\u3010${officer.name["zh-TW"]}\u3011\u99D0\u5B88\u7B2C ${slotIdx + 1} \u865F\u8259\u3010${cabin.name["zh-TW"]}\u3011\uFF08\u8259\u623F\u6548\u80FD +${synergyPct}%\uFF09`,
+          `\u{1F6A2} \u5DF2\u6307\u6D3E\u3010${officer.name["zh-CN"]}\u3011\u9A7B\u5B88\u7B2C ${slotIdx + 1} \u53F7\u8231\u3010${cabin.name["zh-CN"]}\u3011\uFF08\u8231\u623F\u6548\u80FD +${synergyPct}%\uFF09`,
+          `\u{1F6A2} Stationed ${officer.name.en} in Cabin #${slotIdx + 1} (${cabin.name.en}, +${synergyPct}% room synergy)`
+        )
+      };
+    }
     case "buy_escort": {
       if (!port2) return { ok: false, error: "Must be docked at a port with a shipyard." };
       if (!portHasShipyard(port2.id)) {
         return { ok: false, error: "This port does not have a shipyard." };
       }
       const escortKind = payload.escortKind;
-      const def = escortKind === "trade_escort" || escortKind === "war_escort" ? ESCORT_DEFS[escortKind] : void 0;
+      const def = escortKind && Object.prototype.hasOwnProperty.call(ESCORT_DEFS, escortKind) ? ESCORT_DEFS[escortKind] : void 0;
       if (!escortKind || !def) return { ok: false, error: "Invalid escort vessel type." };
       if (ship.escorts.length >= MAX_ESCORTS) {
         return { ok: false, error: `Escort fleet is full (max ${MAX_ESCORTS}).` };
@@ -4979,9 +9577,23 @@ function applyPortAction(world2, ship, payload) {
         return { ok: false, error: `Need ${def.cost} taels silver.` };
       }
       ship.treasuryGold -= def.cost;
+      const prevMaxHp = ship.maxHp;
       ship.escorts.push(escortKind);
       ship.escortCooldowns.push(0);
-      ship.cargoCap = cargoCapForShip(ship.shipClass, ship.escorts);
+      ship.cargoCap = getShipCargoCapacity(ship);
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+        ship.escorts
+      );
+      const hpDelta = ship.maxHp - prevMaxHp;
+      if (hpDelta > 0) {
+        ship.hp = Math.min(ship.maxHp, ship.hp + hpDelta);
+      }
       const msg = trilingual(
         `\u5DF2\u7DE8\u5165\u8B77\u822A\u8266\u3010${def.name["zh-TW"]}\u3011\uFF08\u8259\u5BB9 +${def.cargoBonus}\uFF0C\u82B1\u8CBB ${def.cost} \u5169\uFF09`,
         `\u5DF2\u7F16\u5165\u62A4\u822A\u8230\u3010${def.name["zh-CN"]}\u3011\uFF08\u8231\u5BB9 +${def.cargoBonus}\uFF0C\u82B1\u8D39 ${def.cost} \u4E24\uFF09`,
@@ -5013,7 +9625,17 @@ function applyPortAction(world2, ship, payload) {
       const def = ESCORT_DEFS[removedKind];
       ship.escorts.splice(idx, 1);
       ship.escortCooldowns.splice(idx, 1);
-      ship.cargoCap = cargoCapForShip(ship.shipClass, ship.escorts);
+      ship.cargoCap = getShipCargoCapacity(ship);
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+        ship.escorts
+      );
+      ship.hp = Math.min(ship.hp, ship.maxHp);
       const refund = Math.floor(def.cost * 0.4);
       ship.treasuryGold += refund;
       return {
@@ -5060,6 +9682,7 @@ function applyPortAction(world2, ship, payload) {
             ship.sectSkill = skillId;
           }
           ship.notoriety += choice.rewardRenown ?? 10;
+          adjustSectAffinity(ship, skillId, 15);
           const event = {
             type: "sect_skill",
             x: ship.x,
@@ -5194,8 +9817,17 @@ function applyPortAction(world2, ship, payload) {
       ship.notoriety += quest.rewardRenown;
       const repKingdom = port2?.kingdom ?? PORT_BY_ID[quest.originPortId]?.kingdom ?? "republic";
       ship.kingdomRep[repKingdom] = (ship.kingdomRep[repKingdom] ?? 0) + 12;
+      const questPortId = port2?.id ?? quest.originPortId;
+      if (questPortId && PORT_BY_ID[questPortId]) {
+        adjustPortAffinity(ship, questPortId, 12);
+      }
+      adjustKingdomAffinity(ship, repKingdom, 8);
+      if (!ship.completedQuests.includes(quest.id)) {
+        ship.completedQuests.push(quest.id);
+      }
       ship.activeQuestId = null;
       ship.questProgress = 0;
+      callbacks.onCaptainStateChanged?.(ship);
       return {
         ok: true,
         messageI18n: trilingual(
@@ -5268,6 +9900,341 @@ function applyPortAction(world2, ship, payload) {
       }
       return { ok: true, messageI18n: rumor };
     }
+    case "treat_crew": {
+      if (!port2) {
+        return { ok: false, error: "Must be docked at a port to treat the crew." };
+      }
+      if (ship.treasuryGold < TAVERN_FEAST_COST) {
+        return { ok: false, error: "Not enough silver to treat the crew." };
+      }
+      ship.treasuryGold -= TAVERN_FEAST_COST;
+      ship.hp = Math.min(ship.maxHp, ship.hp + TAVERN_FEAST_HEAL_HP);
+      ship.crewFeastTimer = TAVERN_FEAST_DURATION_SEC;
+      adjustPortAffinity(ship, port2.id, 5);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          "\u{1F37B} \u5168\u8266\u6C34\u624B\u8C6A\u98F2\u6B61\u547C\uFF01\u58EB\u6C23\u5982\u8679\uFF08\u822A\u901F +12%\u3001\u88DD\u586B +15%\u3001\u6436\u4FEE +20%\uFF0C\u6301\u7E8C 3 \u5206\u9418\uFF09",
+          "\u{1F37B} \u5168\u8230\u6C34\u624B\u8C6A\u996E\u6B22\u547C\uFF01\u58EB\u6C14\u5982\u8679\uFF08\u822A\u901F +12%\u3001\u88C5\u586B +15%\u3001\u62A2\u4FEE +20%\uFF0C\u6301\u7EED 3 \u5206\u949F\uFF09",
+          "\u{1F37B} The crew feasts and cheers! High Morale (+12% Speed, +15% Reload, +20% Brace Heal for 3 min)"
+        )
+      };
+    }
+    case "invest_port": {
+      if (!port2) {
+        return { ok: false, error: "Must be docked at a port to invest." };
+      }
+      const curLv = ship.portInvestments[port2.id] ?? 0;
+      if (curLv >= MAX_PORT_INVEST_LEVEL) {
+        return { ok: false, error: "Port is already at maximum prosperity." };
+      }
+      const cost = getNextPortInvestCost(curLv);
+      if (cost === null) {
+        return { ok: false, error: "Port is already at maximum prosperity." };
+      }
+      if (ship.treasuryGold < cost) {
+        return { ok: false, error: "Not enough silver to invest in this port." };
+      }
+      ship.treasuryGold -= cost;
+      const nextLv = curLv + 1;
+      ship.portInvestments[port2.id] = nextLv;
+      if (port2.kingdom === "republic" || port2.kingdom === "shuntian" || port2.kingdom === "moonrise" || port2.kingdom === "changfeng") {
+        ship.kingdomRep[port2.kingdom] = (ship.kingdomRep[port2.kingdom] ?? 0) + PORT_INVEST_REP_REWARD;
+      }
+      adjustPortAffinity(ship, port2.id, 14);
+      adjustKingdomAffinity(ship, port2.kingdom, 8);
+      ship.notoriety += PORT_INVEST_NOTORIETY_REWARD;
+      callbacks.onCaptainStateChanged?.(ship);
+      const messageI18n = nextLv >= MAX_PORT_INVEST_LEVEL ? trilingual(
+        `\u{1F451} \u6E2F\u57E0\u5546\u4E3B\u52A0\u5195\uFF01\u65BC\u3010${port2.name["zh-TW"]}\u3011\u6295\u8CC7\u9054\u6EFF\u7D1A Lv.${nextLv}\uFF08\u82B1\u8CBB ${cost} \u5169\uFF09\uFF01\u4EAB\u8CB7\u8CA8 -20%\u3001\u8CE3\u8CA8 +15%\u3001\u514D\u8CBB\u8239\u9AD4\u4FEE\u7E55\u8207\u6BCF\u5206\u9418\u5546\u6703\u5206\u7D05\uFF01`,
+        `\u{1F451} \u6E2F\u57E0\u5546\u4E3B\u52A0\u5195\uFF01\u4E8E\u3010${port2.name["zh-CN"]}\u3011\u6295\u8D44\u8FBE\u6EE1\u7EA7 Lv.${nextLv}\uFF08\u82B1\u8D39 ${cost} \u4E24\uFF09\uFF01\u4EAB\u4E70\u8D27 -20%\u3001\u5356\u8D27 +15%\u3001\u514D\u8D39\u8239\u4F53\u4FEE\u7F2E\u4E0E\u6BCF\u5206\u949F\u5546\u4F1A\u5206\u7EA2\uFF01`,
+        `\u{1F451} Port Patron Crowned! ${port2.name.en} reached max Investment Lv.${nextLv} (${cost} taels)! Enjoy -20% buy, +15% sell, FREE hull repairs & periodic guild dividends!`
+      ) : trilingual(
+        `\u{1F3DB}\uFE0F \u5DF2\u6295\u8CC7\u3010${port2.name["zh-TW"]}\u3011\u5347\u81F3\u5546\u6703 Lv.${nextLv}\uFF08\u82B1\u8CBB ${cost} \u5169\uFF0C\u8072\u671B +${PORT_INVEST_NOTORIETY_REWARD}\uFF09\uFF01\u8CB7\u8CA8\u6298\u6263 -${nextLv * 4}%\u3001\u8CE3\u8CA8\u6EA2\u50F9 +${nextLv * 3}%`,
+        `\u{1F3DB}\uFE0F \u5DF2\u6295\u8D44\u3010${port2.name["zh-CN"]}\u3011\u5347\u81F3\u5546\u4F1A Lv.${nextLv}\uFF08\u82B1\u8D39 ${cost} \u4E24\uFF0C\u58F0\u671B +${PORT_INVEST_NOTORIETY_REWARD}\uFF09\uFF01\u4E70\u8D27\u6298\u6263 -${nextLv * 4}%\u3001\u5356\u8D27\u6EA2\u4EF7 +${nextLv * 3}%`,
+        `\u{1F3DB}\uFE0F Invested in ${port2.name.en} to Lv.${nextLv} (${cost} taels, +${PORT_INVEST_NOTORIETY_REWARD} Renown)! Buy -${nextLv * 4}%, Sell +${nextLv * 3}%`
+      );
+      return { ok: true, messageI18n };
+    }
+    case "buy_treasure_map": {
+      if (!port2) {
+        return { ok: false, error: "Must be docked at a port to buy a treasure map." };
+      }
+      if (ship.activeTreasureMap) {
+        return { ok: false, error: "You already hold an active treasure map!" };
+      }
+      if (ship.treasuryGold < TREASURE_MAP_COST) {
+        return { ok: false, error: `Need ${TREASURE_MAP_COST} taels silver.` };
+      }
+      ship.treasuryGold -= TREASURE_MAP_COST;
+      const rolled = rollTreasureMap();
+      ship.activeTreasureMap = rolled;
+      callbacks.onCaptainStateChanged?.(ship);
+      const rarityTw = rolled.rarity === "legendary" ? "\u50B3\u8AAA" : rolled.rarity === "epic" ? "\u53F2\u8A69" : "\u7A00\u6709";
+      const rarityCn = rolled.rarity === "legendary" ? "\u4F20\u8BF4" : rolled.rarity === "epic" ? "\u53F2\u8BD7" : "\u7A00\u6709";
+      const rarityEn = rolled.rarity === "legendary" ? "Legendary" : rolled.rarity === "epic" ? "Epic" : "Rare";
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `\u{1F5FA}\uFE0F \u5DF2\u8CFC\u5165\u3010${rarityTw}\u85CF\u5BF6\u5716\u30FB${rolled.name["zh-TW"]}\u3011\uFF08\u82B1\u8CBB ${TREASURE_MAP_COST} \u5169\uFF09\uFF01${rolled.clue["zh-TW"]}`,
+          `\u{1F5FA}\uFE0F \u5DF2\u8D2D\u5165\u3010${rarityCn}\u85CF\u5B9D\u56FE\u30FB${rolled.name["zh-CN"]}\u3011\uFF08\u82B1\u8D39 ${TREASURE_MAP_COST} \u4E24\uFF09\uFF01${rolled.clue["zh-CN"]}`,
+          `\u{1F5FA}\uFE0F Purchased ${rarityEn} Treasure Map: ${rolled.name.en} (${TREASURE_MAP_COST} taels)! ${rolled.clue.en}`
+        )
+      };
+    }
+    case "bombard_port": {
+      if (!ship.alive) return { ok: false, error: "Ship is sunk." };
+      let targetPort = null;
+      if (payload.portId) {
+        targetPort = world2.ports.find((p) => p.id === payload.portId) ?? null;
+      } else {
+        let bestDistSq = LONG_SHOT_RANGE * LONG_SHOT_RANGE;
+        for (const p of world2.ports) {
+          const dx = p.x - ship.x;
+          const dz = p.z - ship.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq <= bestDistSq) {
+            bestDistSq = dSq;
+            targetPort = p;
+          }
+        }
+      }
+      if (!targetPort) {
+        return { ok: false, error: "No port within bombardment range (520u)." };
+      }
+      const dist = Math.hypot(ship.x - targetPort.x, ship.z - targetPort.z);
+      if (dist > LONG_SHOT_RANGE) {
+        return { ok: false, error: "Target port is out of artillery range (520u)." };
+      }
+      const fort = world2.portForts.get(targetPort.id);
+      if (!fort) {
+        return { ok: false, error: "Target port fort not found." };
+      }
+      if (fort.occupiedByShipId === ship.id) {
+        return { ok: false, error: "You already occupy this port." };
+      }
+      if (ship.longShotCd > 0) {
+        return { ok: false, error: "Long-range artillery is reloading." };
+      }
+      const officerBonuses = getCombinedOfficerBonuses(ship);
+      const figurehead = getActiveFigurehead(ship);
+      const cabinBonuses = getCombinedCabinBonuses(
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars
+      );
+      const reloadBonus = officerBonuses.reloadBonus + (figurehead?.reloadBonus ?? 0) + cabinBonuses.reloadBonus + (ship.crewFeastTimer > 0 ? 0.15 : 0);
+      ship.longShotCd = LONG_SHOT_COOLDOWN / (1 + reloadBonus);
+      const siegeDmg = Math.max(
+        1,
+        Math.round(cannonDamageForShip(ship) * 2.2 * getFormationModifiers(ship.formation).dmgMult)
+      );
+      world2.pendingEvents.push({
+        type: "fire",
+        x: ship.x,
+        y: 4.5,
+        z: ship.z,
+        shipId: ship.id,
+        portId: targetPort.id
+      });
+      damagePortFort(world2, targetPort.id, ship, siegeDmg, callbacks);
+      const occupiedNow = fort.occupiedByShipId === ship.id;
+      return {
+        ok: true,
+        messageI18n: occupiedNow ? trilingual(
+          `\u{1F3F4} \u5DF2\u653B\u514B\u3010${targetPort.name["zh-TW"]}\u3011\u4E26\u5C55\u958B 5 \u5206\u9418\u9650\u6642\u4F54\u9818\uFF01`,
+          `\u{1F3F4} \u5DF2\u653B\u514B\u3010${targetPort.name["zh-CN"]}\u3011\u5E76\u5C55\u5F00 5 \u5206\u949F\u9650\u65F6\u5360\u9886\uFF01`,
+          `\u{1F3F4} Captured ${targetPort.name.en} for 5 minutes!`
+        ) : trilingual(
+          `\u2694\uFE0F \u7832\u64CA\u3010${targetPort.name["zh-TW"]}\u3011\u8981\u585E\u9020\u6210 ${siegeDmg} \u50B7\u5BB3\uFF01\uFF08\u5269\u9918\u9632\u79A6 ${Math.round(fort.fortHp)}/${fort.maxFortHp}\uFF09`,
+          `\u2694\uFE0F \u70AE\u51FB\u3010${targetPort.name["zh-CN"]}\u3011\u8981\u585E\u9020\u6210 ${siegeDmg} \u4F24\u5BB3\uFF01\uFF08\u5269\u4F59\u9632\u5FA1 ${Math.round(fort.fortHp)}/${fort.maxFortHp}\uFF09`,
+          `\u2694\uFE0F Bombarded ${targetPort.name.en} fort for ${siegeDmg} DMG! (Fort HP ${Math.round(fort.fortHp)}/${fort.maxFortHp})`
+        )
+      };
+    }
+    case "donate_port": {
+      if (!port2) {
+        return { ok: false, error: "Must be docked at a port to make a diplomatic donation." };
+      }
+      if (ship.treasuryGold < PORT_DONATE_COST) {
+        return { ok: false, error: `Need ${PORT_DONATE_COST} taels silver.` };
+      }
+      ship.treasuryGold -= PORT_DONATE_COST;
+      const newPortAff = adjustPortAffinity(ship, port2.id, 18);
+      const newKingdomAff = adjustKingdomAffinity(ship, port2.kingdom, 8);
+      const wasHostile = (ship.hostilePorts[port2.id] ?? 0) > 0;
+      delete ship.hostilePorts[port2.id];
+      callbacks.onCaptainStateChanged?.(ship);
+      const portTier = getAffinityTier(newPortAff);
+      const kName = KINGDOM_NAMES[port2.kingdom];
+      const peaceTw = wasHostile ? "\u4E26\u89E3\u9664\u6575\u5C0D\u901A\u7DDD\uFF01" : "";
+      const peaceCn = wasHostile ? "\u5E76\u89E3\u9664\u654C\u5BF9\u901A\u7F09\uFF01" : "";
+      const peaceEn = wasHostile ? " & cleared port hostility!" : "";
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `\u{1F54A}\uFE0F \u6350\u9280 ${PORT_DONATE_COST} \u5169\u8CD1\u6FDF\u3010${port2.name["zh-TW"]}\u3011\uFF01\u6E2F\u57E0\u53CB\u597D\u5EA6 +18\uFF08${newPortAff}\u30FB${portTier.label["zh-TW"]}\uFF09\u3001${kName["zh-TW"]}\u53CB\u597D\u5EA6 +8\uFF08${newKingdomAff}\uFF09${peaceTw}`,
+          `\u{1F54A}\uFE0F \u6350\u94F6 ${PORT_DONATE_COST} \u4E24\u8D48\u6D4E\u3010${port2.name["zh-CN"]}\u3011\uFF01\u6E2F\u57E0\u53CB\u597D\u5EA6 +18\uFF08${newPortAff}\u30FB${portTier.label["zh-CN"]}\uFF09\u3001${kName["zh-CN"]}\u53CB\u597D\u5EA6 +8\uFF08${newKingdomAff}\uFF09${peaceCn}`,
+          `\u{1F54A}\uFE0F Donated ${PORT_DONATE_COST} taels to ${port2.name.en}! Port Affinity +18 (${newPortAff}, ${portTier.label.en}), ${kName.en} Affinity +8 (${newKingdomAff})${peaceEn}`
+        )
+      };
+    }
+    case "donate_sect": {
+      if (!port2) {
+        return { ok: false, error: "Must be docked at a port to offer sect tribute." };
+      }
+      let skillId = payload.skillId;
+      if (!skillId) {
+        for (const b of port2.buildings) {
+          const found = b.choices.find((c) => c.effect === "learn_skill" && c.skillId);
+          if (found?.skillId) {
+            skillId = found.skillId;
+            break;
+          }
+        }
+      }
+      const skill = skillId ? SECT_SKILLS[skillId] : void 0;
+      if (!skillId || !skill) {
+        return { ok: false, error: "Unknown sect skill." };
+      }
+      if (ship.treasuryGold < SECT_DONATE_COST) {
+        return { ok: false, error: `Need ${SECT_DONATE_COST} taels silver.` };
+      }
+      ship.treasuryGold -= SECT_DONATE_COST;
+      const newSectAff = adjustSectAffinity(ship, skillId, 20);
+      callbacks.onCaptainStateChanged?.(ship);
+      const sectTier = getSectAffinityTier(newSectAff);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `\u26E9\uFE0F \u656C\u737B ${SECT_DONATE_COST} \u5169\u9999\u706B\u9280\u4E88\u3010${skill.sectName["zh-TW"]}\u3011\uFF01\u9580\u6D3E\u53CB\u597D\u5EA6 +20\uFF08${newSectAff}\u30FB${sectTier.label["zh-TW"]}\uFF09`,
+          `\u26E9\uFE0F \u656C\u732E ${SECT_DONATE_COST} \u4E24\u9999\u706B\u94F6\u4E88\u3010${skill.sectName["zh-CN"]}\u3011\uFF01\u95E8\u6D3E\u53CB\u597D\u5EA6 +20\uFF08${newSectAff}\u30FB${sectTier.label["zh-CN"]}\uFF09`,
+          `\u26E9\uFE0F Offered ${SECT_DONATE_COST} taels tribute to ${skill.sectName.en}! Sect Affinity +20 (${newSectAff}, ${sectTier.label.en})`
+        )
+      };
+    }
+    case "dispatch_trade_route": {
+      if (!port2) {
+        return { ok: false, error: "Must be docked at a port to dispatch a trade convoy." };
+      }
+      const route = TRADE_ROUTE_BY_ID[payload.routeId ?? ""];
+      if (!route) {
+        return { ok: false, error: "Unknown trade route." };
+      }
+      if (ship.activeTradeRoutes.length >= MAX_ACTIVE_TRADE_ROUTES) {
+        return {
+          ok: false,
+          error: `Maximum ${MAX_ACTIVE_TRADE_ROUTES} active trade convoys at once.`
+        };
+      }
+      if (ship.activeTradeRoutes.some((r) => r.routeId === route.id)) {
+        return { ok: false, error: "A convoy is already sailing this trade route." };
+      }
+      const assignedOfficerId = payload.officerId ? payload.officerId : null;
+      if (assignedOfficerId) {
+        if (!OFFICER_DEFS[assignedOfficerId] || !ship.recruitedOfficers.includes(assignedOfficerId)) {
+          return { ok: false, error: "You have not recruited this naval officer yet." };
+        }
+        if (ship.activeTradeRoutes.some((r) => r.officerId === assignedOfficerId)) {
+          return {
+            ok: false,
+            error: "This officer is already commanding another active trade convoy."
+          };
+        }
+      }
+      if (ship.treasuryGold < route.costSilver) {
+        return { ok: false, error: `Need ${route.costSilver} taels silver.` };
+      }
+      ship.treasuryGold -= route.costSilver;
+      const expectedSilver = computeTradeRouteExpectedSilver(route, ship, assignedOfficerId);
+      ship.activeTradeRoutes.push({
+        routeId: route.id,
+        officerId: assignedOfficerId,
+        remainingSec: route.durationSec,
+        totalSec: route.durationSec,
+        expectedSilver
+      });
+      callbacks.onCaptainStateChanged?.(ship);
+      const envoy = assignedOfficerId ? OFFICER_DEFS[assignedOfficerId] : void 0;
+      const envoyTw = envoy ? `\uFF0C\u7279\u4F7F\u3010${envoy.name["zh-TW"]}\u3011\u62BC\u904B` : "";
+      const envoyCn = envoy ? `\uFF0C\u7279\u4F7F\u3010${envoy.name["zh-CN"]}\u3011\u62BC\u8FD0` : "";
+      const envoyEn = envoy ? ` with envoy ${envoy.name.en}` : "";
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `\u26F5 \u5DF2\u6D3E\u9063\u5546\u968A\u822A\u884C\u3010${route.name["zh-TW"]}\u3011${envoyTw}\uFF01\u6295\u5165 ${route.costSilver} \u5169\uFF0C\u9810\u8A08 ${route.durationSec} \u79D2\u5F8C\u56DE\u822A\u7372\u5229 ${expectedSilver} \u5169`,
+          `\u26F5 \u5DF2\u6D3E\u9063\u5546\u961F\u822A\u884C\u3010${route.name["zh-CN"]}\u3011${envoyCn}\uFF01\u6295\u5165 ${route.costSilver} \u4E24\uFF0C\u9884\u8BA1 ${route.durationSec} \u79D2\u540E\u56DE\u822A\u83B7\u5229 ${expectedSilver} \u4E24`,
+          `\u26F5 Dispatched convoy on ${route.name.en}${envoyEn}! Invested ${route.costSilver} taels; est. return ${expectedSilver} taels in ${route.durationSec}s`
+        )
+      };
+    }
+    case "claim_title": {
+      const def = CAPTAIN_TITLE_BY_ID[payload.titleId ?? ""];
+      if (!def) {
+        return { ok: false, error: "Unknown captain title." };
+      }
+      if (ship.claimedTitles.includes(def.id)) {
+        return { ok: false, error: "This captain title has already been claimed." };
+      }
+      const status = checkTitleUnlocked(ship, def);
+      if (!status.unlocked) {
+        return {
+          ok: false,
+          error: `Title requirements not met (${status.current}/${status.target}).`
+        };
+      }
+      ship.claimedTitles.push(def.id);
+      ship.treasuryGold += def.rewardSilver;
+      ship.notoriety += def.rewardNotoriety;
+      const coreGain = def.rewardDemonCores ?? 0;
+      if (coreGain > 0) {
+        ship.demonCores += coreGain;
+      }
+      if (!ship.activeTitleId) {
+        ship.activeTitleId = def.id;
+      }
+      callbacks.onCaptainStateChanged?.(ship);
+      const coreTw = coreGain > 0 ? `\u3001+${coreGain} \u5996\u6838` : "";
+      const coreCn = coreGain > 0 ? `\u3001+${coreGain} \u5996\u6838` : "";
+      const coreEn = coreGain > 0 ? `, +${coreGain} Demon Core` : "";
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `${def.icon} \u9054\u6210\u50B3\u5947\u6210\u5C31\u3010${def.name["zh-TW"]}\u3011\uFF01\u9818\u8CDE +${def.rewardSilver} \u5169\u3001+${def.rewardNotoriety} \u5A01\u540D${coreTw}`,
+          `${def.icon} \u8FBE\u6210\u4F20\u5947\u6210\u5C31\u3010${def.name["zh-CN"]}\u3011\uFF01\u9886\u8D4F +${def.rewardSilver} \u4E24\u3001+${def.rewardNotoriety} \u5A01\u540D${coreCn}`,
+          `${def.icon} Claimed Milestone Title [${def.name.en}]! +${def.rewardSilver} taels, +${def.rewardNotoriety} renown${coreEn}`
+        )
+      };
+    }
+    case "equip_title": {
+      const nextId = payload.titleId ?? null;
+      if (nextId === null) {
+        ship.activeTitleId = null;
+        callbacks.onCaptainStateChanged?.(ship);
+        return {
+          ok: true,
+          messageI18n: trilingual(
+            "\u5DF2\u5378\u4E0B\u8239\u9577\u6D6E\u7A7A\u7A31\u865F\u3002",
+            "\u5DF2\u5378\u4E0B\u8239\u957F\u6D6E\u7A7A\u79F0\u53F7\u3002",
+            "Unequipped captain floating title."
+          )
+        };
+      }
+      const def = CAPTAIN_TITLE_BY_ID[nextId];
+      if (!def || !ship.claimedTitles.includes(def.id)) {
+        return { ok: false, error: "You have not claimed this captain title yet." };
+      }
+      ship.activeTitleId = def.id;
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `${def.icon} \u5DF2\u4F69\u6234\u50B3\u5947\u7A31\u865F\uFF1A\u3010${def.name["zh-TW"]}\u3011\uFF01`,
+          `${def.icon} \u5DF2\u4F69\u6234\u4F20\u5947\u79F0\u53F7\uFF1A\u3010${def.name["zh-CN"]}\u3011\uFF01`,
+          `${def.icon} Equipped Captain Title: [${def.name.en}]!`
+        )
+      };
+    }
     default:
       return { ok: false, error: "Unknown port action." };
   }
@@ -5329,9 +10296,10 @@ function updateAiShip(world2, ship, dt) {
     ship.sailLevel = ship.kind === "merchant" ? 1 : 2;
     if (ship.aiTimer <= 0 || Math.hypot(ship.aiTargetX - ship.x, ship.aiTargetZ - ship.z) < 120) {
       ship.aiTimer = 10 + Math.random() * 10;
-      const hx = ship.isSeaSerpent ? SEA_SERPENT_HOME_X : ship.isBoss ? DEMON_BOSS_HOME_X : home?.homeX ?? gridToWorldX(30);
-      const hz = ship.isSeaSerpent ? SEA_SERPENT_HOME_Z : ship.isBoss ? DEMON_BOSS_HOME_Z : home?.homeZ ?? gridToWorldZ(25);
-      const pr = ship.isSeaSerpent ? 1100 : ship.isBoss ? 900 : home?.patrolRadius ?? 1200;
+      const wantedHome = ship.wantedBountyId ? WANTED_BOUNTY_BY_ID[ship.wantedBountyId] : void 0;
+      const hx = ship.isSeaSerpent ? SEA_SERPENT_HOME_X : ship.isBoss ? DEMON_BOSS_HOME_X : wantedHome ? wantedHome.patrolX : home?.homeX ?? gridToWorldX(30);
+      const hz = ship.isSeaSerpent ? SEA_SERPENT_HOME_Z : ship.isBoss ? DEMON_BOSS_HOME_Z : wantedHome ? wantedHome.patrolZ : home?.homeZ ?? gridToWorldZ(25);
+      const pr = ship.isSeaSerpent ? 1100 : ship.isBoss || wantedHome ? 900 : home?.patrolRadius ?? 1200;
       for (let t = 0; t < 32; t++) {
         const a = Math.random() * Math.PI * 2;
         const r = Math.random() * pr;
@@ -5451,10 +10419,25 @@ function stepSimulation(world2, dt, callbacks = {}) {
       });
     }
   }
+  if (world2.wantedRespawnTimers.length > 0) {
+    for (let i = world2.wantedRespawnTimers.length - 1; i >= 0; i--) {
+      world2.wantedRespawnTimers[i] -= clampedDt;
+      if (world2.wantedRespawnTimers[i] <= 0) {
+        world2.wantedRespawnTimers.splice(i, 1);
+        let activeWantedCount = 0;
+        for (const s of world2.ships.values()) {
+          if (s.alive && s.wantedBountyId) activeWantedCount += 1;
+        }
+        if (activeWantedCount < MAX_ACTIVE_WANTED_LORDS) {
+          spawnWantedPirateLord(world2);
+        }
+      }
+    }
+  }
   const weatherWindDelta = world2.weather === "monsoon" ? 0.2 : world2.weather === "storm" ? 0.1 : world2.weather === "frost_mist" ? -0.06 : 0;
   for (const ship of world2.ships.values()) {
     if (!ship.alive) {
-      if (ship.isBoss) continue;
+      if (ship.isBoss || ship.wantedBountyId) continue;
       ship.respawnTimer -= clampedDt;
       if (ship.respawnTimer <= 0) {
         let spawn;
@@ -5498,10 +10481,15 @@ function stepSimulation(world2, dt, callbacks = {}) {
         ship.lastAttackerId = null;
         ship.portCooldown = 0;
         ship.starboardCooldown = 0;
+        ship.longShotCd = 0;
+        ship.boardingCd = 0;
         ship.braceCooldown = 0;
         ship.braceTimer = 0;
         ship.skillCooldown = 0;
         ship.windBuffTimer = 0;
+        ship.crewFeastTimer = 0;
+        ship.burnTimer = 0;
+        ship.sailCrippleTimer = 0;
         ship.escortCooldowns = ship.escorts.map(() => 0);
         ship.inSafeHarbor = isInsideSafeHarbor(ship.x, ship.z, world2.ports);
         ship.dockedPortId = findNearestDockablePort(ship.x, ship.z, world2.ports)?.id ?? null;
@@ -5510,10 +10498,129 @@ function stepSimulation(world2, dt, callbacks = {}) {
     }
     ship.portCooldown = Math.max(0, ship.portCooldown - clampedDt);
     ship.starboardCooldown = Math.max(0, ship.starboardCooldown - clampedDt);
+    ship.longShotCd = Math.max(0, ship.longShotCd - clampedDt);
+    ship.boardingCd = Math.max(0, ship.boardingCd - clampedDt);
+    for (const pid of Object.keys(ship.hostilePorts)) {
+      const rem = ship.hostilePorts[pid] - clampedDt;
+      if (rem <= 0) delete ship.hostilePorts[pid];
+      else ship.hostilePorts[pid] = rem;
+    }
     ship.braceCooldown = Math.max(0, ship.braceCooldown - clampedDt);
     ship.braceTimer = Math.max(0, ship.braceTimer - clampedDt);
     ship.skillCooldown = Math.max(0, ship.skillCooldown - clampedDt);
     ship.windBuffTimer = Math.max(0, ship.windBuffTimer - clampedDt);
+    ship.crewFeastTimer = Math.max(0, ship.crewFeastTimer - clampedDt);
+    ship.sailCrippleTimer = Math.max(0, ship.sailCrippleTimer - clampedDt);
+    if (ship.inSafeHarbor) {
+      ship.burnTimer = 0;
+    } else if (ship.burnTimer > 0) {
+      const activeBurnDt = Math.min(ship.burnTimer, clampedDt);
+      ship.burnTimer = Math.max(0, ship.burnTimer - clampedDt);
+      const burnDps = ship.isBoss || ship.kind === "demon" ? 12 : FIRE_SHOT_DPS;
+      const burnDmg = burnDps * activeBurnDt;
+      ship.hp = Math.max(0, ship.hp - burnDmg);
+      const burnAttacker = ship.lastAttackerId ? world2.ships.get(ship.lastAttackerId) ?? null : null;
+      if (ship.isSeaSerpent && burnAttacker) {
+        world2.serpentDamageByShip[burnAttacker.id] = (world2.serpentDamageByShip[burnAttacker.id] ?? 0) + burnDmg;
+      } else if (ship.isBoss && burnAttacker) {
+        world2.bossDamageByShip[burnAttacker.id] = (world2.bossDamageByShip[burnAttacker.id] ?? 0) + burnDmg;
+      }
+      if (ship.hp <= 0) {
+        handleShipSunk(world2, burnAttacker, ship, callbacks);
+        continue;
+      }
+    }
+    const activeFigurehead = getActiveFigurehead(ship);
+    const cabinBonuses = getCombinedCabinBonuses(
+      ship.shipCabins,
+      ship.cabinOfficers,
+      ship.officerStars
+    );
+    const totalRegenPerSec = (activeFigurehead?.regenPerSec ?? 0) + cabinBonuses.regenPerSec;
+    if (totalRegenPerSec > 0 && ship.alive && ship.hp < ship.maxHp && ship.burnTimer <= 0) {
+      ship.hp = Math.min(ship.maxHp, ship.hp + totalRegenPerSec * clampedDt);
+    }
+    if (ship.kind === "player") {
+      const totalInvestLv = getTotalInvestLevels(ship.portInvestments);
+      if (totalInvestLv > 0) {
+        ship.dividendTimer -= clampedDt;
+        if (ship.dividendTimer <= 0) {
+          ship.dividendTimer = 60;
+          const payout = totalInvestLv * PORT_INVEST_DIVIDEND_PER_LV;
+          ship.treasuryGold += payout;
+          const divText = trilingual(
+            `\u{1F4B0} \u842C\u6D0B\u5546\u6703\u5206\u7D05\u5165\u5E33\uFF01\u6295\u8CC7\u7E3D\u7D1A\u6578 Lv.${totalInvestLv}\uFF0C\u7372\u5229 +${payout} \u5169`,
+            `\u{1F4B0} \u4E07\u6D0B\u5546\u4F1A\u5206\u7EA2\u5165\u8D26\uFF01\u6295\u8D44\u603B\u7EA7\u6570 Lv.${totalInvestLv}\uFF0C\u83B7\u5229 +${payout} \u4E24`,
+            `\u{1F4B0} Maritime Guild dividend paid! Total Invest Lv.${totalInvestLv} earned +${payout} taels`
+          );
+          world2.pendingEvents.push({
+            type: "dividend_payout",
+            x: ship.x,
+            y: 4,
+            z: ship.z,
+            shipId: ship.id,
+            amount: payout,
+            text: divText.en,
+            textI18n: divText
+          });
+          callbacks.onCaptainStateChanged?.(ship);
+        }
+      }
+      if (ship.activeTradeRoutes.length > 0) {
+        const remainingRoutes = [];
+        for (const r of ship.activeTradeRoutes) {
+          r.remainingSec -= clampedDt;
+          if (r.remainingSec > 0) {
+            remainingRoutes.push(r);
+            continue;
+          }
+          const route = TRADE_ROUTE_BY_ID[r.routeId];
+          ship.treasuryGold += r.expectedSilver;
+          ship.convoysCompleted += 1;
+          const renownGain = route?.rewardNotoriety ?? 0;
+          const affinityGain = route?.rewardAffinity ?? 0;
+          const coresGain = route?.rewardDemonCores ?? 0;
+          if (renownGain > 0) {
+            ship.notoriety += renownGain;
+          }
+          if (coresGain > 0) {
+            ship.demonCores += coresGain;
+          }
+          if (route && affinityGain > 0) {
+            adjustPortAffinity(ship, route.fromPortId, affinityGain);
+            adjustKingdomAffinity(ship, route.kingdom, affinityGain);
+          }
+          const routeNameTw = route?.name["zh-TW"] ?? r.routeId;
+          const routeNameCn = route?.name["zh-CN"] ?? r.routeId;
+          const routeNameEn = route?.name.en ?? r.routeId;
+          const off = r.officerId ? OFFICER_DEFS[r.officerId] : void 0;
+          const envoyTw = off ? `\uFF08\u62BC\u904B\u7279\u4F7F\uFF1A${off.name["zh-TW"]}\uFF09` : "";
+          const envoyCn = off ? `\uFF08\u62BC\u8FD0\u7279\u4F7F\uFF1A${off.name["zh-CN"]}\uFF09` : "";
+          const envoyEn = off ? ` (Envoy: ${off.name.en})` : "";
+          const coreTw = coresGain > 0 ? `\u3001\u5BD2\u5317\u5996\u6838 \xD7${coresGain}` : "";
+          const coreCn = coresGain > 0 ? `\u3001\u5BD2\u5317\u5996\u6838 \xD7${coresGain}` : "";
+          const coreEn = coresGain > 0 ? `, +${coresGain} Demon Core` : "";
+          const convoyText = trilingual(
+            `\u26F5 \u5546\u968A\u51F1\u65CB\u3010${routeNameTw}\u3011${envoyTw}\uFF01\u7372\u5229 +${r.expectedSilver} \u5169\u3001\u8072\u671B +${renownGain}\u3001\u53CB\u597D +${affinityGain}${coreTw}`,
+            `\u26F5 \u5546\u961F\u51EF\u65CB\u3010${routeNameCn}\u3011${envoyCn}\uFF01\u83B7\u5229 +${r.expectedSilver} \u4E24\u3001\u58F0\u671B +${renownGain}\u3001\u53CB\u597D +${affinityGain}${coreCn}`,
+            `\u26F5 Trade convoy returned from ${routeNameEn}${envoyEn}! +${r.expectedSilver} taels, +${renownGain} Renown, +${affinityGain} Affinity${coreEn}`
+          );
+          world2.pendingEvents.push({
+            type: "trade_route_complete",
+            x: ship.x,
+            y: 4,
+            z: ship.z,
+            shipId: ship.id,
+            portId: route?.fromPortId,
+            amount: r.expectedSilver,
+            text: convoyText.en,
+            textI18n: convoyText
+          });
+          callbacks.onCaptainStateChanged?.(ship);
+        }
+        ship.activeTradeRoutes = remainingRoutes;
+      }
+    }
     if (ship.kind !== "player") {
       updateAiShip(world2, ship, clampedDt);
     }
@@ -5561,6 +10668,9 @@ function stepSimulation(world2, dt, callbacks = {}) {
       }
     }
     const input = ship.input;
+    if (input.ammoType === "round" || input.ammoType === "chain" || input.ammoType === "fire") {
+      ship.ammoType = input.ammoType;
+    }
     if (input.sailLevelTarget !== void 0) {
       ship.sailLevel = input.sailLevelTarget;
       input.sailLevelTarget = void 0;
@@ -5576,7 +10686,13 @@ function stepSimulation(world2, dt, callbacks = {}) {
     if (input.brace && ship.braceCooldown <= 0) {
       ship.braceCooldown = BRACE_COOLDOWN;
       ship.braceTimer = BRACE_DURATION;
-      const heal = Math.round(ship.maxHp * BRACE_HEAL_RATIO);
+      const officerBonuses = getCombinedOfficerBonuses(ship);
+      const moraleHealMult = ship.crewFeastTimer > 0 ? 1.2 : 1;
+      const officerBraceMult = 1 + officerBonuses.braceHealBonus;
+      const cabinBraceMult = 1 + cabinBonuses.braceHealBonus;
+      const heal = Math.round(
+        ship.maxHp * BRACE_HEAL_RATIO * moraleHealMult * officerBraceMult * cabinBraceMult
+      );
       ship.hp = Math.min(ship.maxHp, ship.hp + heal);
       world2.pendingEvents.push({
         type: "brace",
@@ -5601,6 +10717,14 @@ function stepSimulation(world2, dt, callbacks = {}) {
       fireBroadside(world2, ship, side);
       input.fireAuto = false;
     }
+    if (input.fireLongShot) {
+      fireLongShot(world2, ship, callbacks);
+      input.fireLongShot = false;
+    }
+    if (input.boardNearest) {
+      attemptBoarding(world2, ship, callbacks);
+      input.boardNearest = false;
+    }
     const baseWindMult = ship.windBuffTimer > 0 ? 1.65 : computeWindMultiplier(ship.heading, world2.windAngle);
     const windMult = clampNumber(baseWindMult + weatherWindDelta, 0.35, 1.85);
     ship.windMult = windMult;
@@ -5608,11 +10732,18 @@ function stepSimulation(world2, dt, callbacks = {}) {
     const baseMax = classDef.baseSpeed + (ship.sailUpgrade - 1) * SPEED_PER_SAIL_LVL;
     const throttle = SAIL_THROTTLE[ship.sailLevel];
     const formationMod = getFormationModifiers(ship.formation);
-    const targetSpeed = baseMax * throttle * windMult * sailorSpeedMultiplier(ship) * formationMod.speedMult;
+    const moraleSpeedMult = ship.crewFeastTimer > 0 ? 1.12 : 1;
+    const officerSpeedMult = 1 + getCombinedOfficerBonuses(ship).speedBonus;
+    const figureheadSpeedMult = 1 + (activeFigurehead?.speedBonus ?? 0);
+    const cabinSpeedMult = 1 + cabinBonuses.speedBonus;
+    const escortSpeedMult = 1 + getCombinedEscortBonuses(ship.escorts).speedBonus;
+    const sailCrippleMult = ship.sailCrippleTimer > 0 ? CHAIN_SHOT_SLOW_MULT : 1;
+    const targetSpeed = baseMax * throttle * windMult * sailorSpeedMultiplier(ship) * formationMod.speedMult * moraleSpeedMult * officerSpeedMult * figureheadSpeedMult * cabinSpeedMult * escortSpeedMult * sailCrippleMult;
     const accelRate = targetSpeed > ship.speed ? 1.15 : 1.45;
     ship.speed += (targetSpeed - ship.speed) * (1 - Math.exp(-accelRate * clampedDt));
     const baseTurn = ship.sailLevel === 0 ? TURN_RATE_FURLED : ship.sailLevel === 1 ? TURN_RATE_BATTLE : TURN_RATE_FULL;
-    const maxTurn = Math.max(0.45, baseTurn + classDef.turnBonus);
+    const figureheadTurnMult = 1 + (activeFigurehead?.turnBonus ?? 0);
+    const maxTurn = Math.max(0.45, (baseTurn + classDef.turnBonus) * figureheadTurnMult);
     const targetTurnVel = clampNumber(input.rudder, -1, 1) * maxTurn;
     ship.turnVel += (targetTurnVel - ship.turnVel) * (1 - Math.exp(-5 * clampedDt));
     ship.heading = normalizeAngle(ship.heading + ship.turnVel * clampedDt);
@@ -5706,13 +10837,89 @@ function stepSimulation(world2, dt, callbacks = {}) {
           callbacks.onCaptainStateChanged?.(ship);
         }
       }
+      for (const w of SEA_WONDERS) {
+        if (ship.discoveries.includes(w.id)) continue;
+        if (Math.hypot(ship.x - w.x, ship.z - w.z) <= w.discoveryRadius) {
+          ship.discoveries.push(w.id);
+          ship.treasuryGold += w.rewardSilver;
+          ship.notoriety += w.rewardNotoriety;
+          if (w.rewardDemonCores) {
+            ship.demonCores += w.rewardDemonCores;
+          }
+          const allWondersCharted = SEA_WONDERS.every((item) => ship.discoveries.includes(item.id));
+          let totalSilver = w.rewardSilver;
+          if (allWondersCharted) {
+            ship.treasuryGold += 400;
+            ship.notoriety += 60;
+            totalSilver += 400;
+          }
+          const coreNoteTw = w.rewardDemonCores ? `\u3001\u5BD2\u5317\u5996\u6838 \xD7${w.rewardDemonCores}` : "";
+          const coreNoteCn = w.rewardDemonCores ? `\u3001\u5BD2\u5317\u5996\u6838 \xD7${w.rewardDemonCores}` : "";
+          const coreNoteEn = w.rewardDemonCores ? `, +${w.rewardDemonCores} Demon Core` : "";
+          const wonderText = allWondersCharted ? trilingual(
+            `\u767C\u73FE\u842C\u6D0B\u5947\u89C0\u3010${w.name["zh-TW"]}\u3011\uFF01\u8CDE\u9280 ${w.rewardSilver} \u5169\u3001\u8072\u671B +${w.rewardNotoriety}${coreNoteTw}\uFF01\u2605\u5168\u516B\u5927\u5947\u89C0\u5236\u9738\uFF01\u5927\u822A\u6D77\u5BB6\u52A0\u8D08 400 \u5169\u8207\u8072\u671B +60\uFF01`,
+            `\u53D1\u73B0\u4E07\u6D0B\u5947\u89C2\u3010${w.name["zh-CN"]}\u3011\uFF01\u8D4F\u94F6 ${w.rewardSilver} \u4E24\u3001\u58F0\u671B +${w.rewardNotoriety}${coreNoteCn}\uFF01\u2605\u5168\u516B\u5927\u5947\u89C2\u5236\u9738\uFF01\u5927\u822A\u6D77\u5BB6\u52A0\u8D60 400 \u4E24\u4E0E\u58F0\u671B +60\uFF01`,
+            `Discovered Sea Wonder: ${w.name.en}! +${w.rewardSilver} taels, +${w.rewardNotoriety} Renown${coreNoteEn}! \u2605 All 8 Wonders Charted! Grand Explorer Bonus: +400 taels & +60 Renown!`
+          ) : trilingual(
+            `\u767C\u73FE\u842C\u6D0B\u5947\u89C0\u3010${w.name["zh-TW"]}\u3011\uFF01\u8CDE\u9280 ${w.rewardSilver} \u5169\u3001\u8072\u671B +${w.rewardNotoriety}${coreNoteTw}`,
+            `\u53D1\u73B0\u4E07\u6D0B\u5947\u89C2\u3010${w.name["zh-CN"]}\u3011\uFF01\u8D4F\u94F6 ${w.rewardSilver} \u4E24\u3001\u58F0\u671B +${w.rewardNotoriety}${coreNoteCn}`,
+            `Discovered Sea Wonder: ${w.name.en}! +${w.rewardSilver} taels, +${w.rewardNotoriety} Renown${coreNoteEn}`
+          );
+          world2.pendingEvents.push({
+            type: "wonder_discovered",
+            x: w.x,
+            y: 5,
+            z: w.z,
+            shipId: ship.id,
+            wonderId: w.id,
+            amount: totalSilver,
+            text: wonderText.en,
+            textI18n: wonderText
+          });
+          callbacks.onCaptainStateChanged?.(ship);
+        }
+      }
+      if (ship.activeTreasureMap) {
+        const m = ship.activeTreasureMap;
+        if (Math.hypot(ship.x - m.x, ship.z - m.z) <= 145) {
+          const finalSilver = Math.round(m.rewardSilver * plunderMultiplier(ship));
+          ship.treasuryGold += finalSilver;
+          ship.notoriety += m.rewardNotoriety;
+          if (m.rewardDemonCores > 0) {
+            ship.demonCores += m.rewardDemonCores;
+          }
+          ship.treasuresFound += 1;
+          ship.activeTreasureMap = null;
+          const coreTw = m.rewardDemonCores > 0 ? `\u3001\u5BD2\u5317\u5996\u6838 \xD7${m.rewardDemonCores}` : "";
+          const coreCn = m.rewardDemonCores > 0 ? `\u3001\u5BD2\u5317\u5996\u6838 \xD7${m.rewardDemonCores}` : "";
+          const coreEn = m.rewardDemonCores > 0 ? `, +${m.rewardDemonCores} Demon Core${m.rewardDemonCores > 1 ? "s" : ""}` : "";
+          const treasureText = trilingual(
+            `\u{1F48E} \u6210\u529F\u6253\u6488\u50B3\u5947\u6C89\u5BF6\u3010${m.name["zh-TW"]}\u3011\uFF01\u7372\u5F97 ${finalSilver} \u5169\u3001\u8072\u671B +${m.rewardNotoriety}${coreTw}\uFF01`,
+            `\u{1F48E} \u6210\u529F\u6253\u635E\u4F20\u5947\u6C89\u5B9D\u3010${m.name["zh-CN"]}\u3011\uFF01\u83B7\u5F97 ${finalSilver} \u4E24\u3001\u58F0\u671B +${m.rewardNotoriety}${coreCn}\uFF01`,
+            `\u{1F48E} Salvaged Legendary Treasure: ${m.name.en}! +${finalSilver} taels, +${m.rewardNotoriety} Renown${coreEn}!`
+          );
+          world2.pendingEvents.push({
+            type: "treasure_found",
+            x: m.x,
+            y: 5,
+            z: m.z,
+            shipId: ship.id,
+            amount: finalSilver,
+            text: treasureText.en,
+            textI18n: treasureText
+          });
+          callbacks.onCaptainStateChanged?.(ship);
+        }
+      }
     }
     ship.inSafeHarbor = isInsideSafeHarbor(ship.x, ship.z, world2.ports);
     const dockPort = findNearestDockablePort(ship.x, ship.z, world2.ports);
     ship.dockedPortId = dockPort?.id ?? null;
     if (ship.inSafeHarbor) {
-      if (ship.hp < ship.maxHp) {
-        if (ship.kind === "player" && dockPort && dockPort.isSafeHarbor && getKingdomRank(ship.kingdomRep[dockPort.kingdom] ?? 0).freeRepair) {
+      ship.burnTimer = 0;
+      const hostileToDock = Boolean(dockPort && (ship.hostilePorts[dockPort.id] ?? 0) > 0);
+      if (ship.hp < ship.maxHp && !hostileToDock) {
+        if (ship.kind === "player" && dockPort && dockPort.isSafeHarbor && (world2.portForts.get(dockPort.id)?.occupiedByShipId === ship.id || getKingdomRank(ship.kingdomRep[dockPort.kingdom] ?? 0).freeRepair || (ship.portInvestments[dockPort.id] ?? 0) >= MAX_PORT_INVEST_LEVEL)) {
           ship.hp = ship.maxHp;
         } else {
           ship.hp = Math.min(ship.maxHp, ship.hp + HARBOR_REPAIR_RATE * clampedDt);
@@ -5761,8 +10968,11 @@ function stepSimulation(world2, dt, callbacks = {}) {
       for (let ei = 0; ei < ship.escorts.length; ei++) {
         ship.escortCooldowns[ei] = Math.max(0, ship.escortCooldowns[ei] - clampedDt);
         if (ship.escortCooldowns[ei] > 0) continue;
+        const escortDef = ESCORT_DEFS[ship.escorts[ei]];
+        if (!escortDef) continue;
+        const engageRange = escortDef.range ?? 165;
         let nearestHostile = null;
-        let bestDistSq = 165 * 165;
+        let bestDistSq = engageRange * engageRange;
         for (const other of world2.ships.values()) {
           if (!other.alive || other.inSafeHarbor) continue;
           if (other.kind !== "pirate" && other.kind !== "demon") continue;
@@ -5775,15 +10985,18 @@ function stepSimulation(world2, dt, callbacks = {}) {
           }
         }
         if (nearestHostile) {
-          const escortDef = ESCORT_DEFS[ship.escorts[ei]];
           ship.escortCooldowns[ei] = escortDef.fireInterval;
-          const sideSign = ei === 0 ? -1 : 1;
-          const ex = ship.x + star.x * (sideSign * 14) - fwdEsc.x * 10;
-          const ez = ship.z + star.z * (sideSign * 14) - fwdEsc.z * 10;
+          const lateralOffset = ei === 0 ? -14 : ei === 1 ? 14 : 0;
+          const rearOffset = ei === 2 ? 20 : 10;
+          const ex = ship.x + star.x * lateralOffset - fwdEsc.x * rearOffset;
+          const ez = ship.z + star.z * lateralOffset - fwdEsc.z * rearOffset;
           const dx = nearestHostile.x - ex;
           const dz = nearestHostile.z - ez;
           const dist = Math.max(1, Math.hypot(dx, dz));
           const escortBallSpeed = 115;
+          const flightTime = dist / escortBallSpeed;
+          const escortVy = Math.max(5, 0.5 * BALL_GRAVITY * flightTime);
+          const projAmmoType = escortDef.inflictsBurnSec && escortDef.inflictsBurnSec > 0 ? "fire" : void 0;
           world2.projectiles.push({
             id: world2.nextProjectileId++,
             ownerId: ship.id,
@@ -5791,12 +11004,13 @@ function stepSimulation(world2, dt, callbacks = {}) {
             y: 2.8,
             z: ez,
             vx: dx / dist * escortBallSpeed,
-            vy: 5,
+            vy: escortVy,
             vz: dz / dist * escortBallSpeed,
             damage: Math.round(
-              escortDef.cannonDmg * getFormationModifiers(ship.formation).dmgMult
+              escortDef.cannonDmg * (1 + getCombinedOfficerBonuses(ship).cannonDmgBonus + (activeFigurehead?.cannonDmgBonus ?? 0)) * getFormationModifiers(ship.formation).dmgMult
             ),
-            life: 2.2
+            life: Math.max(2.2, engageRange / escortBallSpeed + 0.45),
+            ammoType: projAmmoType
           });
           world2.pendingEvents.push({
             type: "fire",
@@ -5804,7 +11018,7 @@ function stepSimulation(world2, dt, callbacks = {}) {
             y: 2.8,
             z: ez,
             shipId: ship.id,
-            side: sideSign > 0 ? "starboard" : "port"
+            side: lateralOffset < 0 ? "port" : "starboard"
           });
         }
       }
@@ -5815,7 +11029,10 @@ function stepSimulation(world2, dt, callbacks = {}) {
         const dx = ship.x - c.x;
         const dz = ship.z - c.z;
         if (dx * dx + dz * dz <= CHEST_PICKUP_RADIUS * CHEST_PICKUP_RADIUS) {
-          const gainedGold = c.isPlunder || c.isRelic ? c.gold : Math.round(c.gold * plunderMultiplier(ship));
+          const officerPlunder = getCombinedOfficerBonuses(ship).plunderBonus;
+          const figureheadPlunder = activeFigurehead?.plunderBonus ?? 0;
+          const cabinPlunder = cabinBonuses.plunderBonus;
+          const gainedGold = c.isPlunder ? c.gold : c.isRelic ? Math.round(c.gold * (1 + officerPlunder + figureheadPlunder + cabinPlunder)) : Math.round(c.gold * plunderMultiplier(ship));
           ship.cargoGold += gainedGold;
           if (c.isRelic) {
             ship.notoriety += 15;
@@ -5928,23 +11145,132 @@ function stepSimulation(world2, dt, callbacks = {}) {
       }
     }
   }
+  for (const fort of world2.portForts.values()) {
+    const port2 = world2.ports.find((p) => p.id === fort.portId);
+    if (!port2) continue;
+    if (fort.occupyRemainingSec > 0) {
+      fort.occupyRemainingSec = Math.max(0, fort.occupyRemainingSec - clampedDt);
+      if (fort.occupyRemainingSec <= 0) {
+        fort.occupiedByShipId = null;
+        fort.occupiedByName = null;
+        fort.fortHp = fort.maxFortHp;
+      }
+    } else if (fort.fortHp < fort.maxFortHp) {
+      fort.fortHp = Math.min(fort.maxFortHp, fort.fortHp + 4 * clampedDt);
+    }
+    fort.batteryCd = Math.max(0, fort.batteryCd - clampedDt);
+    if (fort.batteryCd <= 0) {
+      let batteryTarget = null;
+      let bestDistSq = PORT_BATTERY_RANGE * PORT_BATTERY_RANGE;
+      for (const s of world2.ships.values()) {
+        if (!s.alive) continue;
+        if (fort.occupiedByShipId === s.id) continue;
+        const isHostile = (s.hostilePorts[port2.id] ?? 0) > 0 || (s.portAffinity[port2.id] ?? 0) <= -35;
+        if (!isHostile) continue;
+        const dx = s.x - port2.x;
+        const dz = s.z - port2.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq <= bestDistSq) {
+          bestDistSq = dSq;
+          batteryTarget = s;
+        }
+      }
+      if (!batteryTarget) {
+        bestDistSq = PORT_BATTERY_RANGE * PORT_BATTERY_RANGE;
+        for (const s of world2.ships.values()) {
+          if (!s.alive) continue;
+          if (s.kind !== "pirate" && s.kind !== "demon") continue;
+          const dx = s.x - port2.x;
+          const dz = s.z - port2.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq <= bestDistSq) {
+            bestDistSq = dSq;
+            batteryTarget = s;
+          }
+        }
+      }
+      if (batteryTarget) {
+        fort.batteryCd = 3.2;
+        const dx = batteryTarget.x - port2.x;
+        const dz = batteryTarget.z - port2.z;
+        const dist = Math.max(1, Math.hypot(dx, dz));
+        const shellSpeed = 280;
+        const tFlight = clampNumber(dist / shellSpeed, 0.25, 2);
+        const startY = Math.max(8, port2.height * 0.65);
+        const vy = (3 - startY + 0.5 * BALL_GRAVITY * tFlight * tFlight) / tFlight;
+        const ttl = 2.2;
+        world2.projectiles.push({
+          id: world2.nextProjectileId++,
+          ownerId: `port:${port2.id}`,
+          x: port2.x + dx / dist * Math.min(port2.radius * 0.5, dist * 0.25),
+          y: startY,
+          z: port2.z + dz / dist * Math.min(port2.radius * 0.5, dist * 0.25),
+          vx: dx / dist * shellSpeed,
+          vy,
+          vz: dz / dist * shellSpeed,
+          damage: 22,
+          life: ttl,
+          maxLife: ttl,
+          ammoType: "fire",
+          isHighArc: true,
+          fromPortId: port2.id,
+          arcProgress: 0
+        });
+        const salvoText = trilingual(
+          `\u{1F525} \u3010${port2.name["zh-TW"]}\u3011\u5CB8\u9632\u8981\u585E\u7832\u53F0\u958B\u706B\u8FCE\u64CA ${batteryTarget.name}\uFF01`,
+          `\u{1F525} \u3010${port2.name["zh-CN"]}\u3011\u5CB8\u9632\u8981\u585E\u70AE\u53F0\u5F00\u706B\u8FCE\u51FB ${batteryTarget.name}\uFF01`,
+          `\u{1F525} ${port2.name.en} shore battery fires a defense salvo at ${batteryTarget.name}!`
+        );
+        world2.pendingEvents.push({
+          type: "fort_salvo",
+          x: port2.x,
+          y: startY,
+          z: port2.z,
+          portId: port2.id,
+          targetId: batteryTarget.id,
+          targetX: batteryTarget.x,
+          targetZ: batteryTarget.z,
+          amount: 22,
+          text: salvoText.en,
+          textI18n: salvoText
+        });
+      }
+    }
+  }
   for (let i = world2.projectiles.length - 1; i >= 0; i--) {
     const p = world2.projectiles[i];
     const prevX = p.x;
     const prevZ = p.z;
     p.life -= clampedDt;
+    if (p.isHighArc) {
+      const maxLife = p.maxLife ?? 2.2;
+      p.arcProgress = clampNumber(1 - p.life / maxLife, 0, 1);
+    }
     p.vy -= BALL_GRAVITY * clampedDt;
     p.x += p.vx * clampedDt;
     p.y += p.vy * clampedDt;
     p.z += p.vz * clampedDt;
     let hitSomething = false;
-    for (const port2 of world2.ports) {
-      const dx = p.x - port2.x;
-      const dz = p.z - port2.z;
-      if (dx * dx + dz * dz < port2.radius * port2.radius && p.y < port2.height) {
+    if (p.targetPortId) {
+      const targetPort = world2.ports.find((pt) => pt.id === p.targetPortId);
+      if (targetPort && distSqPointToSegment2D(targetPort.x, targetPort.z, prevX, prevZ, p.x, p.z) <= 85 * 85) {
         hitSomething = true;
-        world2.pendingEvents.push({ type: "splash", x: p.x, y: Math.max(0.5, p.y), z: p.z });
-        break;
+        const attacker = world2.ships.get(p.ownerId) ?? null;
+        if (attacker) {
+          damagePortFort(world2, p.targetPortId, attacker, p.damage * 1.4, callbacks);
+        }
+      }
+    }
+    if (!hitSomething) {
+      for (const port2 of world2.ports) {
+        if (p.fromPortId === port2.id || p.targetPortId === port2.id) continue;
+        const dx = p.x - port2.x;
+        const dz = p.z - port2.z;
+        if (dx * dx + dz * dz < port2.radius * port2.radius && p.y < port2.height) {
+          hitSomething = true;
+          world2.pendingEvents.push({ type: "splash", x: p.x, y: Math.max(0.5, p.y), z: p.z });
+          break;
+        }
       }
     }
     if (!hitSomething && p.y <= 9.5 && p.y >= -1) {
@@ -5953,15 +11279,27 @@ function stepSimulation(world2, dt, callbacks = {}) {
         if (!ship.alive || ship.id === p.ownerId) continue;
         if (distSqPointToSegment2D(ship.x, ship.z, prevX, prevZ, p.x, p.z) <= hitRadiusSq) {
           hitSomething = true;
-          if (ship.inSafeHarbor) {
+          const bypassSafeHarbor = Boolean(
+            p.fromPortId && ((ship.hostilePorts[p.fromPortId] ?? 0) > 0 || (ship.portAffinity[p.fromPortId] ?? 0) <= -35 && world2.portForts.get(p.fromPortId)?.occupiedByShipId !== ship.id || ship.kind === "pirate" || ship.kind === "demon")
+          );
+          if (ship.inSafeHarbor && !bypassSafeHarbor) {
             world2.pendingEvents.push({ type: "splash", x: p.x, y: Math.max(0.8, p.y), z: p.z });
             break;
           }
           const attacker = world2.ships.get(p.ownerId) ?? null;
+          const attackerOfficerBonuses = attacker ? getCombinedOfficerBonuses(attacker) : null;
+          const attackerFigurehead = attacker ? getActiveFigurehead(attacker) : null;
+          const totalBossBonus = (attackerOfficerBonuses?.bossDmgBonus ?? 0) + (attackerFigurehead?.bossDmgBonus ?? 0);
+          const bossMult = (ship.isBoss || ship.kind === "demon") && totalBossBonus > 0 ? 1 + totalBossBonus : 1;
           const totalRed = damageReductionForShip(ship);
-          const finalDmg = Math.max(1, Math.round(p.damage * (1 - totalRed)));
+          const finalDmg = Math.max(1, Math.round(p.damage * bossMult * (1 - totalRed)));
           ship.hp = Math.max(0, ship.hp - finalDmg);
           ship.lastAttackerId = p.ownerId;
+          if (p.ammoType === "chain") {
+            ship.sailCrippleTimer = Math.max(ship.sailCrippleTimer, CHAIN_SHOT_CRIPPLE_SEC);
+          } else if (p.ammoType === "fire") {
+            ship.burnTimer = Math.max(ship.burnTimer, FIRE_SHOT_BURN_SEC);
+          }
           if (ship.isSeaSerpent && attacker) {
             world2.serpentDamageByShip[attacker.id] = (world2.serpentDamageByShip[attacker.id] ?? 0) + finalDmg;
           } else if (ship.isBoss && attacker) {
@@ -6020,10 +11358,19 @@ function serializeWorld(world2, events) {
       cargoCap: s.cargoCap,
       crew: [...s.crew],
       crewCap: s.crewCap,
+      recruitedOfficers: [...s.recruitedOfficers],
+      activeOfficerId: s.activeOfficerId,
+      officerDeck: { ...s.officerDeck },
+      officerStars: { ...s.officerStars },
+      ownedFigureheads: [...s.ownedFigureheads],
+      activeFigureheadId: s.activeFigureheadId,
+      shipCabins: [...s.shipCabins],
+      cabinOfficers: [...s.cabinOfficers],
       sectSkill: s.sectSkill,
       learnedSkills: [...s.learnedSkills],
       skillCooldown: Math.round(s.skillCooldown * 100) / 100,
       windBuffTimer: Math.round(s.windBuffTimer * 100) / 100,
+      crewFeastTimer: Number(s.crewFeastTimer.toFixed(1)),
       notoriety: s.notoriety,
       shipsSunk: s.shipsSunk,
       hullUpgrade: s.hullUpgrade,
@@ -6031,13 +11378,22 @@ function serializeWorld(world2, events) {
       sailUpgrade: s.sailUpgrade,
       portCooldown: Math.round(s.portCooldown * 100) / 100,
       starboardCooldown: Math.round(s.starboardCooldown * 100) / 100,
+      longShotCd: Math.round(s.longShotCd * 100) / 100,
+      boardingCd: Math.round(s.boardingCd * 100) / 100,
+      hostilePorts: Object.fromEntries(
+        Object.entries(s.hostilePorts).map(([pid, sec]) => [pid, Math.round(sec * 10) / 10])
+      ),
       braceCooldown: Math.round(s.braceCooldown * 100) / 100,
       braceTimer: Math.round(s.braceTimer * 100) / 100,
+      ammoType: s.ammoType,
+      burnTimer: Number(s.burnTimer.toFixed(1)),
+      sailCrippleTimer: Number(s.sailCrippleTimer.toFixed(1)),
       inSafeHarbor: s.inSafeHarbor,
       dockedPortId: s.dockedPortId,
       discoveries: [...s.discoveries],
       activeQuestId: s.activeQuestId,
       questProgress: s.questProgress,
+      completedQuests: [...s.completedQuests],
       visitedEvents: [...s.visitedEvents],
       demonCores: s.demonCores,
       alive: s.alive,
@@ -6045,12 +11401,50 @@ function serializeWorld(world2, events) {
       windMult: Math.round(s.windMult * 100) / 100,
       isBoss: !!s.isBoss,
       isSeaSerpent: !!s.isSeaSerpent,
+      ...s.wantedBountyId ? { wantedBountyId: s.wantedBountyId } : {},
       escorts: [...s.escorts],
       formation: s.formation,
       kingdomRep: { ...s.kingdomRep },
-      storyProgress: { ...s.storyProgress }
+      portAffinity: { ...s.portAffinity },
+      sectAffinity: { ...s.sectAffinity },
+      kingdomAffinity: { ...s.kingdomAffinity },
+      storyProgress: { ...s.storyProgress },
+      portInvestments: { ...s.portInvestments },
+      activeTreasureMap: s.activeTreasureMap ? { ...s.activeTreasureMap } : null,
+      treasuresFound: s.treasuresFound,
+      activeTradeRoutes: s.activeTradeRoutes.map((r) => ({
+        routeId: r.routeId,
+        officerId: r.officerId,
+        remainingSec: Math.round(r.remainingSec * 10) / 10,
+        totalSec: r.totalSec,
+        expectedSilver: r.expectedSilver
+      })),
+      convoysCompleted: s.convoysCompleted,
+      claimedTitles: [...s.claimedTitles],
+      activeTitleId: s.activeTitleId
     };
   });
+  const wantedBounties = [];
+  for (const s of world2.ships.values()) {
+    if (!s.alive || !s.wantedBountyId) continue;
+    const def = WANTED_BOUNTY_BY_ID[s.wantedBountyId];
+    if (!def) continue;
+    wantedBounties.push({
+      bountyId: def.id,
+      shipId: s.id,
+      name: def.name,
+      title: def.title,
+      kingdom: def.kingdom,
+      x: Math.round(s.x * 100) / 100,
+      z: Math.round(s.z * 100) / 100,
+      hp: Math.round(s.hp),
+      maxHp: s.maxHp,
+      martialPower: def.martialPower,
+      rewardSilver: def.rewardSilver,
+      rewardNotoriety: def.rewardNotoriety,
+      rewardDemonCores: def.rewardDemonCores
+    });
+  }
   return {
     tick: world2.tick,
     time: Math.round(world2.time * 100) / 100,
@@ -6072,9 +11466,23 @@ function serializeWorld(world2, events) {
       z: Math.round(p.z * 10) / 10,
       vx: Math.round(p.vx * 10) / 10,
       vy: Math.round(p.vy * 10) / 10,
-      vz: Math.round(p.vz * 10) / 10
+      vz: Math.round(p.vz * 10) / 10,
+      ammoType: p.ammoType ?? "round",
+      ...p.isHighArc ? { isHighArc: true } : {},
+      ...p.fromPortId ? { fromPortId: p.fromPortId } : {},
+      ...p.targetPortId ? { targetPortId: p.targetPortId } : {},
+      ...p.arcProgress !== void 0 ? { arcProgress: Math.round(p.arcProgress * 1e3) / 1e3 } : {}
     })),
     chests: world2.chests.map((c) => ({ ...c })),
+    portForts: Array.from(world2.portForts.values()).map((f) => ({
+      portId: f.portId,
+      fortHp: Math.round(f.fortHp),
+      maxFortHp: f.maxFortHp,
+      occupiedByShipId: f.occupiedByShipId,
+      occupiedByName: f.occupiedByName,
+      occupyRemainingSec: Math.round(f.occupyRemainingSec * 10) / 10
+    })),
+    wantedBounties,
     events
   };
 }
@@ -6120,6 +11528,202 @@ function sanitizeName(raw) {
 function sanitizeColor(raw) {
   return typeof raw === "string" && /^#[0-9a-fA-F]{6}$/.test(raw) ? raw : "#d9483b";
 }
+function isOfficerId(raw) {
+  return typeof raw === "string" && Object.prototype.hasOwnProperty.call(OFFICER_DEFS, raw);
+}
+function sanitizeRecruitedOfficers(raw) {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(new Set(raw.filter(isOfficerId)));
+}
+function sanitizeActiveOfficerId(raw, recruitedOfficers) {
+  if (!isOfficerId(raw)) return null;
+  return recruitedOfficers.includes(raw) ? raw : null;
+}
+function isOfficerSlot(raw) {
+  return raw === "navigator" || raw === "gunner" || raw === "quartermaster";
+}
+function sanitizeOfficerDeck(raw, recruitedOfficers, fallbackActive = null) {
+  const deck = {
+    navigator: null,
+    gunner: null,
+    quartermaster: null
+  };
+  const recruitedSet = new Set(recruitedOfficers.filter(isOfficerId));
+  const used = /* @__PURE__ */ new Set();
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const src = raw;
+    for (const slot of ["navigator", "gunner", "quartermaster"]) {
+      const candidate = src[slot];
+      if (isOfficerId(candidate) && recruitedSet.has(candidate) && !used.has(candidate)) {
+        deck[slot] = candidate;
+        used.add(candidate);
+      }
+    }
+  }
+  if (!deck.navigator && !deck.gunner && !deck.quartermaster && isOfficerId(fallbackActive) && recruitedSet.has(fallbackActive)) {
+    deck.navigator = fallbackActive;
+  }
+  return deck;
+}
+function sanitizeOfficerStars(raw, recruitedOfficers) {
+  const result = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return result;
+  }
+  const recruitedSet = new Set(recruitedOfficers.filter(isOfficerId));
+  for (const [officerId, rawStars] of Object.entries(raw)) {
+    if (!recruitedSet.has(officerId)) continue;
+    if (typeof rawStars !== "number" && typeof rawStars !== "string") continue;
+    const num = Number(rawStars);
+    if (!Number.isFinite(num)) continue;
+    result[officerId] = clampNumber(Math.floor(num), 1, 3);
+  }
+  return result;
+}
+function isFigureheadId(raw) {
+  return typeof raw === "string" && Object.prototype.hasOwnProperty.call(FIGUREHEAD_DEFS, raw);
+}
+function sanitizeOwnedFigureheads(raw) {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(new Set(raw.filter(isFigureheadId)));
+}
+function sanitizeActiveFigureheadId(raw, owned) {
+  if (!isFigureheadId(raw)) return null;
+  return owned.includes(raw) ? raw : null;
+}
+function isCabinId(raw) {
+  return typeof raw === "string" && Object.prototype.hasOwnProperty.call(CABIN_DEFS, raw);
+}
+function sanitizeShipCabins(raw, shipClass) {
+  if (!Array.isArray(raw)) return [];
+  const maxSlots = SHIP_CLASSES[shipClass]?.cabinSlots ?? 0;
+  if (maxSlots <= 0) return [];
+  return raw.filter(isCabinId).slice(0, maxSlots);
+}
+function sanitizeCabinOfficers(raw, shipCabins, recruitedOfficers) {
+  const recruitedSet = new Set(recruitedOfficers.filter(isOfficerId));
+  const used = /* @__PURE__ */ new Set();
+  const src = Array.isArray(raw) ? raw : [];
+  return shipCabins.map((_, idx) => {
+    const candidate = src[idx];
+    if (isOfficerId(candidate) && recruitedSet.has(candidate) && !used.has(candidate)) {
+      used.add(candidate);
+      return candidate;
+    }
+    return null;
+  });
+}
+function isEscortKind(raw) {
+  return typeof raw === "string" && Object.prototype.hasOwnProperty.call(ESCORT_DEFS, raw);
+}
+function sanitizeEscorts(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isEscortKind).slice(0, MAX_ESCORTS);
+}
+function sanitizePortInvestments(raw) {
+  const result = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return result;
+  }
+  for (const [portId, rawLevel] of Object.entries(raw)) {
+    if (!Object.prototype.hasOwnProperty.call(PORT_BY_ID, portId)) continue;
+    if (typeof rawLevel !== "number" && typeof rawLevel !== "string") continue;
+    const num = Number(rawLevel);
+    if (!Number.isFinite(num)) continue;
+    const level = clampNumber(Math.floor(num), 0, 5);
+    if (level > 0) {
+      result[portId] = level;
+    }
+  }
+  return result;
+}
+function sanitizePortAffinity(raw) {
+  const result = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return result;
+  }
+  for (const [portId, rawVal] of Object.entries(raw)) {
+    if (!Object.prototype.hasOwnProperty.call(PORT_BY_ID, portId)) continue;
+    if (typeof rawVal !== "number" && typeof rawVal !== "string") continue;
+    if (typeof rawVal === "string" && rawVal.trim() === "") continue;
+    const num = Number(rawVal);
+    if (!Number.isFinite(num)) continue;
+    const val = clampNumber(Math.trunc(num), -100, 100);
+    if (val !== 0) {
+      result[portId] = val;
+    }
+  }
+  return result;
+}
+function createDefaultKingdomAffinity() {
+  const result = {};
+  for (const k of Object.keys(KINGDOM_NAMES)) {
+    result[k] = 0;
+  }
+  return result;
+}
+function sanitizeKingdomAffinity(raw) {
+  const result = createDefaultKingdomAffinity();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return result;
+  }
+  const src = raw;
+  for (const k of Object.keys(KINGDOM_NAMES)) {
+    const rawVal = src[k];
+    if (typeof rawVal !== "number" && typeof rawVal !== "string") continue;
+    if (typeof rawVal === "string" && rawVal.trim() === "") continue;
+    const num = Number(rawVal);
+    if (!Number.isFinite(num)) continue;
+    const val = clampNumber(Math.trunc(num), -100, 100);
+    result[k] = val === 0 ? 0 : val;
+  }
+  return result;
+}
+function createDefaultSectAffinity() {
+  const result = {};
+  for (const s of Object.keys(SECT_SKILLS)) {
+    result[s] = 0;
+  }
+  return result;
+}
+function sanitizeSectAffinity(raw) {
+  const result = createDefaultSectAffinity();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return result;
+  }
+  const src = raw;
+  for (const s of Object.keys(SECT_SKILLS)) {
+    const rawVal = src[s];
+    if (typeof rawVal !== "number" && typeof rawVal !== "string") continue;
+    if (typeof rawVal === "string" && rawVal.trim() === "") continue;
+    const num = Number(rawVal);
+    if (!Number.isFinite(num)) continue;
+    const val = clampNumber(Math.trunc(num), 0, 100);
+    result[s] = val === 0 ? 0 : val;
+  }
+  return result;
+}
+function sanitizeCompletedQuests(raw) {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(
+      raw.filter(
+        (id) => typeof id === "string" && Object.prototype.hasOwnProperty.call(QUEST_BY_ID, id)
+      )
+    )
+  );
+}
+function isCaptainTitleId(raw) {
+  return typeof raw === "string" && Object.prototype.hasOwnProperty.call(CAPTAIN_TITLE_BY_ID, raw);
+}
+function sanitizeClaimedTitles(raw) {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(new Set(raw.filter(isCaptainTitleId)));
+}
+function sanitizeActiveTitleId(raw, claimed) {
+  if (!isCaptainTitleId(raw)) return null;
+  return claimed.includes(raw) ? raw : null;
+}
 async function verifyBearerToken(authHeader) {
   if (typeof authHeader !== "string" || !authHeader.startsWith("Bearer ")) return null;
   const token = authHeader.slice(7).trim();
@@ -6157,10 +11761,38 @@ async function loadOrCreateCaptainDoc(uid, fallbackName, fallbackColor) {
       shipsSunk: 0,
       hullLevel: 1,
       cannonLevel: 1,
-      sailLevel: 1
+      sailLevel: 1,
+      recruitedOfficers: [],
+      activeOfficerId: null,
+      officerDeck: { navigator: null, gunner: null, quartermaster: null },
+      officerStars: {},
+      ownedFigureheads: [],
+      activeFigureheadId: null,
+      shipCabins: [],
+      cabinOfficers: [],
+      portInvestments: {},
+      portAffinity: {},
+      kingdomAffinity: createDefaultKingdomAffinity(),
+      sectAffinity: createDefaultSectAffinity(),
+      claimedTitles: [],
+      activeTitleId: null
     };
   }
   const d = snap.data() ?? {};
+  const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
+  const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
+  const officerDeck = sanitizeOfficerDeck(d.officerDeck, recruitedOfficers, activeOfficerId);
+  const officerStars = sanitizeOfficerStars(d.officerStars, recruitedOfficers);
+  const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
+  const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
+  const shipCabins = Array.isArray(d.shipCabins) ? d.shipCabins.filter(isCabinId) : [];
+  const cabinOfficers = sanitizeCabinOfficers(d.cabinOfficers, shipCabins, recruitedOfficers);
+  const portInvestments = sanitizePortInvestments(d.portInvestments);
+  const portAffinity = sanitizePortAffinity(d.portAffinity);
+  const kingdomAffinity = sanitizeKingdomAffinity(d.kingdomAffinity);
+  const sectAffinity = sanitizeSectAffinity(d.sectAffinity);
+  const claimedTitles = sanitizeClaimedTitles(d.claimedTitles);
+  const activeTitleId = sanitizeActiveTitleId(d.activeTitleId, claimedTitles);
   return {
     uid,
     captainName: String(d.captainName ?? fallbackName).slice(0, 32),
@@ -6170,7 +11802,21 @@ async function loadOrCreateCaptainDoc(uid, fallbackName, fallbackColor) {
     shipsSunk: Math.max(0, Math.floor(Number(d.shipsSunk ?? 0))),
     hullLevel: clampNumber(Math.floor(Number(d.hullLevel ?? 1)), 1, 5),
     cannonLevel: clampNumber(Math.floor(Number(d.cannonLevel ?? 1)), 1, 5),
-    sailLevel: clampNumber(Math.floor(Number(d.sailLevel ?? 1)), 1, 5)
+    sailLevel: clampNumber(Math.floor(Number(d.sailLevel ?? 1)), 1, 5),
+    recruitedOfficers,
+    activeOfficerId,
+    officerDeck,
+    officerStars,
+    ownedFigureheads,
+    activeFigureheadId,
+    shipCabins,
+    cabinOfficers,
+    portInvestments,
+    portAffinity,
+    kingdomAffinity,
+    sectAffinity,
+    claimedTitles,
+    activeTitleId
   };
 }
 function defaultExtendedSave() {
@@ -6178,14 +11824,29 @@ function defaultExtendedSave() {
     shipClass: "skiff",
     cargoItems: {},
     crew: [],
+    recruitedOfficers: [],
+    activeOfficerId: null,
+    officerDeck: { navigator: null, gunner: null, quartermaster: null },
+    officerStars: {},
+    ownedFigureheads: [],
+    activeFigureheadId: null,
+    shipCabins: [],
+    cabinOfficers: [],
     escorts: [],
     kingdomRep: createDefaultKingdomRep(),
     storyProgress: {},
+    portInvestments: {},
+    portAffinity: {},
+    kingdomAffinity: createDefaultKingdomAffinity(),
+    sectAffinity: createDefaultSectAffinity(),
     sectSkill: null,
     learnedSkills: [],
     discoveries: [],
+    completedQuests: [],
     visitedEvents: [],
-    demonCores: 0
+    demonCores: 0,
+    claimedTitles: [],
+    activeTitleId: null
   };
 }
 async function loadCaptainExtendedSave(uid) {
@@ -6197,6 +11858,7 @@ async function loadCaptainExtendedSave(uid) {
   const d = snap.data() ?? {};
   const rawClass = d.shipClass;
   const shipClass = typeof rawClass === "string" && Object.prototype.hasOwnProperty.call(SHIP_CLASSES, rawClass) ? rawClass : "skiff";
+  const shipCabins = sanitizeShipCabins(d.shipCabins, shipClass);
   const cargoItems = {};
   if (d.cargoItems && typeof d.cargoItems === "object" && !Array.isArray(d.cargoItems)) {
     for (const [k, v] of Object.entries(d.cargoItems)) {
@@ -6210,7 +11872,14 @@ async function loadCaptainExtendedSave(uid) {
   }
   const crew = Array.isArray(d.crew) ? d.crew.filter(
     (c) => typeof c === "string" && Object.prototype.hasOwnProperty.call(CREW_DEFS, c)
-  ).slice(0, SHIP_CLASSES[shipClass].crewCap) : [];
+  ).slice(0, SHIP_CLASSES[shipClass].crewCap + getCombinedCabinBonuses(shipCabins).crewCapBonus) : [];
+  const recruitedOfficers = sanitizeRecruitedOfficers(d.recruitedOfficers);
+  const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
+  const officerDeck = sanitizeOfficerDeck(d.officerDeck, recruitedOfficers, activeOfficerId);
+  const officerStars = sanitizeOfficerStars(d.officerStars, recruitedOfficers);
+  const cabinOfficers = sanitizeCabinOfficers(d.cabinOfficers, shipCabins, recruitedOfficers);
+  const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
+  const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
   const learnedSkills = Array.isArray(d.learnedSkills) ? Array.from(
     new Set(
       d.learnedSkills.filter(
@@ -6229,6 +11898,7 @@ async function loadCaptainExtendedSave(uid) {
       )
     )
   ) : [];
+  const completedQuests = sanitizeCompletedQuests(d.completedQuests);
   const visitedEvents = Array.isArray(d.visitedEvents) ? Array.from(
     new Set(
       d.visitedEvents.filter(
@@ -6236,9 +11906,7 @@ async function loadCaptainExtendedSave(uid) {
       )
     )
   ) : [];
-  const escorts = Array.isArray(d.escorts) ? d.escorts.filter(
-    (e) => typeof e === "string" && Object.prototype.hasOwnProperty.call(ESCORT_DEFS, e)
-  ).slice(0, MAX_ESCORTS) : [];
+  const escorts = sanitizeEscorts(d.escorts);
   const kingdomRep = createDefaultKingdomRep();
   if (d.kingdomRep && typeof d.kingdomRep === "object" && !Array.isArray(d.kingdomRep)) {
     const rawRep = d.kingdomRep;
@@ -6260,37 +11928,88 @@ async function loadCaptainExtendedSave(uid) {
       }
     }
   }
+  const portInvestments = sanitizePortInvestments(d.portInvestments);
+  const portAffinity = sanitizePortAffinity(d.portAffinity);
+  const kingdomAffinity = sanitizeKingdomAffinity(d.kingdomAffinity);
+  const sectAffinity = sanitizeSectAffinity(d.sectAffinity);
   const rawCores = Math.floor(Number(d.demonCores ?? 0));
   const demonCores = Number.isFinite(rawCores) && rawCores > 0 ? rawCores : 0;
+  const claimedTitles = sanitizeClaimedTitles(d.claimedTitles);
+  const activeTitleId = sanitizeActiveTitleId(d.activeTitleId, claimedTitles);
   return {
     shipClass,
     cargoItems,
     crew,
+    recruitedOfficers,
+    activeOfficerId,
+    officerDeck,
+    officerStars,
+    ownedFigureheads,
+    activeFigureheadId,
+    shipCabins,
+    cabinOfficers,
     escorts,
     kingdomRep,
     storyProgress,
+    portInvestments,
+    portAffinity,
+    kingdomAffinity,
+    sectAffinity,
     sectSkill,
     learnedSkills,
     discoveries,
+    completedQuests,
     visitedEvents,
-    demonCores
+    demonCores,
+    claimedTitles,
+    activeTitleId
   };
 }
 async function persistCaptainExtendedSave(ship) {
   if (!ship.uid) return;
   try {
+    const recruitedOfficers = sanitizeRecruitedOfficers(ship.recruitedOfficers);
+    const activeOfficerId = sanitizeActiveOfficerId(ship.activeOfficerId, recruitedOfficers);
+    const officerDeck = sanitizeOfficerDeck(ship.officerDeck, recruitedOfficers, activeOfficerId);
+    const officerStars = sanitizeOfficerStars(ship.officerStars, recruitedOfficers);
+    const ownedFigureheads = sanitizeOwnedFigureheads(ship.ownedFigureheads);
+    const activeFigureheadId = sanitizeActiveFigureheadId(ship.activeFigureheadId, ownedFigureheads);
+    const shipCabins = sanitizeShipCabins(ship.shipCabins, ship.shipClass);
+    const cabinOfficers = sanitizeCabinOfficers(ship.cabinOfficers, shipCabins, recruitedOfficers);
+    const portInvestments = sanitizePortInvestments(ship.portInvestments);
+    const portAffinity = sanitizePortAffinity(ship.portAffinity);
+    const kingdomAffinity = sanitizeKingdomAffinity(ship.kingdomAffinity);
+    const sectAffinity = sanitizeSectAffinity(ship.sectAffinity);
+    const completedQuests = sanitizeCompletedQuests(ship.completedQuests);
+    const claimedTitles = sanitizeClaimedTitles(ship.claimedTitles);
+    const activeTitleId = sanitizeActiveTitleId(ship.activeTitleId, claimedTitles);
     const payload = {
       shipClass: ship.shipClass,
       cargoItems: { ...ship.cargoItems },
       crew: [...ship.crew],
-      escorts: [...ship.escorts],
+      recruitedOfficers,
+      activeOfficerId,
+      officerDeck,
+      officerStars,
+      ownedFigureheads,
+      activeFigureheadId,
+      shipCabins,
+      cabinOfficers,
+      escorts: sanitizeEscorts(ship.escorts),
       kingdomRep: { ...ship.kingdomRep },
       storyProgress: { ...ship.storyProgress },
+      portInvestments,
+      portAffinity,
+      kingdomAffinity,
+      sectAffinity,
       sectSkill: ship.sectSkill,
       learnedSkills: [...ship.learnedSkills],
       discoveries: [...ship.discoveries],
+      completedQuests,
       visitedEvents: [...ship.visitedEvents],
-      demonCores: ship.demonCores
+      demonCores: ship.demonCores,
+      claimedTitles,
+      activeTitleId
     };
     await adminDb.collection("captain_saves").doc(ship.uid).set({
       ...payload,
@@ -6303,7 +12022,15 @@ async function persistCaptainExtendedSave(ship) {
 function applyExtendedSaveToShip(ship, ext) {
   const cls = Object.prototype.hasOwnProperty.call(SHIP_CLASSES, ext.shipClass) ? ext.shipClass : "skiff";
   const def = SHIP_CLASSES[cls];
-  const escorts = Array.isArray(ext.escorts) ? ext.escorts.filter((e) => e === "trade_escort" || e === "war_escort").slice(0, MAX_ESCORTS) : [];
+  const recruitedOfficers = sanitizeRecruitedOfficers(ext.recruitedOfficers);
+  const activeOfficerId = sanitizeActiveOfficerId(ext.activeOfficerId, recruitedOfficers);
+  const officerDeck = sanitizeOfficerDeck(ext.officerDeck, recruitedOfficers, activeOfficerId);
+  const officerStars = sanitizeOfficerStars(ext.officerStars, recruitedOfficers);
+  const ownedFigureheads = sanitizeOwnedFigureheads(ext.ownedFigureheads);
+  const activeFigureheadId = sanitizeActiveFigureheadId(ext.activeFigureheadId, ownedFigureheads);
+  const shipCabins = sanitizeShipCabins(ext.shipCabins, cls);
+  const cabinOfficers = sanitizeCabinOfficers(ext.cabinOfficers, shipCabins, recruitedOfficers);
+  const escorts = sanitizeEscorts(ext.escorts);
   const kingdomRep = createDefaultKingdomRep();
   if (ext.kingdomRep) {
     for (const k of Object.keys(kingdomRep)) {
@@ -6324,21 +12051,50 @@ function applyExtendedSaveToShip(ship, ext) {
       }
     }
   }
+  const portInvestments = sanitizePortInvestments(ext.portInvestments);
+  const portAffinity = sanitizePortAffinity(ext.portAffinity);
+  const kingdomAffinity = sanitizeKingdomAffinity(ext.kingdomAffinity);
+  const sectAffinity = sanitizeSectAffinity(ext.sectAffinity);
+  const claimedTitles = sanitizeClaimedTitles(ext.claimedTitles);
+  const activeTitleId = sanitizeActiveTitleId(ext.activeTitleId, claimedTitles);
   ship.shipClass = cls;
   ship.escorts = escorts;
   ship.escortCooldowns = escorts.map(() => 0);
   ship.kingdomRep = kingdomRep;
   ship.storyProgress = storyProgress;
-  ship.cargoCap = cargoCapForShip(cls, escorts);
-  ship.crewCap = def.crewCap;
+  ship.portInvestments = portInvestments;
+  ship.portAffinity = portAffinity;
+  ship.kingdomAffinity = kingdomAffinity;
+  ship.sectAffinity = sectAffinity;
+  ship.recruitedOfficers = recruitedOfficers;
+  ship.officerDeck = officerDeck;
+  ship.activeOfficerId = officerDeck.navigator ?? officerDeck.gunner ?? officerDeck.quartermaster ?? null;
+  ship.officerStars = officerStars;
+  ship.ownedFigureheads = ownedFigureheads;
+  ship.activeFigureheadId = activeFigureheadId;
+  ship.shipCabins = shipCabins;
+  ship.cabinOfficers = cabinOfficers;
+  ship.cargoCap = getShipCargoCapacity(ship);
+  ship.crewCap = getShipCrewCap(ship);
   ship.cargoItems = { ...ext.cargoItems };
-  ship.crew = [...ext.crew];
+  ship.crew = [...ext.crew].slice(0, ship.crewCap);
   ship.sectSkill = ext.sectSkill;
   ship.learnedSkills = [...ext.learnedSkills];
   ship.discoveries = [...ext.discoveries];
+  ship.completedQuests = sanitizeCompletedQuests(ext.completedQuests);
   ship.visitedEvents = [...ext.visitedEvents];
   ship.demonCores = ext.demonCores;
-  ship.maxHp = maxHpForShip(cls, ship.hullUpgrade);
+  ship.claimedTitles = claimedTitles;
+  ship.activeTitleId = activeTitleId;
+  ship.maxHp = maxHpForShip(
+    cls,
+    ship.hullUpgrade,
+    activeFigureheadId,
+    shipCabins,
+    cabinOfficers,
+    officerStars,
+    escorts
+  );
   ship.hp = Math.min(ship.maxHp, ship.hp || ship.maxHp);
 }
 async function persistCaptainProgress(ship) {
@@ -6412,7 +12168,26 @@ app.post("/api/captain/sync", async (req, res) => {
         applyExtendedSaveToShip(ship, ext);
       }
     }
-    res.json({ profile, extended: ext });
+    res.json({
+      profile: {
+        ...profile,
+        recruitedOfficers: ext.recruitedOfficers ?? [],
+        activeOfficerId: ext.activeOfficerId ?? null,
+        officerDeck: ext.officerDeck ?? { navigator: null, gunner: null, quartermaster: null },
+        officerStars: ext.officerStars ?? {},
+        ownedFigureheads: ext.ownedFigureheads ?? [],
+        activeFigureheadId: ext.activeFigureheadId ?? null,
+        shipCabins: ext.shipCabins ?? [],
+        cabinOfficers: ext.cabinOfficers ?? [],
+        portInvestments: ext.portInvestments ?? {},
+        portAffinity: ext.portAffinity ?? {},
+        kingdomAffinity: ext.kingdomAffinity ?? createDefaultKingdomAffinity(),
+        sectAffinity: ext.sectAffinity ?? createDefaultSectAffinity(),
+        claimedTitles: ext.claimedTitles ?? [],
+        activeTitleId: ext.activeTitleId ?? null
+      },
+      extended: ext
+    });
   } catch (err) {
     console.error("Error syncing captain:", err);
     res.status(500).json({ error: "Failed to sync captain profile." });
@@ -6521,6 +12296,33 @@ wss.on("connection", (ws) => {
     }
     const type = msg.type;
     if (type === "join") {
+      const joinOfficers = sanitizeRecruitedOfficers(msg.recruitedOfficers);
+      const joinActiveOfficer = sanitizeActiveOfficerId(msg.activeOfficerId, joinOfficers);
+      const joinOfficerDeck = sanitizeOfficerDeck(
+        msg.officerDeck,
+        joinOfficers,
+        joinActiveOfficer
+      );
+      const joinOfficerStars = sanitizeOfficerStars(msg.officerStars, joinOfficers);
+      const joinFigureheads = sanitizeOwnedFigureheads(msg.ownedFigureheads);
+      const joinActiveFigurehead = sanitizeActiveFigureheadId(
+        msg.activeFigureheadId,
+        joinFigureheads
+      );
+      const joinShipClass = typeof msg.shipClass === "string" && Object.prototype.hasOwnProperty.call(SHIP_CLASSES, msg.shipClass) ? msg.shipClass : "skiff";
+      const joinCabins = sanitizeShipCabins(msg.shipCabins, joinShipClass);
+      const joinCabinOfficers = sanitizeCabinOfficers(
+        msg.cabinOfficers,
+        joinCabins,
+        joinOfficers
+      );
+      const joinPortInvestments = sanitizePortInvestments(msg.portInvestments);
+      const joinPortAffinity = sanitizePortAffinity(msg.portAffinity);
+      const joinKingdomAffinity = sanitizeKingdomAffinity(msg.kingdomAffinity);
+      const joinSectAffinity = sanitizeSectAffinity(msg.sectAffinity);
+      const joinCompletedQuests = sanitizeCompletedQuests(msg.completedQuests);
+      const joinClaimedTitles = sanitizeClaimedTitles(msg.claimedTitles);
+      const joinActiveTitleId = sanitizeActiveTitleId(msg.activeTitleId, joinClaimedTitles);
       const existingId = shipIdBySocket.get(ws);
       if (existingId && world.ships.has(existingId)) {
         const ship3 = world.ships.get(existingId);
@@ -6544,11 +12346,146 @@ wss.on("connection", (ws) => {
               ship3.cannonUpgrade = p.cannonLevel;
               ship3.sailUpgrade = p.sailLevel;
               applyExtendedSaveToShip(ship3, ext2);
-              ship3.maxHp = maxHpForShip(ship3.shipClass, p.hullLevel);
+              ship3.maxHp = maxHpForShip(
+                ship3.shipClass,
+                p.hullLevel,
+                ship3.activeFigureheadId,
+                ship3.shipCabins,
+                ship3.cabinOfficers,
+                ship3.officerStars,
+                ship3.escorts
+              );
               ship3.hp = ship3.maxHp;
             } catch (err) {
               console.warn("Join auth hydrate warning:", err.message);
             }
+          }
+        } else if (!ship3.uid && (msg.recruitedOfficers !== void 0 || msg.activeOfficerId !== void 0 || msg.officerDeck !== void 0 || msg.officerStars !== void 0 || msg.ownedFigureheads !== void 0 || msg.activeFigureheadId !== void 0 || msg.shipCabins !== void 0 || msg.cabinOfficers !== void 0 || msg.portInvestments !== void 0 || msg.portAffinity !== void 0 || msg.kingdomAffinity !== void 0 || msg.sectAffinity !== void 0 || msg.completedQuests !== void 0 || msg.claimedTitles !== void 0 || msg.activeTitleId !== void 0)) {
+          if (msg.recruitedOfficers !== void 0 || msg.activeOfficerId !== void 0 || msg.officerDeck !== void 0 || msg.officerStars !== void 0) {
+            const mergedOfficers = sanitizeRecruitedOfficers([
+              ...ship3.recruitedOfficers,
+              ...joinOfficers
+            ]);
+            ship3.recruitedOfficers = mergedOfficers;
+            if (msg.activeOfficerId !== void 0) {
+              ship3.activeOfficerId = sanitizeActiveOfficerId(
+                msg.activeOfficerId,
+                mergedOfficers
+              );
+            }
+            if (msg.officerDeck !== void 0 || msg.activeOfficerId !== void 0) {
+              ship3.officerDeck = sanitizeOfficerDeck(
+                msg.officerDeck !== void 0 ? msg.officerDeck : ship3.officerDeck,
+                mergedOfficers,
+                ship3.activeOfficerId
+              );
+              ship3.activeOfficerId = ship3.officerDeck.navigator ?? ship3.officerDeck.gunner ?? ship3.officerDeck.quartermaster ?? null;
+            }
+            const mergedStars = sanitizeOfficerStars(ship3.officerStars, mergedOfficers);
+            if (msg.officerStars !== void 0) {
+              for (const [officerId, stars] of Object.entries(
+                sanitizeOfficerStars(msg.officerStars, mergedOfficers)
+              )) {
+                mergedStars[officerId] = Math.max(mergedStars[officerId] ?? 1, stars);
+              }
+            }
+            ship3.officerStars = mergedStars;
+            ship3.cargoCap = getShipCargoCapacity(ship3);
+          }
+          if (msg.ownedFigureheads !== void 0 || msg.activeFigureheadId !== void 0) {
+            const mergedFigureheads = sanitizeOwnedFigureheads([
+              ...ship3.ownedFigureheads,
+              ...joinFigureheads
+            ]);
+            ship3.ownedFigureheads = mergedFigureheads;
+            if (msg.activeFigureheadId !== void 0) {
+              ship3.activeFigureheadId = sanitizeActiveFigureheadId(
+                msg.activeFigureheadId,
+                mergedFigureheads
+              );
+              ship3.maxHp = maxHpForShip(
+                ship3.shipClass,
+                ship3.hullUpgrade,
+                ship3.activeFigureheadId,
+                ship3.shipCabins,
+                ship3.cabinOfficers,
+                ship3.officerStars,
+                ship3.escorts
+              );
+              ship3.hp = Math.min(ship3.maxHp, ship3.hp);
+            }
+          }
+          if (msg.shipCabins !== void 0) {
+            ship3.shipCabins = sanitizeShipCabins(msg.shipCabins, ship3.shipClass);
+          }
+          if (msg.cabinOfficers !== void 0 || msg.shipCabins !== void 0 || msg.recruitedOfficers !== void 0) {
+            ship3.cabinOfficers = sanitizeCabinOfficers(
+              msg.cabinOfficers !== void 0 ? msg.cabinOfficers : ship3.cabinOfficers,
+              ship3.shipCabins,
+              ship3.recruitedOfficers
+            );
+            ship3.cargoCap = getShipCargoCapacity(ship3);
+            ship3.crewCap = getShipCrewCap(ship3);
+            ship3.crew = ship3.crew.slice(0, ship3.crewCap);
+            ship3.maxHp = maxHpForShip(
+              ship3.shipClass,
+              ship3.hullUpgrade,
+              ship3.activeFigureheadId,
+              ship3.shipCabins,
+              ship3.cabinOfficers,
+              ship3.officerStars,
+              ship3.escorts
+            );
+            ship3.hp = Math.min(ship3.maxHp, ship3.hp);
+          }
+          if (msg.portInvestments !== void 0) {
+            const mergedInvestments = sanitizePortInvestments(ship3.portInvestments);
+            for (const [portId, level] of Object.entries(joinPortInvestments)) {
+              mergedInvestments[portId] = Math.max(mergedInvestments[portId] ?? 0, level);
+            }
+            ship3.portInvestments = mergedInvestments;
+          }
+          if (msg.portAffinity !== void 0) {
+            const mergedPortAffinity = sanitizePortAffinity(ship3.portAffinity);
+            for (const [portId, val] of Object.entries(joinPortAffinity)) {
+              if (mergedPortAffinity[portId] === void 0) {
+                mergedPortAffinity[portId] = val;
+              }
+            }
+            ship3.portAffinity = mergedPortAffinity;
+          }
+          if (msg.kingdomAffinity !== void 0) {
+            const mergedKingdomAffinity = sanitizeKingdomAffinity(ship3.kingdomAffinity);
+            for (const k of Object.keys(KINGDOM_NAMES)) {
+              if (mergedKingdomAffinity[k] === 0 && joinKingdomAffinity[k] !== 0) {
+                mergedKingdomAffinity[k] = joinKingdomAffinity[k];
+              }
+            }
+            ship3.kingdomAffinity = mergedKingdomAffinity;
+          }
+          if (msg.sectAffinity !== void 0) {
+            const mergedSectAffinity = sanitizeSectAffinity(ship3.sectAffinity);
+            for (const s of Object.keys(SECT_SKILLS)) {
+              mergedSectAffinity[s] = Math.max(mergedSectAffinity[s], joinSectAffinity[s]);
+            }
+            ship3.sectAffinity = mergedSectAffinity;
+          }
+          if (msg.completedQuests !== void 0) {
+            ship3.completedQuests = sanitizeCompletedQuests([
+              ...ship3.completedQuests,
+              ...joinCompletedQuests
+            ]);
+          }
+          if (msg.claimedTitles !== void 0 || msg.activeTitleId !== void 0) {
+            const mergedTitles = sanitizeClaimedTitles([
+              ...ship3.claimedTitles,
+              ...joinClaimedTitles
+            ]);
+            ship3.claimedTitles = mergedTitles;
+            ship3.activeTitleId = sanitizeActiveTitleId(
+              msg.activeTitleId !== void 0 ? msg.activeTitleId : ship3.activeTitleId,
+              mergedTitles
+            );
           }
         }
         sendJson(ws, { type: "welcome", playerId: existingId });
@@ -6603,7 +12540,22 @@ wss.on("connection", (ws) => {
         shipsSunk: stats.shipsSunk,
         hullUpgrade: stats.hull,
         cannonUpgrade: stats.cannon,
-        sailUpgrade: stats.sail
+        sailUpgrade: stats.sail,
+        recruitedOfficers: joinOfficers,
+        activeOfficerId: joinActiveOfficer,
+        officerDeck: joinOfficerDeck,
+        officerStars: joinOfficerStars,
+        ownedFigureheads: joinFigureheads,
+        activeFigureheadId: joinActiveFigurehead,
+        shipCabins: joinCabins,
+        cabinOfficers: joinCabinOfficers,
+        portInvestments: joinPortInvestments,
+        portAffinity: joinPortAffinity,
+        kingdomAffinity: joinKingdomAffinity,
+        sectAffinity: joinSectAffinity,
+        completedQuests: joinCompletedQuests,
+        claimedTitles: joinClaimedTitles,
+        activeTitleId: joinActiveTitleId
       });
       if (ext) {
         applyExtendedSaveToShip(ship2, ext);
@@ -6633,20 +12585,7 @@ wss.on("connection", (ws) => {
     const ship = world.ships.get(shipId);
     if (!ship) return;
     if (type === "input") {
-      if (typeof msg.rudder === "number") {
-        ship.input.rudder = clampNumber(msg.rudder, -1, 1);
-      }
-      if (typeof msg.sailStepDelta === "number" && msg.sailStepDelta !== 0) {
-        ship.input.sailStepDelta = msg.sailStepDelta > 0 ? 1 : -1;
-      }
-      if (msg.sailLevelTarget === 0 || msg.sailLevelTarget === 1 || msg.sailLevelTarget === 2) {
-        ship.input.sailLevelTarget = msg.sailLevelTarget;
-      }
-      if (msg.firePort === true) ship.input.firePort = true;
-      if (msg.fireStarboard === true) ship.input.fireStarboard = true;
-      if (msg.fireAuto === true) ship.input.fireAuto = true;
-      if (msg.brace === true) ship.input.brace = true;
-      if (msg.useSkill === true) ship.input.useSkill = true;
+      applyShipInputMessage(ship, msg);
     } else if (type === "update_look") {
       ship.name = sanitizeName(msg.name);
       ship.color = sanitizeColor(msg.color);
@@ -6660,11 +12599,17 @@ wss.on("connection", (ws) => {
         sendJson(ws, { type: "upgrade_result", kind, ...result });
       }
     } else if (type === "port_action") {
-      const payload = msg.payload;
-      if (!payload || typeof payload !== "object" || typeof payload.action !== "string") {
-        sendJson(ws, { type: "port_action_result", ok: false, error: "Invalid port action." });
+      const sanitized = sanitizePortActionPayload(ship, msg.payload);
+      if (!sanitized.ok) {
+        sendJson(ws, {
+          type: "port_action_result",
+          ...sanitized.action ? { action: sanitized.action } : {},
+          ok: false,
+          error: sanitized.error
+        });
         return;
       }
+      const payload = sanitized.payload;
       const result = applyPortAction(world, ship, payload);
       if (result.event) {
         world.pendingEvents.push(result.event);
@@ -6698,6 +12643,33 @@ function recordEvents(events) {
   }
 }
 async function createOrRefreshPlayer(opts) {
+  const joinOfficers = sanitizeRecruitedOfficers(opts.recruitedOfficers);
+  const joinActiveOfficer = sanitizeActiveOfficerId(opts.activeOfficerId, joinOfficers);
+  const joinOfficerDeck = sanitizeOfficerDeck(
+    opts.officerDeck,
+    joinOfficers,
+    joinActiveOfficer
+  );
+  const joinOfficerStars = sanitizeOfficerStars(opts.officerStars, joinOfficers);
+  const joinFigureheads = sanitizeOwnedFigureheads(opts.ownedFigureheads);
+  const joinActiveFigurehead = sanitizeActiveFigureheadId(
+    opts.activeFigureheadId,
+    joinFigureheads
+  );
+  const joinShipClass = typeof opts.shipClass === "string" && Object.prototype.hasOwnProperty.call(SHIP_CLASSES, opts.shipClass) ? opts.shipClass : "skiff";
+  const joinCabins = sanitizeShipCabins(opts.shipCabins, joinShipClass);
+  const joinCabinOfficers = sanitizeCabinOfficers(
+    opts.cabinOfficers,
+    joinCabins,
+    joinOfficers
+  );
+  const joinPortInvestments = sanitizePortInvestments(opts.portInvestments);
+  const joinPortAffinity = sanitizePortAffinity(opts.portAffinity);
+  const joinKingdomAffinity = sanitizeKingdomAffinity(opts.kingdomAffinity);
+  const joinSectAffinity = sanitizeSectAffinity(opts.sectAffinity);
+  const joinCompletedQuests = sanitizeCompletedQuests(opts.completedQuests);
+  const joinClaimedTitles = sanitizeClaimedTitles(opts.claimedTitles);
+  const joinActiveTitleId = sanitizeActiveTitleId(opts.activeTitleId, joinClaimedTitles);
   if (opts.existingId && world.ships.has(opts.existingId)) {
     const ship2 = world.ships.get(opts.existingId);
     ship2.name = sanitizeName(opts.name);
@@ -6720,11 +12692,146 @@ async function createOrRefreshPlayer(opts) {
           ship2.cannonUpgrade = p.cannonLevel;
           ship2.sailUpgrade = p.sailLevel;
           applyExtendedSaveToShip(ship2, ext2);
-          ship2.maxHp = maxHpForShip(ship2.shipClass, p.hullLevel);
+          ship2.maxHp = maxHpForShip(
+            ship2.shipClass,
+            p.hullLevel,
+            ship2.activeFigureheadId,
+            ship2.shipCabins,
+            ship2.cabinOfficers,
+            ship2.officerStars,
+            ship2.escorts
+          );
           ship2.hp = ship2.maxHp;
         } catch (err) {
           console.warn("Auth hydrate warning:", err.message);
         }
+      }
+    } else if (!ship2.uid && (opts.recruitedOfficers !== void 0 || opts.activeOfficerId !== void 0 || opts.officerDeck !== void 0 || opts.officerStars !== void 0 || opts.ownedFigureheads !== void 0 || opts.activeFigureheadId !== void 0 || opts.shipCabins !== void 0 || opts.cabinOfficers !== void 0 || opts.portInvestments !== void 0 || opts.portAffinity !== void 0 || opts.kingdomAffinity !== void 0 || opts.sectAffinity !== void 0 || opts.completedQuests !== void 0 || opts.claimedTitles !== void 0 || opts.activeTitleId !== void 0)) {
+      if (opts.recruitedOfficers !== void 0 || opts.activeOfficerId !== void 0 || opts.officerDeck !== void 0 || opts.officerStars !== void 0) {
+        const mergedOfficers = sanitizeRecruitedOfficers([
+          ...ship2.recruitedOfficers,
+          ...joinOfficers
+        ]);
+        ship2.recruitedOfficers = mergedOfficers;
+        if (opts.activeOfficerId !== void 0) {
+          ship2.activeOfficerId = sanitizeActiveOfficerId(
+            opts.activeOfficerId,
+            mergedOfficers
+          );
+        }
+        if (opts.officerDeck !== void 0 || opts.activeOfficerId !== void 0) {
+          ship2.officerDeck = sanitizeOfficerDeck(
+            opts.officerDeck !== void 0 ? opts.officerDeck : ship2.officerDeck,
+            mergedOfficers,
+            ship2.activeOfficerId
+          );
+          ship2.activeOfficerId = ship2.officerDeck.navigator ?? ship2.officerDeck.gunner ?? ship2.officerDeck.quartermaster ?? null;
+        }
+        const mergedStars = sanitizeOfficerStars(ship2.officerStars, mergedOfficers);
+        if (opts.officerStars !== void 0) {
+          for (const [officerId, stars] of Object.entries(
+            sanitizeOfficerStars(opts.officerStars, mergedOfficers)
+          )) {
+            mergedStars[officerId] = Math.max(mergedStars[officerId] ?? 1, stars);
+          }
+        }
+        ship2.officerStars = mergedStars;
+        ship2.cargoCap = getShipCargoCapacity(ship2);
+      }
+      if (opts.ownedFigureheads !== void 0 || opts.activeFigureheadId !== void 0) {
+        const mergedFigureheads = sanitizeOwnedFigureheads([
+          ...ship2.ownedFigureheads,
+          ...joinFigureheads
+        ]);
+        ship2.ownedFigureheads = mergedFigureheads;
+        if (opts.activeFigureheadId !== void 0) {
+          ship2.activeFigureheadId = sanitizeActiveFigureheadId(
+            opts.activeFigureheadId,
+            mergedFigureheads
+          );
+          ship2.maxHp = maxHpForShip(
+            ship2.shipClass,
+            ship2.hullUpgrade,
+            ship2.activeFigureheadId,
+            ship2.shipCabins,
+            ship2.cabinOfficers,
+            ship2.officerStars,
+            ship2.escorts
+          );
+          ship2.hp = Math.min(ship2.maxHp, ship2.hp);
+        }
+      }
+      if (opts.shipCabins !== void 0) {
+        ship2.shipCabins = sanitizeShipCabins(opts.shipCabins, ship2.shipClass);
+      }
+      if (opts.cabinOfficers !== void 0 || opts.shipCabins !== void 0 || opts.recruitedOfficers !== void 0) {
+        ship2.cabinOfficers = sanitizeCabinOfficers(
+          opts.cabinOfficers !== void 0 ? opts.cabinOfficers : ship2.cabinOfficers,
+          ship2.shipCabins,
+          ship2.recruitedOfficers
+        );
+        ship2.cargoCap = getShipCargoCapacity(ship2);
+        ship2.crewCap = getShipCrewCap(ship2);
+        ship2.crew = ship2.crew.slice(0, ship2.crewCap);
+        ship2.maxHp = maxHpForShip(
+          ship2.shipClass,
+          ship2.hullUpgrade,
+          ship2.activeFigureheadId,
+          ship2.shipCabins,
+          ship2.cabinOfficers,
+          ship2.officerStars,
+          ship2.escorts
+        );
+        ship2.hp = Math.min(ship2.maxHp, ship2.hp);
+      }
+      if (opts.portInvestments !== void 0) {
+        const mergedInvestments = sanitizePortInvestments(ship2.portInvestments);
+        for (const [portId, level] of Object.entries(joinPortInvestments)) {
+          mergedInvestments[portId] = Math.max(mergedInvestments[portId] ?? 0, level);
+        }
+        ship2.portInvestments = mergedInvestments;
+      }
+      if (opts.portAffinity !== void 0) {
+        const mergedPortAffinity = sanitizePortAffinity(ship2.portAffinity);
+        for (const [portId, val] of Object.entries(joinPortAffinity)) {
+          if (mergedPortAffinity[portId] === void 0) {
+            mergedPortAffinity[portId] = val;
+          }
+        }
+        ship2.portAffinity = mergedPortAffinity;
+      }
+      if (opts.kingdomAffinity !== void 0) {
+        const mergedKingdomAffinity = sanitizeKingdomAffinity(ship2.kingdomAffinity);
+        for (const k of Object.keys(KINGDOM_NAMES)) {
+          if (mergedKingdomAffinity[k] === 0 && joinKingdomAffinity[k] !== 0) {
+            mergedKingdomAffinity[k] = joinKingdomAffinity[k];
+          }
+        }
+        ship2.kingdomAffinity = mergedKingdomAffinity;
+      }
+      if (opts.sectAffinity !== void 0) {
+        const mergedSectAffinity = sanitizeSectAffinity(ship2.sectAffinity);
+        for (const s of Object.keys(SECT_SKILLS)) {
+          mergedSectAffinity[s] = Math.max(mergedSectAffinity[s], joinSectAffinity[s]);
+        }
+        ship2.sectAffinity = mergedSectAffinity;
+      }
+      if (opts.completedQuests !== void 0) {
+        ship2.completedQuests = sanitizeCompletedQuests([
+          ...ship2.completedQuests,
+          ...joinCompletedQuests
+        ]);
+      }
+      if (opts.claimedTitles !== void 0 || opts.activeTitleId !== void 0) {
+        const mergedTitles = sanitizeClaimedTitles([
+          ...ship2.claimedTitles,
+          ...joinClaimedTitles
+        ]);
+        ship2.claimedTitles = mergedTitles;
+        ship2.activeTitleId = sanitizeActiveTitleId(
+          opts.activeTitleId !== void 0 ? opts.activeTitleId : ship2.activeTitleId,
+          mergedTitles
+        );
       }
     }
     return ship2;
@@ -6778,7 +12885,22 @@ async function createOrRefreshPlayer(opts) {
     shipsSunk: stats.shipsSunk,
     hullUpgrade: stats.hull,
     cannonUpgrade: stats.cannon,
-    sailUpgrade: stats.sail
+    sailUpgrade: stats.sail,
+    recruitedOfficers: joinOfficers,
+    activeOfficerId: joinActiveOfficer,
+    officerDeck: joinOfficerDeck,
+    officerStars: joinOfficerStars,
+    ownedFigureheads: joinFigureheads,
+    activeFigureheadId: joinActiveFigurehead,
+    shipCabins: joinCabins,
+    cabinOfficers: joinCabinOfficers,
+    portInvestments: joinPortInvestments,
+    portAffinity: joinPortAffinity,
+    kingdomAffinity: joinKingdomAffinity,
+    sectAffinity: joinSectAffinity,
+    completedQuests: joinCompletedQuests,
+    claimedTitles: joinClaimedTitles,
+    activeTitleId: joinActiveTitleId
   });
   if (ext) {
     applyExtendedSaveToShip(ship, ext);
@@ -6800,6 +12922,135 @@ async function createOrRefreshPlayer(opts) {
   });
   return ship;
 }
+function sanitizePortActionPayload(ship, raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.action !== "string") {
+    return { ok: false, error: "Invalid port action." };
+  }
+  const src = raw;
+  const actionStr = src.action;
+  const payload = { ...src };
+  if ((actionStr === "recruit_officer" || actionStr === "assign_officer" || actionStr === "promote_officer" || actionStr === "assign_cabin_officer") && payload.officerId !== void 0 && payload.officerId !== null && !isOfficerId(payload.officerId)) {
+    return { ok: false, action: actionStr, error: "Unknown naval officer." };
+  }
+  if (actionStr === "assign_officer" && payload.officerSlot !== void 0 && !isOfficerSlot(payload.officerSlot)) {
+    return { ok: false, action: actionStr, error: "Invalid officer deck slot." };
+  }
+  if ((actionStr === "buy_figurehead" || actionStr === "equip_figurehead") && payload.figureheadId !== void 0 && payload.figureheadId !== null && !isFigureheadId(payload.figureheadId)) {
+    return { ok: false, action: actionStr, error: "Unknown ship figurehead." };
+  }
+  if (actionStr === "install_cabin") {
+    if (!isCabinId(payload.cabinId)) {
+      return { ok: false, action: actionStr, error: "Unknown ship cabin module." };
+    }
+    if (payload.cabinSlotIndex !== void 0) {
+      const slotIdx = Number(payload.cabinSlotIndex);
+      const maxSlots = SHIP_CLASSES[ship.shipClass]?.cabinSlots ?? 0;
+      if (!Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= maxSlots) {
+        return { ok: false, action: actionStr, error: "Invalid cabin slot index." };
+      }
+      payload.cabinSlotIndex = slotIdx;
+    }
+  }
+  if (actionStr === "assign_cabin_officer") {
+    if (payload.cabinSlotIndex === void 0 || payload.cabinSlotIndex === null) {
+      return { ok: false, action: actionStr, error: "Invalid cabin slot index." };
+    }
+    const slotIdx = Number(payload.cabinSlotIndex);
+    const maxSlots = SHIP_CLASSES[ship.shipClass]?.cabinSlots ?? 0;
+    if (!Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= maxSlots) {
+      return { ok: false, action: actionStr, error: "Invalid cabin slot index." };
+    }
+    payload.cabinSlotIndex = slotIdx;
+    if (payload.officerId === void 0) {
+      payload.officerId = null;
+    }
+  }
+  if (actionStr === "bombard_port" || actionStr === "donate_port" || actionStr === "donate_sect") {
+    const rawPortId = src.portId;
+    if (rawPortId !== void 0 && rawPortId !== null) {
+      if (typeof rawPortId !== "string") {
+        return { ok: false, action: actionStr, error: "Invalid port id." };
+      }
+      const trimmedPortId = rawPortId.trim();
+      if (trimmedPortId.length > 0) {
+        if (!Object.prototype.hasOwnProperty.call(PORT_BY_ID, trimmedPortId)) {
+          return { ok: false, action: actionStr, error: "Unknown port." };
+        }
+        payload.portId = trimmedPortId;
+      } else {
+        delete payload.portId;
+      }
+    } else {
+      delete payload.portId;
+    }
+  }
+  if (actionStr === "donate_sect") {
+    const rawSkillId = src.skillId;
+    if (rawSkillId !== void 0 && rawSkillId !== null) {
+      if (typeof rawSkillId !== "string") {
+        return { ok: false, action: actionStr, error: "Invalid sect skill id." };
+      }
+      const trimmedSkillId = rawSkillId.trim();
+      if (trimmedSkillId.length > 0) {
+        if (!Object.prototype.hasOwnProperty.call(SECT_SKILLS, trimmedSkillId)) {
+          return { ok: false, action: actionStr, error: "Unknown sect skill." };
+        }
+        payload.skillId = trimmedSkillId;
+      } else {
+        delete payload.skillId;
+      }
+    } else {
+      delete payload.skillId;
+    }
+  }
+  if (actionStr === "buy_escort") {
+    if (!isEscortKind(payload.escortKind)) {
+      return { ok: false, action: actionStr, error: "Invalid escort vessel type." };
+    }
+  }
+  if (actionStr === "dismiss_escort" && payload.escortIndex !== void 0) {
+    const idx = Number(payload.escortIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_ESCORTS) {
+      return { ok: false, action: actionStr, error: "Invalid escort index." };
+    }
+    payload.escortIndex = idx;
+  }
+  if (actionStr === "dispatch_trade_route") {
+    const rawRouteId = src.routeId;
+    if (typeof rawRouteId !== "string") {
+      return { ok: false, action: actionStr, error: "Invalid trade route." };
+    }
+    const trimmedRouteId = rawRouteId.trim();
+    if (!trimmedRouteId || !Object.prototype.hasOwnProperty.call(TRADE_ROUTE_BY_ID, trimmedRouteId)) {
+      return { ok: false, action: actionStr, error: "Unknown trade route." };
+    }
+    payload.routeId = trimmedRouteId;
+    const rawOfficerId = src.officerId;
+    if (rawOfficerId === void 0 || rawOfficerId === null || typeof rawOfficerId === "string" && rawOfficerId.trim() === "") {
+      payload.officerId = null;
+    } else if (!isOfficerId(rawOfficerId)) {
+      return { ok: false, action: actionStr, error: "Unknown naval officer." };
+    }
+  }
+  if (actionStr === "claim_title") {
+    const rawTitleId = src.titleId;
+    if (typeof rawTitleId !== "string" || !isCaptainTitleId(rawTitleId.trim())) {
+      return { ok: false, action: actionStr, error: "Unknown captain title." };
+    }
+    payload.titleId = rawTitleId.trim();
+  }
+  if (actionStr === "equip_title") {
+    const rawTitleId = src.titleId;
+    if (rawTitleId === void 0 || rawTitleId === null || typeof rawTitleId === "string" && rawTitleId.trim() === "") {
+      payload.titleId = null;
+    } else if (typeof rawTitleId !== "string" || !isCaptainTitleId(rawTitleId.trim())) {
+      return { ok: false, action: actionStr, error: "Unknown captain title." };
+    } else {
+      payload.titleId = rawTitleId.trim();
+    }
+  }
+  return { ok: true, payload };
+}
 function applyShipInputMessage(ship, msg) {
   if (typeof msg.rudder === "number") {
     ship.input.rudder = clampNumber(msg.rudder, -1, 1);
@@ -6815,6 +13066,11 @@ function applyShipInputMessage(ship, msg) {
   if (msg.fireAuto === true) ship.input.fireAuto = true;
   if (msg.brace === true) ship.input.brace = true;
   if (msg.useSkill === true) ship.input.useSkill = true;
+  if (Boolean(msg.fireLongShot)) ship.input.fireLongShot = true;
+  if (Boolean(msg.boardNearest)) ship.input.boardNearest = true;
+  if (msg.ammoType === "round" || msg.ammoType === "chain" || msg.ammoType === "fire") {
+    ship.input.ammoType = msg.ammoType;
+  }
 }
 app.post("/api/mp/join", async (req, res) => {
   try {
@@ -6822,7 +13078,23 @@ app.post("/api/mp/join", async (req, res) => {
       existingId: typeof req.body?.playerId === "string" ? req.body.playerId : void 0,
       name: req.body?.name,
       color: req.body?.color,
-      idToken: req.body?.idToken
+      idToken: req.body?.idToken,
+      shipClass: req.body?.shipClass,
+      recruitedOfficers: req.body?.recruitedOfficers,
+      activeOfficerId: req.body?.activeOfficerId,
+      officerDeck: req.body?.officerDeck,
+      officerStars: req.body?.officerStars,
+      ownedFigureheads: req.body?.ownedFigureheads,
+      activeFigureheadId: req.body?.activeFigureheadId,
+      shipCabins: req.body?.shipCabins,
+      cabinOfficers: req.body?.cabinOfficers,
+      portInvestments: req.body?.portInvestments,
+      portAffinity: req.body?.portAffinity,
+      kingdomAffinity: req.body?.kingdomAffinity,
+      sectAffinity: req.body?.sectAffinity,
+      completedQuests: req.body?.completedQuests,
+      claimedTitles: req.body?.claimedTitles,
+      activeTitleId: req.body?.activeTitleId
     });
     httpLastSeen.set(ship.id, Date.now());
     const snap = serializeWorld(world, []);
@@ -6887,11 +13159,12 @@ app.post("/api/mp/action", (req, res) => {
     res.status(404).json({ ok: false, error: "Unknown captain." });
     return;
   }
-  const payload = req.body?.payload;
-  if (!payload || typeof payload !== "object" || typeof payload.action !== "string") {
-    res.status(400).json({ ok: false, error: "Invalid port action." });
+  const sanitized = sanitizePortActionPayload(ship, req.body?.payload);
+  if (!sanitized.ok) {
+    res.status(400).json({ ok: false, error: sanitized.error });
     return;
   }
+  const payload = sanitized.payload;
   httpLastSeen.set(playerId, Date.now());
   const result = applyPortAction(world, ship, payload);
   if (result.event) {

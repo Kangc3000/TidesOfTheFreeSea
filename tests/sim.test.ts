@@ -31,6 +31,7 @@ import {
   cannonDamageForShip,
   cargoUsedCount,
   checkOfficerUnlock,
+  checkTitleUnlocked,
   computeTradeRouteExpectedSilver,
   computeWindMultiplier,
   createShip,
@@ -65,6 +66,8 @@ import type { WeatherKind } from '../src/shared/types';
 import {
   CABIN_DEFS,
   CABIN_LIST,
+  CAPTAIN_TITLE_BY_ID,
+  CAPTAIN_TITLES,
   ESCORT_DEFS,
   ESCORT_LIST,
   FIGUREHEAD_DEFS,
@@ -5111,6 +5114,205 @@ function testTradeRouteCompletionPayoutAndEvent(): void {
   assert.ok(stateChanges >= 2, 'onCaptainStateChanged must fire on completion');
 }
 
+function testCaptainTitleClaimAndRewardPayout(): void {
+  assert.strictEqual(CAPTAIN_TITLES.length, 12, 'Expected exactly 12 Fantatopia Milestone Titles');
+  assert.strictEqual(
+    Object.keys(CAPTAIN_TITLE_BY_ID).length,
+    12,
+    'CAPTAIN_TITLE_BY_ID must map all 12 titles',
+  );
+  for (const t of CAPTAIN_TITLES) {
+    assert.ok(t.icon && t.name['zh-TW'] && t.name['zh-CN'] && t.name.en, `Title ${t.id} missing name`);
+    assert.ok(t.desc['zh-TW'] && t.desc['zh-CN'] && t.desc.en, `Title ${t.id} missing desc`);
+  }
+
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const dockWater = findNearestWater(jinding.x + 100, jinding.z);
+  const ship = createShip({
+    id: 'p-title-claim',
+    name: 'LegendStarter',
+    color: '#c9962a',
+    x: dockWater.x,
+    z: dockWater.z,
+    treasuryGold: 200,
+    notoriety: 5,
+  });
+  world.ships.set(ship.id, ship);
+
+  // Starter title_first_sail is immediately unlocked (1/1)
+  const firstDef = CAPTAIN_TITLE_BY_ID['title_first_sail']!;
+  const firstStatus = checkTitleUnlocked(ship, firstDef);
+  assert.strictEqual(firstStatus.unlocked, true, 'title_first_sail should be unlocked at start');
+  assert.strictEqual(firstStatus.current, 1);
+  assert.strictEqual(firstStatus.target, 1);
+
+  let stateChanges = 0;
+  const claimFirst = applyPortAction(
+    world,
+    ship,
+    { action: 'claim_title', titleId: 'title_first_sail' },
+    { onCaptainStateChanged: () => { stateChanges += 1; } },
+  );
+  assert.strictEqual(claimFirst.ok, true, `claim_title title_first_sail failed: ${claimFirst.error}`);
+  assert.ok(claimFirst.messageI18n?.['zh-TW'] && claimFirst.messageI18n?.['zh-CN'] && claimFirst.messageI18n?.en);
+  assert.strictEqual(ship.treasuryGold, 200 + 60, 'title_first_sail must award +60 silver');
+  assert.strictEqual(ship.notoriety, 5 + 10, 'title_first_sail must award +10 renown');
+  assert.deepStrictEqual(ship.claimedTitles, ['title_first_sail']);
+  assert.strictEqual(ship.activeTitleId, 'title_first_sail', 'First claimed title must auto-equip');
+  assert.strictEqual(stateChanges, 1);
+
+  // Duplicate claim must fail
+  const dupRes = applyPortAction(world, ship, { action: 'claim_title', titleId: 'title_first_sail' });
+  assert.strictEqual(dupRes.ok, false, 'Duplicate claim of title_first_sail must be rejected');
+
+  // Locked title_armada must fail until 3 escorts are commissioned
+  const armadaDef = CAPTAIN_TITLE_BY_ID['title_armada']!;
+  assert.strictEqual(checkTitleUnlocked(ship, armadaDef).unlocked, false);
+  const lockedRes = applyPortAction(world, ship, { action: 'claim_title', titleId: 'title_armada' });
+  assert.strictEqual(lockedRes.ok, false, 'Locked title_armada must fail before 3 escorts');
+
+  // Commission 3 escorts -> title_armada unlocks & pays out +240 silver, +40 renown
+  ship.treasuryGold = 2000;
+  for (let i = 0; i < 3; i++) {
+    const buyEscort = applyPortAction(world, ship, {
+      action: 'buy_escort',
+      escortKind: 'trade_escort',
+    });
+    assert.strictEqual(buyEscort.ok, true, `buy_escort #${i + 1} failed: ${buyEscort.error}`);
+  }
+  assert.strictEqual(ship.escorts.length, 3);
+  const armadaStatus = checkTitleUnlocked(ship, armadaDef);
+  assert.strictEqual(armadaStatus.unlocked, true);
+  assert.strictEqual(armadaStatus.current, 3);
+
+  const goldBeforeArmada = ship.treasuryGold;
+  const renownBeforeArmada = ship.notoriety;
+  const claimArmada = applyPortAction(world, ship, {
+    action: 'claim_title',
+    titleId: 'title_armada',
+  });
+  assert.strictEqual(claimArmada.ok, true, `claim_title title_armada failed: ${claimArmada.error}`);
+  assert.strictEqual(ship.treasuryGold, goldBeforeArmada + 240);
+  assert.strictEqual(ship.notoriety, renownBeforeArmada + 40);
+  assert.deepStrictEqual(ship.claimedTitles, ['title_first_sail', 'title_armada']);
+  assert.strictEqual(
+    ship.activeTitleId,
+    'title_first_sail',
+    'Claiming a second title must not overwrite an already-equipped activeTitleId',
+  );
+
+  // Serialization check
+  const snap = serializeWorld(world, []);
+  const sShip = snap.ships.find((s) => s.id === ship.id);
+  assert.ok(sShip, 'Serialized ship must exist');
+  assert.deepStrictEqual(sShip.claimedTitles, ['title_first_sail', 'title_armada']);
+  assert.strictEqual(sShip.activeTitleId, 'title_first_sail');
+}
+
+function testCaptainTitleEquipAndSovereignUnlock(): void {
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const dockWater = findNearestWater(jinding.x + 100, jinding.z);
+  const ship = createShip({
+    id: 'p-title-sovereign',
+    name: 'MyriadSovereign',
+    color: '#7d4996',
+    x: dockWater.x,
+    z: dockWater.z,
+    treasuryGold: 1500,
+    notoriety: 200,
+    shipsSunk: 6,
+    treasuresFound: 2,
+    demonCores: 3,
+    portInvestments: { jinding: 5 },
+    sectAffinity: { wealth_aura: 90 },
+  });
+  world.ships.set(ship.id, ship);
+
+  // Cannot equip an unclaimed title
+  const badEquip = applyPortAction(world, ship, {
+    action: 'equip_title',
+    titleId: 'title_tycoon',
+  });
+  assert.strictEqual(badEquip.ok, false, 'Equipping an unclaimed title must fail');
+
+  // Sovereign is locked before 6 other titles are claimed
+  const sovDef = CAPTAIN_TITLE_BY_ID['title_sovereign']!;
+  assert.strictEqual(checkTitleUnlocked(ship, sovDef).unlocked, false);
+  const lockedSov = applyPortAction(world, ship, {
+    action: 'claim_title',
+    titleId: 'title_sovereign',
+  });
+  assert.strictEqual(lockedSov.ok, false, 'title_sovereign must fail before 6 titles are claimed');
+
+  // Claim 6 distinct titles
+  const sixTitles = [
+    'title_first_sail',
+    'title_tycoon',
+    'title_patron',
+    'title_treasure_hunter',
+    'title_warlord',
+    'title_sect_elder',
+  ];
+  for (const tid of sixTitles) {
+    const res = applyPortAction(world, ship, { action: 'claim_title', titleId: tid });
+    assert.strictEqual(res.ok, true, `Failed to claim ${tid}: ${res.error}`);
+  }
+  assert.strictEqual(ship.claimedTitles.length, 6);
+  assert.strictEqual(ship.activeTitleId, 'title_first_sail');
+
+  // Equip a different claimed title -> updates activeTitleId
+  let stateChanges = 0;
+  const equipRes = applyPortAction(
+    world,
+    ship,
+    { action: 'equip_title', titleId: 'title_warlord' },
+    { onCaptainStateChanged: () => { stateChanges += 1; } },
+  );
+  assert.strictEqual(equipRes.ok, true, `equip_title title_warlord failed: ${equipRes.error}`);
+  assert.ok(equipRes.messageI18n?.['zh-TW'] && equipRes.messageI18n?.['zh-CN'] && equipRes.messageI18n?.en);
+  assert.strictEqual(ship.activeTitleId, 'title_warlord');
+  assert.strictEqual(stateChanges, 1);
+
+  // Unequip title (titleId: null)
+  const unequipRes = applyPortAction(
+    world,
+    ship,
+    { action: 'equip_title', titleId: null },
+    { onCaptainStateChanged: () => { stateChanges += 1; } },
+  );
+  assert.strictEqual(unequipRes.ok, true, `equip_title null failed: ${unequipRes.error}`);
+  assert.strictEqual(ship.activeTitleId, null);
+  assert.strictEqual(stateChanges, 2);
+
+  // Now title_sovereign is unlocked (6/6)! Claiming it awards +500 silver, +80 renown, +1 Demon Core and auto-equips since activeTitleId is null
+  const sovStatus = checkTitleUnlocked(ship, sovDef);
+  assert.strictEqual(sovStatus.unlocked, true);
+  assert.strictEqual(sovStatus.current, 6);
+  assert.strictEqual(sovStatus.target, 6);
+
+  const goldBefore = ship.treasuryGold;
+  const renownBefore = ship.notoriety;
+  const coresBefore = ship.demonCores;
+  const claimSov = applyPortAction(world, ship, {
+    action: 'claim_title',
+    titleId: 'title_sovereign',
+  });
+  assert.strictEqual(claimSov.ok, true, `claim_title title_sovereign failed: ${claimSov.error}`);
+  assert.strictEqual(ship.treasuryGold, goldBefore + 500, 'title_sovereign must award +500 silver');
+  assert.strictEqual(ship.notoriety, renownBefore + 80, 'title_sovereign must award +80 renown');
+  assert.strictEqual(ship.demonCores, coresBefore + 1, 'title_sovereign must award +1 Demon Core');
+  assert.strictEqual(ship.activeTitleId, 'title_sovereign', 'Auto-equips title_sovereign when unequipped');
+  assert.ok(ship.claimedTitles.includes('title_sovereign'));
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -5167,4 +5369,6 @@ testThreeEscortArmadaAndNewEscortPerks();
 testFireFrigateEscortAutoFiresIncendiaryVolley();
 testTradeRouteDispatchOfficerBonusAndLimits();
 testTradeRouteCompletionPayoutAndEvent();
-console.log('ALL_SIM_TESTS_PASSED (56/56)');
+testCaptainTitleClaimAndRewardPayout();
+testCaptainTitleEquipAndSovereignUnlock();
+console.log('ALL_SIM_TESTS_PASSED (58/58)');

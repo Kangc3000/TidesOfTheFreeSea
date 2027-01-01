@@ -39,6 +39,7 @@ import type {
 } from '../shared/types';
 import {
   CABIN_DEFS,
+  CAPTAIN_TITLE_BY_ID,
   CREW_DEFS,
   ESCORT_DEFS,
   FIGUREHEAD_DEFS,
@@ -413,6 +414,26 @@ export function sanitizeCompletedQuests(raw: unknown): string[] {
   );
 }
 
+export function isCaptainTitleId(raw: unknown): raw is string {
+  return (
+    typeof raw === 'string' &&
+    Object.prototype.hasOwnProperty.call(CAPTAIN_TITLE_BY_ID, raw)
+  );
+}
+
+export function sanitizeClaimedTitles(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(new Set(raw.filter(isCaptainTitleId)));
+}
+
+export function sanitizeActiveTitleId(
+  raw: unknown,
+  claimed: string[]
+): string | null {
+  if (!isCaptainTitleId(raw)) return null;
+  return claimed.includes(raw) ? raw : null;
+}
+
 export function defaultCaptainExtendedSave(): CaptainExtendedSave {
   return {
     shipClass: 'skiff',
@@ -439,6 +460,8 @@ export function defaultCaptainExtendedSave(): CaptainExtendedSave {
     completedQuests: [],
     visitedEvents: [],
     demonCores: 0,
+    claimedTitles: [],
+    activeTitleId: null,
   };
 }
 
@@ -563,6 +586,9 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
   const rawCores = Math.floor(Number(d.demonCores ?? 0));
   const demonCores = Number.isFinite(rawCores) && rawCores > 0 ? rawCores : 0;
 
+  const claimedTitles = sanitizeClaimedTitles(d.claimedTitles);
+  const activeTitleId = sanitizeActiveTitleId(d.activeTitleId, claimedTitles);
+
   return {
     shipClass,
     cargoItems,
@@ -588,6 +614,8 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
     completedQuests,
     visitedEvents,
     demonCores,
+    claimedTitles,
+    activeTitleId,
   };
 }
 
@@ -704,6 +732,8 @@ export async function ensureCaptainProfile(
         portAffinity: {},
         kingdomAffinity: createDefaultKingdomAffinity(),
         sectAffinity: createDefaultSectAffinity(),
+        claimedTitles: [],
+        activeTitleId: null,
       };
     }
     const d = snap.data();
@@ -719,6 +749,8 @@ export async function ensureCaptainProfile(
     const portAffinity = sanitizePortAffinity(d.portAffinity);
     const kingdomAffinity = sanitizeKingdomAffinity(d.kingdomAffinity);
     const sectAffinity = sanitizeSectAffinity(d.sectAffinity);
+    const claimedTitles = sanitizeClaimedTitles(d.claimedTitles);
+    const activeTitleId = sanitizeActiveTitleId(d.activeTitleId, claimedTitles);
     return {
       uid: String(d.uid ?? user.uid),
       captainName: String(d.captainName ?? 'Captain'),
@@ -741,6 +773,8 @@ export async function ensureCaptainProfile(
       portAffinity,
       kingdomAffinity,
       sectAffinity,
+      claimedTitles,
+      activeTitleId,
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `captains/${user.uid}`);
@@ -800,6 +834,8 @@ export function subscribeLeaderboard(
         const portAffinity = sanitizePortAffinity(d.portAffinity);
         const kingdomAffinity = sanitizeKingdomAffinity(d.kingdomAffinity);
         const sectAffinity = sanitizeSectAffinity(d.sectAffinity);
+        const claimedTitles = sanitizeClaimedTitles(d.claimedTitles);
+        const activeTitleId = sanitizeActiveTitleId(d.activeTitleId, claimedTitles);
         const hasKingdomAffinity = Object.values(kingdomAffinity).some((v) => v !== 0);
         const hasSectAffinity = Object.values(sectAffinity).some((v) => v !== 0);
         const hasDeckOfficer = Boolean(
@@ -827,6 +863,8 @@ export function subscribeLeaderboard(
           ...(Object.keys(portAffinity).length > 0 ? { portAffinity } : {}),
           ...(hasKingdomAffinity ? { kingdomAffinity } : {}),
           ...(hasSectAffinity ? { sectAffinity } : {}),
+          ...(claimedTitles.length > 0 ? { claimedTitles } : {}),
+          ...(activeTitleId ? { activeTitleId } : {}),
         };
       });
       onUpdate(rows);
