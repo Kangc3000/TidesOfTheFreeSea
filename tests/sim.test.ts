@@ -31,6 +31,7 @@ import {
   cannonDamageForShip,
   cargoUsedCount,
   checkOfficerUnlock,
+  computeTradeRouteExpectedSilver,
   computeWindMultiplier,
   createShip,
   createWorld,
@@ -69,6 +70,7 @@ import {
   FIGUREHEAD_DEFS,
   FIGUREHEAD_LIST,
   MARKET_EVENT_POOL,
+  MAX_ACTIVE_TRADE_ROUTES,
   MAX_ESCORTS,
   MAX_PORT_INVEST_LEVEL,
   OFFICER_DEFS,
@@ -93,6 +95,8 @@ import {
   STARTER_TREASURY,
   STORY_CHAIN_BY_ID,
   STORY_CHAINS,
+  TRADE_ROUTE_BY_ID,
+  TRADE_ROUTES,
   TREASURE_MAP_COST,
   TREASURE_MAP_POOL,
   WANTED_BOUNTY_BY_ID,
@@ -4883,6 +4887,230 @@ function testFireFrigateEscortAutoFiresIncendiaryVolley(): void {
   );
 }
 
+function testTradeRouteDispatchOfficerBonusAndLimits(): void {
+  assert.strictEqual(MAX_ACTIVE_TRADE_ROUTES, 2, 'MAX_ACTIVE_TRADE_ROUTES must be 2');
+  assert.strictEqual(TRADE_ROUTES.length, 4, 'Expected 4 canonical Fantatopia trade routes');
+  for (const r of TRADE_ROUTES) {
+    assert.ok(TRADE_ROUTE_BY_ID[r.id], `TRADE_ROUTE_BY_ID must index ${r.id}`);
+    assert.ok(r.name['zh-TW'] && r.name['zh-CN'] && r.name.en, `Route ${r.id} needs trilingual name`);
+    assert.ok(r.desc['zh-TW'] && r.desc['zh-CN'] && r.desc.en, `Route ${r.id} needs trilingual desc`);
+  }
+
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  // Pick a trade-oriented officer to verify tradeSellBonus + star scaling
+  const tradeOfficer =
+    OFFICER_LIST.find((o) => (o.tradeSellBonus ?? 0) > 0) ?? OFFICER_LIST[0];
+  assert.ok(tradeOfficer, 'Expected at least one officer in OFFICER_LIST');
+
+  // 1) Fails when not docked at a port
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const seaShip = createShip({
+    id: 'p-convoy-sea',
+    name: 'OpenSeaTrader',
+    color: '#c9962a',
+    x: openSea.x,
+    z: openSea.z,
+    treasuryGold: 1000,
+  });
+  world.ships.set(seaShip.id, seaShip);
+  const notDocked = applyPortAction(world, seaShip, {
+    action: 'dispatch_trade_route',
+    routeId: 'route_silk_jinding',
+  });
+  assert.strictEqual(notDocked.ok, false, 'dispatch_trade_route must fail when not docked');
+
+  // 2) Docked at Jinding with recruited officer at ★2 and port investments at jinding (Lv.2) & qingzhou (Lv.1)
+  const dockWater = findNearestWater(jinding.x + 100, jinding.z);
+  const ship = createShip({
+    id: 'p-convoy-dock',
+    name: 'SilkGuildMaster',
+    color: '#236ea8',
+    x: dockWater.x,
+    z: dockWater.z,
+    treasuryGold: 1000,
+    recruitedOfficers: [tradeOfficer.id],
+    officerStars: { [tradeOfficer.id]: 2 },
+    portInvestments: { jinding: 2, qingzhou: 1 },
+  });
+  world.ships.set(ship.id, ship);
+
+  const silkRoute = TRADE_ROUTE_BY_ID['route_silk_jinding']!;
+  const noOfficerExpected = computeTradeRouteExpectedSilver(silkRoute, ship, null);
+  const withOfficerExpected = computeTradeRouteExpectedSilver(silkRoute, ship, tradeOfficer.id);
+  // Base 165 * (1 + (2+1)*0.03 = 1.09) = Math.round(179.85) = 180
+  assert.strictEqual(
+    noOfficerExpected,
+    Math.round(silkRoute.baseRewardSilver * (1 + 3 * 0.03)),
+    'Expected port investments (+3% per level at from/to) to scale expectedSilver',
+  );
+  // With ★2 officer: +0.15 + tradeSellBonus + (2-1)*0.10 + 0.09
+  const expectedMult = 1 + 0.15 + (tradeOfficer.tradeSellBonus ?? 0) + 0.1 + 3 * 0.03;
+  assert.strictEqual(
+    withOfficerExpected,
+    Math.round(silkRoute.baseRewardSilver * expectedMult),
+    'Expected Officer + star rank + port investment multiplier to scale expectedSilver',
+  );
+  assert.ok(
+    withOfficerExpected > noOfficerExpected,
+    'Assigning an officer must increase convoy expectedSilver',
+  );
+
+  // Dispatch first route with officer
+  const res1 = applyPortAction(world, ship, {
+    action: 'dispatch_trade_route',
+    routeId: silkRoute.id,
+    officerId: tradeOfficer.id,
+  });
+  assert.strictEqual(res1.ok, true, `First dispatch failed: ${res1.error}`);
+  assert.ok(res1.messageI18n?.['zh-TW'] && res1.messageI18n?.['zh-CN'] && res1.messageI18n?.en);
+  assert.strictEqual(ship.treasuryGold, 1000 - silkRoute.costSilver);
+  assert.strictEqual(ship.activeTradeRoutes.length, 1);
+  assert.strictEqual(ship.activeTradeRoutes[0].routeId, silkRoute.id);
+  assert.strictEqual(ship.activeTradeRoutes[0].officerId, tradeOfficer.id);
+  assert.strictEqual(ship.activeTradeRoutes[0].expectedSilver, withOfficerExpected);
+
+  // Duplicate route guard
+  const dupRes = applyPortAction(world, ship, {
+    action: 'dispatch_trade_route',
+    routeId: silkRoute.id,
+  });
+  assert.strictEqual(dupRes.ok, false, 'Duplicate active trade route must be rejected');
+
+  // Same officer already dispatched guard
+  const busyOffRes = applyPortAction(world, ship, {
+    action: 'dispatch_trade_route',
+    routeId: 'route_sakura_moon',
+    officerId: tradeOfficer.id,
+  });
+  assert.strictEqual(busyOffRes.ok, false, 'Officer already on a convoy must be rejected');
+
+  // Dispatch second route without officer
+  const sakuraRoute = TRADE_ROUTE_BY_ID['route_sakura_moon']!;
+  const res2 = applyPortAction(world, ship, {
+    action: 'dispatch_trade_route',
+    routeId: sakuraRoute.id,
+  });
+  assert.strictEqual(res2.ok, true, `Second dispatch failed: ${res2.error}`);
+  assert.strictEqual(ship.activeTradeRoutes.length, 2);
+  assert.strictEqual(ship.treasuryGold, 1000 - silkRoute.costSilver - sakuraRoute.costSilver);
+
+  // Max 2 active routes limit
+  const res3 = applyPortAction(world, ship, {
+    action: 'dispatch_trade_route',
+    routeId: 'route_jade_spring',
+  });
+  assert.strictEqual(res3.ok, false, 'Dispatching a 3rd convoy must fail (max 2 active)');
+
+  // Serialization check
+  ship.activeTradeRoutes[0].remainingSec = 42.36;
+  const snap = serializeWorld(world, []);
+  const sShip = snap.ships.find((s) => s.id === ship.id);
+  assert.ok(sShip, 'Serialized ship must exist');
+  assert.strictEqual(sShip.activeTradeRoutes.length, 2);
+  assert.strictEqual(sShip.activeTradeRoutes[0].routeId, silkRoute.id);
+  assert.strictEqual(sShip.activeTradeRoutes[0].remainingSec, 42.4);
+  assert.strictEqual(sShip.activeTradeRoutes[0].expectedSilver, withOfficerExpected);
+  assert.strictEqual(sShip.convoysCompleted, 0);
+}
+
+function testTradeRouteCompletionPayoutAndEvent(): void {
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+  const borealRoute = TRADE_ROUTE_BY_ID['route_boreal_iron']!;
+  assert.ok(borealRoute, 'route_boreal_iron must exist');
+  assert.strictEqual(borealRoute.rewardDemonCores, 1);
+
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  const dockWater = findNearestWater(jinding.x + 100, jinding.z);
+  const ship = createShip({
+    id: 'p-convoy-boreal',
+    name: 'BorealVoyager',
+    color: '#248a6b',
+    x: dockWater.x,
+    z: dockWater.z,
+    treasuryGold: 500,
+    notoriety: 20,
+    demonCores: 0,
+  });
+  world.ships.set(ship.id, ship);
+
+  let stateChanges = 0;
+  const dispatchRes = applyPortAction(
+    world,
+    ship,
+    { action: 'dispatch_trade_route', routeId: borealRoute.id },
+    { onCaptainStateChanged: () => { stateChanges += 1; } },
+  );
+  assert.strictEqual(dispatchRes.ok, true, `Boreal dispatch failed: ${dispatchRes.error}`);
+  assert.strictEqual(ship.treasuryGold, 500 - borealRoute.costSilver);
+  assert.strictEqual(ship.activeTradeRoutes.length, 1);
+  const expectedSilver = ship.activeTradeRoutes[0].expectedSilver;
+  assert.strictEqual(expectedSilver, borealRoute.baseRewardSilver);
+  assert.strictEqual(stateChanges, 1);
+
+  // Step simulation past durationSec (180s)
+  let completedEvent: ReturnType<typeof stepSimulation>[number] | undefined;
+  const dt = 0.05;
+  const maxSteps = Math.ceil((borealRoute.durationSec + 2) / dt);
+  for (let i = 0; i < maxSteps; i++) {
+    const events = stepSimulation(world, dt, {
+      onCaptainStateChanged: () => { stateChanges += 1; },
+    });
+    const found = events.find(
+      (e) => e.type === 'trade_route_complete' && e.shipId === ship.id,
+    );
+    if (found) {
+      completedEvent = found;
+      break;
+    }
+  }
+
+  assert.ok(completedEvent, 'Expected a trade_route_complete event upon convoy completion');
+  assert.strictEqual(completedEvent.amount, expectedSilver);
+  assert.ok(
+    completedEvent.textI18n?.['zh-TW'] &&
+      completedEvent.textI18n?.['zh-CN'] &&
+      completedEvent.textI18n?.en,
+    'trade_route_complete event must carry trilingual textI18n',
+  );
+  assert.strictEqual(ship.activeTradeRoutes.length, 0, 'Completed route slot must be cleared');
+  assert.strictEqual(ship.convoysCompleted, 1, 'convoysCompleted must increment to 1');
+  assert.strictEqual(
+    ship.treasuryGold,
+    500 - borealRoute.costSilver + expectedSilver,
+    'Treasury must receive expectedSilver payout',
+  );
+  assert.strictEqual(
+    ship.notoriety,
+    20 + borealRoute.rewardNotoriety,
+    'Notoriety must increase by route.rewardNotoriety',
+  );
+  assert.strictEqual(
+    ship.portAffinity[borealRoute.fromPortId],
+    borealRoute.rewardAffinity,
+    'Origin port affinity must increase by route.rewardAffinity',
+  );
+  assert.strictEqual(
+    ship.kingdomAffinity[borealRoute.kingdom],
+    borealRoute.rewardAffinity,
+    'Kingdom affinity must increase by route.rewardAffinity',
+  );
+  assert.strictEqual(
+    ship.demonCores,
+    1,
+    'Boreal route completion must award +1 Demon Core',
+  );
+  assert.ok(stateChanges >= 2, 'onCaptainStateChanged must fire on completion');
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -4937,4 +5165,6 @@ testWantedPirateLordsSpawnAndBountyClaim();
 testBoardingEventIncludesDuelBannerMetadata();
 testThreeEscortArmadaAndNewEscortPerks();
 testFireFrigateEscortAutoFiresIncendiaryVolley();
-console.log('ALL_SIM_TESTS_PASSED (54/54)');
+testTradeRouteDispatchOfficerBonusAndLimits();
+testTradeRouteCompletionPayoutAndEvent();
+console.log('ALL_SIM_TESTS_PASSED (56/56)');

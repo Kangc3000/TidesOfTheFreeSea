@@ -1,4 +1,5 @@
 import type {
+  ActiveTradeRoute,
   ActiveTreasureMap,
   AmmoType,
   BroadsideSide,
@@ -29,6 +30,7 @@ import type {
   ShipKind,
   ShipState,
   TimePhase,
+  TradeRouteDef,
   UpgradeKind,
   WantedBountyDef,
   WeatherKind,
@@ -45,6 +47,7 @@ import {
   FIGUREHEAD_DEFS,
   KINGDOM_NAMES,
   MARKET_EVENT_POOL,
+  MAX_ACTIVE_TRADE_ROUTES,
   MAX_ESCORTS,
   MAX_PORT_INVEST_LEVEL,
   OFFICER_DEFS,
@@ -64,6 +67,7 @@ import {
   STARTER_TREASURY,
   STORY_CHAIN_BY_ID,
   TRADE_GOODS,
+  TRADE_ROUTE_BY_ID,
   TREASURE_MAP_COST,
   TREASURE_MAP_POOL,
   WANTED_BOUNTY_BY_ID,
@@ -795,6 +799,35 @@ export function repairHullCost(ship: { hp: number; maxHp: number }, freeRepair =
   return Math.max(10, Math.ceil((ship.maxHp - ship.hp) * 0.45));
 }
 
+export function computeTradeRouteExpectedSilver(
+  route: TradeRouteDef,
+  ship: Pick<ShipState | SerializedShip, 'officerStars' | 'portInvestments'>,
+  officerId: OfficerId | null,
+): number {
+  let mult = 1;
+  const off = officerId ? OFFICER_DEFS[officerId] : undefined;
+  if (officerId && off) {
+    const stars = clampNumber(
+      Math.floor(ship.officerStars?.[officerId] ?? 1),
+      1,
+      MAX_OFFICER_STARS,
+    );
+    mult += 0.15 + (off.tradeSellBonus ?? 0) + (stars - 1) * 0.1;
+  }
+  const fromLv = clampNumber(
+    Math.floor(ship.portInvestments?.[route.fromPortId] ?? 0),
+    0,
+    MAX_PORT_INVEST_LEVEL,
+  );
+  const toLv = clampNumber(
+    Math.floor(ship.portInvestments?.[route.toPortId] ?? 0),
+    0,
+    MAX_PORT_INVEST_LEVEL,
+  );
+  mult += (fromLv + toLv) * 0.03;
+  return Math.round(route.baseRewardSilver * mult);
+}
+
 function veteranMultiplier(ship: Pick<ShipState, 'crew'>): number {
   return 1 + ship.crew.filter((c) => c === 'veteran').length * 0.18;
 }
@@ -1335,6 +1368,8 @@ export function createShip(opts: CreateShipOptions): ShipState {
     dividendTimer: 60,
     activeTreasureMap: opts.activeTreasureMap ? { ...opts.activeTreasureMap } : null,
     treasuresFound: Math.max(0, Math.floor(opts.treasuresFound ?? 0)),
+    activeTradeRoutes: [],
+    convoysCompleted: 0,
     input: createEmptyInput(),
   };
 }
@@ -4136,6 +4171,65 @@ export function applyPortAction(
       };
     }
 
+    case 'dispatch_trade_route': {
+      if (!port) {
+        return { ok: false, error: 'Must be docked at a port to dispatch a trade convoy.' };
+      }
+      const route = TRADE_ROUTE_BY_ID[payload.routeId ?? ''];
+      if (!route) {
+        return { ok: false, error: 'Unknown trade route.' };
+      }
+      if (ship.activeTradeRoutes.length >= MAX_ACTIVE_TRADE_ROUTES) {
+        return {
+          ok: false,
+          error: `Maximum ${MAX_ACTIVE_TRADE_ROUTES} active trade convoys at once.`,
+        };
+      }
+      if (ship.activeTradeRoutes.some((r) => r.routeId === route.id)) {
+        return { ok: false, error: 'A convoy is already sailing this trade route.' };
+      }
+      const assignedOfficerId: OfficerId | null = payload.officerId ? payload.officerId : null;
+      if (assignedOfficerId) {
+        if (
+          !OFFICER_DEFS[assignedOfficerId] ||
+          !ship.recruitedOfficers.includes(assignedOfficerId)
+        ) {
+          return { ok: false, error: 'You have not recruited this naval officer yet.' };
+        }
+        if (ship.activeTradeRoutes.some((r) => r.officerId === assignedOfficerId)) {
+          return {
+            ok: false,
+            error: 'This officer is already commanding another active trade convoy.',
+          };
+        }
+      }
+      if (ship.treasuryGold < route.costSilver) {
+        return { ok: false, error: `Need ${route.costSilver} taels silver.` };
+      }
+      ship.treasuryGold -= route.costSilver;
+      const expectedSilver = computeTradeRouteExpectedSilver(route, ship, assignedOfficerId);
+      ship.activeTradeRoutes.push({
+        routeId: route.id,
+        officerId: assignedOfficerId,
+        remainingSec: route.durationSec,
+        totalSec: route.durationSec,
+        expectedSilver,
+      });
+      callbacks.onCaptainStateChanged?.(ship);
+      const envoy = assignedOfficerId ? OFFICER_DEFS[assignedOfficerId] : undefined;
+      const envoyTw = envoy ? `，特使【${envoy.name['zh-TW']}】押運` : '';
+      const envoyCn = envoy ? `，特使【${envoy.name['zh-CN']}】押运` : '';
+      const envoyEn = envoy ? ` with envoy ${envoy.name.en}` : '';
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `⛵ 已派遣商隊航行【${route.name['zh-TW']}】${envoyTw}！投入 ${route.costSilver} 兩，預計 ${route.durationSec} 秒後回航獲利 ${expectedSilver} 兩`,
+          `⛵ 已派遣商队航行【${route.name['zh-CN']}】${envoyCn}！投入 ${route.costSilver} 两，预计 ${route.durationSec} 秒后回航获利 ${expectedSilver} 两`,
+          `⛵ Dispatched convoy on ${route.name.en}${envoyEn}! Invested ${route.costSilver} taels; est. return ${expectedSilver} taels in ${route.durationSec}s`,
+        ),
+      };
+    }
+
     default:
       return { ok: false, error: 'Unknown port action.' };
   }
@@ -4545,6 +4639,62 @@ export function stepSimulation(
           });
           callbacks.onCaptainStateChanged?.(ship);
         }
+      }
+
+      // Autonomous Trade Convoy Dispatch timers & completion payouts
+      if (ship.activeTradeRoutes.length > 0) {
+        const remainingRoutes: ActiveTradeRoute[] = [];
+        for (const r of ship.activeTradeRoutes) {
+          r.remainingSec -= clampedDt;
+          if (r.remainingSec > 0) {
+            remainingRoutes.push(r);
+            continue;
+          }
+          const route = TRADE_ROUTE_BY_ID[r.routeId];
+          ship.treasuryGold += r.expectedSilver;
+          ship.convoysCompleted += 1;
+          const renownGain = route?.rewardNotoriety ?? 0;
+          const affinityGain = route?.rewardAffinity ?? 0;
+          const coresGain = route?.rewardDemonCores ?? 0;
+          if (renownGain > 0) {
+            ship.notoriety += renownGain;
+          }
+          if (coresGain > 0) {
+            ship.demonCores += coresGain;
+          }
+          if (route && affinityGain > 0) {
+            adjustPortAffinity(ship, route.fromPortId, affinityGain);
+            adjustKingdomAffinity(ship, route.kingdom, affinityGain);
+          }
+          const routeNameTw = route?.name['zh-TW'] ?? r.routeId;
+          const routeNameCn = route?.name['zh-CN'] ?? r.routeId;
+          const routeNameEn = route?.name.en ?? r.routeId;
+          const off = r.officerId ? OFFICER_DEFS[r.officerId] : undefined;
+          const envoyTw = off ? `（押運特使：${off.name['zh-TW']}）` : '';
+          const envoyCn = off ? `（押运特使：${off.name['zh-CN']}）` : '';
+          const envoyEn = off ? ` (Envoy: ${off.name.en})` : '';
+          const coreTw = coresGain > 0 ? `、寒北妖核 ×${coresGain}` : '';
+          const coreCn = coresGain > 0 ? `、寒北妖核 ×${coresGain}` : '';
+          const coreEn = coresGain > 0 ? `, +${coresGain} Demon Core` : '';
+          const convoyText = trilingual(
+            `⛵ 商隊凱旋【${routeNameTw}】${envoyTw}！獲利 +${r.expectedSilver} 兩、聲望 +${renownGain}、友好 +${affinityGain}${coreTw}`,
+            `⛵ 商队凯旋【${routeNameCn}】${envoyCn}！获利 +${r.expectedSilver} 两、声望 +${renownGain}、友好 +${affinityGain}${coreCn}`,
+            `⛵ Trade convoy returned from ${routeNameEn}${envoyEn}! +${r.expectedSilver} taels, +${renownGain} Renown, +${affinityGain} Affinity${coreEn}`,
+          );
+          world.pendingEvents.push({
+            type: 'trade_route_complete',
+            x: ship.x,
+            y: 4,
+            z: ship.z,
+            shipId: ship.id,
+            portId: route?.fromPortId,
+            amount: r.expectedSilver,
+            text: convoyText.en,
+            textI18n: convoyText,
+          });
+          callbacks.onCaptainStateChanged?.(ship);
+        }
+        ship.activeTradeRoutes = remainingRoutes;
       }
     }
 
@@ -5499,6 +5649,14 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       portInvestments: { ...s.portInvestments },
       activeTreasureMap: s.activeTreasureMap ? { ...s.activeTreasureMap } : null,
       treasuresFound: s.treasuresFound,
+      activeTradeRoutes: s.activeTradeRoutes.map((r) => ({
+        routeId: r.routeId,
+        officerId: r.officerId,
+        remainingSec: Math.round(r.remainingSec * 10) / 10,
+        totalSec: r.totalSec,
+        expectedSilver: r.expectedSilver,
+      })),
+      convoysCompleted: s.convoysCompleted,
     };
   });
 

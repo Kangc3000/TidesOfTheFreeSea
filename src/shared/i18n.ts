@@ -1856,6 +1856,40 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '五大专业副舰舰种：商运镖船、战列护舰、疾风快帆、春雨火舰、玄铁堡垒',
     en: '5 Specialized Escort Classes: Merchant, War Frigate, Fast Clipper, Fire Frigate & Iron Bastion',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 29 (v2.9): Autonomous Trade Convoys (自動遠航商隊派遣)
+  // -------------------------------------------------------------------------
+  convoyTitle: {
+    'zh-TW': '⛵ 萬洋商隊派遣（自動跑商）',
+    'zh-CN': '⛵ 万洋商队派遣（自动跑商）',
+    en: '⛵ Autonomous Trade Convoys',
+  },
+  convoySubtitle: {
+    'zh-TW': '投入本金並可指派已招募副官帶隊遠航跑商，最多同時派遣 2 支商隊自動賺取豐厚銀兩與聲望！',
+    'zh-CN': '投入本金并可指派已招募副官带队远航跑商，最多同时派遣 2 支商队自动赚取丰厚银两与声望！',
+    en: 'Invest capital & optionally assign a recruited Officer to run up to 2 automated trade convoys for passive silver & renown!',
+  },
+  convoyDispatchBtn: {
+    'zh-TW': '⛵ 派遣商隊',
+    'zh-CN': '⛵ 派遣商队',
+    en: '⛵ Dispatch Convoy',
+  },
+  convoyRunningLabel: {
+    'zh-TW': '航行返港中',
+    'zh-CN': '航行返港中',
+    en: 'En Route',
+  },
+  convoyEnvoyNone: {
+    'zh-TW': '無帶隊副官（基礎收益）',
+    'zh-CN': '无带队副官（基础收益）',
+    en: 'No Envoy (Base Return)',
+  },
+  convoyHudPrefix: {
+    'zh-TW': '⛵ 商隊：',
+    'zh-CN': '⛵ 商队：',
+    en: '⛵ Convoy: ',
+  },
 };
 
 export function t(

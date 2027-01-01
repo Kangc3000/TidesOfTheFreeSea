@@ -247,6 +247,29 @@ export interface TradeGoodDef {
   icon: string;
 }
 
+export interface TradeRouteDef {
+  id: string;
+  name: LocalizedText;
+  desc: LocalizedText;
+  fromPortId: string;
+  toPortId: string;
+  kingdom: KingdomId;
+  costSilver: number;
+  durationSec: number;
+  baseRewardSilver: number;
+  rewardNotoriety: number;
+  rewardAffinity: number;
+  rewardDemonCores: number;
+}
+
+export interface ActiveTradeRoute {
+  routeId: string;
+  officerId: OfficerId | null;
+  remainingSec: number;
+  totalSec: number;
+  expectedSilver: number;
+}
+
 export interface BuildingChoiceDef {
   id: string;
   label: LocalizedText;
@@ -499,6 +522,8 @@ export interface ShipState {
   dividendTimer: number;
   activeTreasureMap: ActiveTreasureMap | null;
   treasuresFound: number;
+  activeTradeRoutes: ActiveTradeRoute[];
+  convoysCompleted: number;
   input: ShipInput;
 }
 
@@ -559,7 +584,8 @@ export type WorldEventKind =
   | 'port_bombard'
   | 'port_captured'
   | 'fort_salvo'
-  | 'bounty_claimed';
+  | 'bounty_claimed'
+  | 'trade_route_complete';
 
 export interface WorldEvent {
   type: WorldEventKind;
@@ -712,6 +738,8 @@ export interface SerializedShip {
   portInvestments: Record<string, number>;
   activeTreasureMap: ActiveTreasureMap | null;
   treasuresFound: number;
+  activeTradeRoutes: ActiveTradeRoute[];
+  convoysCompleted: number;
 }
 
 export interface SerializedProjectile {
@@ -828,7 +856,8 @@ export interface PortActionPayload {
     | 'assign_cabin_officer'
     | 'bombard_port'
     | 'donate_port'
-    | 'donate_sect';
+    | 'donate_sect'
+    | 'dispatch_trade_route';
   portId?: string;
   goodId?: string;
   qty?: number;
@@ -848,6 +877,7 @@ export interface PortActionPayload {
   choiceId?: string;
   skillId?: SectSkillId;
   questId?: string;
+  routeId?: string;
 }
 
 export const DEFAULT_SHIP_COLORS = [

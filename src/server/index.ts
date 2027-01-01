@@ -54,6 +54,7 @@ import {
   STARTER_TREASURY,
   STORY_CHAINS,
   STORY_CHAIN_BY_ID,
+  TRADE_ROUTE_BY_ID,
   createDefaultKingdomRep,
 } from '../shared/worldData';
 
@@ -1785,6 +1786,31 @@ function sanitizePortActionPayload(
       return { ok: false, action: actionStr, error: 'Invalid escort index.' };
     }
     payload.escortIndex = idx;
+  }
+  if (actionStr === 'dispatch_trade_route') {
+    const rawRouteId = src.routeId;
+    if (typeof rawRouteId !== 'string') {
+      return { ok: false, action: actionStr, error: 'Invalid trade route.' };
+    }
+    const trimmedRouteId = rawRouteId.trim();
+    if (
+      !trimmedRouteId ||
+      !Object.prototype.hasOwnProperty.call(TRADE_ROUTE_BY_ID, trimmedRouteId)
+    ) {
+      return { ok: false, action: actionStr, error: 'Unknown trade route.' };
+    }
+    payload.routeId = trimmedRouteId;
+
+    const rawOfficerId = src.officerId;
+    if (
+      rawOfficerId === undefined ||
+      rawOfficerId === null ||
+      (typeof rawOfficerId === 'string' && rawOfficerId.trim() === '')
+    ) {
+      payload.officerId = null;
+    } else if (!isOfficerId(rawOfficerId)) {
+      return { ok: false, action: actionStr, error: 'Unknown naval officer.' };
+    }
   }
   return { ok: true, payload };
 }

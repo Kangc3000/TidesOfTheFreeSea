@@ -17,6 +17,7 @@ import {
   UPGRADE_MAX_LEVEL,
   cargoUsedCount,
   checkOfficerUnlock,
+  computeTradeRouteExpectedSilver,
   findNearestDockablePort,
   getCombinedOfficerBonuses,
   getOfficerPromoteCost,
@@ -67,6 +68,7 @@ import {
   FIGUREHEAD_DEFS,
   FIGUREHEAD_LIST,
   KINGDOM_NAMES,
+  MAX_ACTIVE_TRADE_ROUTES,
   MAX_ESCORTS,
   MAX_PORT_INVEST_LEVEL,
   OFFICER_DEFS,
@@ -88,6 +90,8 @@ import {
   STORY_CHAINS,
   TRADE_GOOD_LIST,
   TRADE_GOODS,
+  TRADE_ROUTE_BY_ID,
+  TRADE_ROUTES,
   TREASURE_MAP_COST,
   WHIRLPOOLS,
   getAffinityTier,
@@ -251,6 +255,7 @@ const hudWeatherPill = reqEl('hud-weather-pill');
 const hudMoralePill = reqEl('hud-morale-pill');
 const hudOfficerChip = reqEl('hud-officer-chip');
 const hudTreasurePill = reqEl<HTMLButtonElement>('hud-treasure-pill');
+const hudConvoyPill = reqEl('hud-convoy-pill');
 const hudMarketTicker = reqEl<HTMLButtonElement>('hud-market-ticker');
 const hudEncounterTicker = reqEl<HTMLButtonElement>('hud-encounter-ticker');
 const floatingFxLayer = reqEl('floating-fx-layer');
@@ -372,6 +377,10 @@ const learnedSkillsBar = reqEl('learned-skills-bar');
 
 const marketPortSummary = reqEl('market-port-summary');
 const marketGoodsList = reqEl('market-goods-list');
+const convoySection = document.createElement('section');
+convoySection.className = 'convoy-section';
+marketPortSummary.insertAdjacentElement('afterend', convoySection);
+const selectedConvoyEnvoy: Record<string, string> = {};
 
 const shipyardClassList = reqEl('shipyard-class-list');
 const upgradeList = reqEl('upgrade-list');
@@ -2654,6 +2663,7 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     port ? (me.kingdomAffinity?.[port.kingdom] ?? 0) : 0,
     JSON.stringify(me.sectAffinity ?? {}),
     (lastSnapshot?.wantedBounties ?? []).map((b) => `${b.bountyId}:${Math.round(b.hp)}`).join(','),
+    (me.activeTradeRoutes ?? []).map((r) => `${r.routeId}:${Math.ceil(r.remainingSec)}`).join(','),
     lastNpcResult?.seq ?? 0,
   ].join('|');
 }
@@ -3307,9 +3317,162 @@ function renderTownTab(me: SerializedShip, port: PortDef | null): void {
   renderLearnedSkillsBar(me);
 }
 
+function renderConvoySection(me: SerializedShip, port: PortDef | null): void {
+  const active = me.activeTradeRoutes ?? [];
+  const busyEnvoyIds = new Set<string>(
+    active.map((r) => r.officerId).filter((oid): oid is OfficerId => Boolean(oid)),
+  );
+  const recruited = me.recruitedOfficers ?? [];
+  const taelUnit = t(currentLang, 'unit_tael');
+  const coreUnit = t(currentLang, 'hud_demon_cores');
+
+  const cardsHtml = TRADE_ROUTES.map((route) => {
+    const running = active.find((r) => r.routeId === route.id);
+    const routeName = escapeHtml(loc(route.name, currentLang));
+    const routeDesc = escapeHtml(loc(route.desc, currentLang));
+    const fromPort = PORT_BY_ID[route.fromPortId];
+    const toPort = PORT_BY_ID[route.toPortId];
+    const routeLane =
+      fromPort && toPort
+        ? `${escapeHtml(loc(fromPort.name, currentLang))} ⇄ ${escapeHtml(loc(toPort.name, currentLang))}`
+        : '';
+
+    if (running) {
+      const pct = Math.max(
+        0,
+        Math.min(
+          100,
+          Math.round(((running.totalSec - running.remainingSec) / Math.max(1, running.totalSec)) * 100),
+        ),
+      );
+      const envoyOff = running.officerId ? OFFICER_DEFS[running.officerId] : undefined;
+      const envoyLabel = envoyOff
+        ? `${envoyOff.icon} ${escapeHtml(loc(envoyOff.name, currentLang))}`
+        : escapeHtml(t(currentLang, 'convoyEnvoyNone'));
+      const coreTag =
+        route.rewardDemonCores > 0 ? ` · +${route.rewardDemonCores} ${escapeHtml(coreUnit)}` : '';
+
+      return `
+        <article class="convoy-card is-running">
+          <div class="convoy-card-head">
+            <h4 class="convoy-card-title">${routeName}</h4>
+            <span class="convoy-profit-pill">⏳ ${escapeHtml(t(currentLang, 'convoyRunningLabel'))} · ${escapeHtml(
+              formatCountdownMinSec(running.remainingSec),
+            )}</span>
+          </div>
+          <p class="muted small" style="margin:0;">${routeDesc}</p>
+          <div class="convoy-card-meta">
+            <span class="muted small" style="margin:0;">${envoyLabel}</span>
+            <span class="convoy-profit-pill">💰 +${running.expectedSilver} ${escapeHtml(taelUnit)}${coreTag}</span>
+          </div>
+          <div class="convoy-progress-bar" aria-label="${pct}%">
+            <div class="convoy-progress-fill" style="width:${pct}%"></div>
+          </div>
+        </article>
+      `;
+    }
+
+    let chosenOfficerId = selectedConvoyEnvoy[route.id] ?? '';
+    if (chosenOfficerId && (busyEnvoyIds.has(chosenOfficerId) || !recruited.includes(chosenOfficerId))) {
+      chosenOfficerId = '';
+      selectedConvoyEnvoy[route.id] = '';
+    }
+
+    const availableOfficers = recruited
+      .filter((oid) => !busyEnvoyIds.has(oid))
+      .map((oid) => OFFICER_DEFS[oid])
+      .filter((off): off is NonNullable<typeof off> => Boolean(off));
+
+    const optionsHtml = [
+      `<option value="">${escapeHtml(t(currentLang, 'convoyEnvoyNone'))}</option>`,
+      ...availableOfficers.map((off) => {
+        const stars = Math.max(1, Math.min(MAX_OFFICER_STARS, Math.floor(me.officerStars?.[off.id] ?? 1)));
+        const sel = off.id === chosenOfficerId ? ' selected' : '';
+        return `<option value="${escapeHtml(off.id)}"${sel}>${escapeHtml(off.icon)} ${escapeHtml(
+          loc(off.name, currentLang),
+        )} (★${stars})</option>`;
+      }),
+    ].join('');
+
+    const expected = computeTradeRouteExpectedSilver(route, me, chosenOfficerId || null);
+    const coreText =
+      route.rewardDemonCores > 0
+        ? ` +${route.rewardDemonCores} ${escapeHtml(lt('妖核', '妖核', 'Core'))}`
+        : '';
+    const profitText = lt(
+      `投入 ${route.costSilver} 兩 → 返銀 ${expected} 兩 · ${route.durationSec}s`,
+      `投入 ${route.costSilver} 两 → 返银 ${expected} 两 · ${route.durationSec}s`,
+      `Invest ${route.costSilver} → Return ${expected} · ${route.durationSec}s`,
+    );
+    const canDispatch =
+      Boolean(port) && active.length < MAX_ACTIVE_TRADE_ROUTES && me.treasuryGold >= route.costSilver;
+
+    return `
+      <article class="convoy-card">
+        <div class="convoy-card-head">
+          <h4 class="convoy-card-title">${routeName}</h4>
+          ${routeLane ? `<span class="muted small" style="margin:0;">${routeLane}</span>` : ''}
+        </div>
+        <p class="muted small" style="margin:0;">${routeDesc}</p>
+        <div class="convoy-card-meta">
+          <span class="convoy-profit-pill">${escapeHtml(profitText)}${coreText}</span>
+        </div>
+        <select class="convoy-envoy-select" data-convoy-envoy="${escapeHtml(route.id)}">
+          ${optionsHtml}
+        </select>
+        <div class="convoy-card-foot">
+          <span class="muted small" style="margin:0;">+${route.rewardNotoriety} ${escapeHtml(
+            t(currentLang, 'repLabel'),
+          )} · +${route.rewardAffinity} ${escapeHtml(lt('好感', '好感', 'Affinity'))}</span>
+          <button
+            type="button"
+            class="btn btn-sm btn-primary"
+            data-convoy-dispatch="${escapeHtml(route.id)}"
+            ${canDispatch ? '' : 'disabled'}
+          >${escapeHtml(t(currentLang, 'convoyDispatchBtn'))} (${route.costSilver} ${escapeHtml(taelUnit)})</button>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  convoySection.innerHTML = `
+    <div class="convoy-card-head">
+      <h3 class="convoy-section-title">${escapeHtml(t(currentLang, 'convoyTitle'))}</h3>
+      <span class="convoy-profit-pill">${active.length} / ${MAX_ACTIVE_TRADE_ROUTES}</span>
+    </div>
+    <p class="convoy-section-subtitle">${escapeHtml(t(currentLang, 'convoySubtitle'))}</p>
+    <div class="convoy-grid">${cardsHtml}</div>
+  `;
+
+  convoySection.querySelectorAll<HTMLSelectElement>('[data-convoy-envoy]').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      const routeId = sel.dataset.convoyEnvoy;
+      if (!routeId) return;
+      selectedConvoyEnvoy[routeId] = sel.value;
+      renderConvoySection(me, port);
+    });
+  });
+
+  convoySection.querySelectorAll<HTMLButtonElement>('[data-convoy-dispatch]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const routeId = btn.dataset.convoyDispatch;
+      if (!routeId) return;
+      audio.unlock();
+      void sendPortAction({
+        action: 'dispatch_trade_route',
+        routeId,
+        officerId: selectedConvoyEnvoy[routeId] || null,
+      });
+      audio.playInvestChime();
+      triggerHaptic(16);
+    });
+  });
+}
+
 function renderMarketTab(me: SerializedShip, port: PortDef | null): void {
   marketPortSummary.innerHTML = '';
   marketGoodsList.innerHTML = '';
+  renderConvoySection(me, port);
 
   const used = cargoUsedCount(me.cargoItems);
   const cargoFree = Math.max(0, me.cargoCap - used);
@@ -5542,6 +5705,22 @@ function updateHud(snap: WorldSnapshot): void {
       hudTreasurePill.classList.add('hidden');
     }
 
+    // Phase 29 (v2.9): Live Autonomous Trade Convoy HUD Pill
+    const activeConvoys = me.activeTradeRoutes ?? [];
+    if (activeConvoys.length > 0) {
+      const soonest = activeConvoys.reduce((best, cur) =>
+        cur.remainingSec < best.remainingSec ? cur : best,
+      );
+      hudConvoyPill.textContent = `${t(currentLang, 'convoyHudPrefix')}${activeConvoys.length}/${MAX_ACTIVE_TRADE_ROUTES} · ${formatCountdownMinSec(soonest.remainingSec)}`;
+      const routeDef = TRADE_ROUTE_BY_ID[soonest.routeId];
+      hudConvoyPill.title = routeDef
+        ? `${loc(routeDef.name, currentLang)} (+${soonest.expectedSilver} ${t(currentLang, 'unit_tael')})`
+        : '';
+      hudConvoyPill.classList.remove('hidden');
+    } else {
+      hudConvoyPill.classList.add('hidden');
+    }
+
     if (isPortModalOpen()) {
       renderPortModalIfDirty(false);
     }
@@ -5549,6 +5728,7 @@ function updateHud(snap: WorldSnapshot): void {
     hudMoralePill.classList.add('hidden');
     hudOfficerChip.classList.add('hidden');
     hudTreasurePill.classList.add('hidden');
+    hudConvoyPill.classList.add('hidden');
     btnBoarding.classList.remove('is-ready-target');
     touchBoard.classList.remove('is-ready-target');
   }
@@ -6715,6 +6895,25 @@ function processSnapshotEvents(events: WorldEvent[]): void {
           ? loc(ev.textI18n, currentLang)
           : ev.text ?? `🚩 +${amt} ${t(currentLang, 'unit_tael')}`;
         pushCallout(captureMsg, 'bank');
+        break;
+      }
+      case 'trade_route_complete': {
+        if (ev.shipId === myPlayerId) {
+          audio.playInvestChime();
+          triggerHaptic(22);
+          const amt = typeof ev.amount === 'number' ? Math.round(ev.amount) : 0;
+          spawnFloatingFx(
+            ev.x,
+            ev.y + 10,
+            ev.z,
+            `⛵ +${amt} ${t(currentLang, 'unit_tael')}`,
+            'gold',
+          );
+          const convoyMsg = ev.textI18n
+            ? loc(ev.textI18n, currentLang)
+            : ev.text ?? `⛵ +${amt} ${t(currentLang, 'unit_tael')}`;
+          pushCallout(convoyMsg, 'bank');
+        }
         break;
       }
     }

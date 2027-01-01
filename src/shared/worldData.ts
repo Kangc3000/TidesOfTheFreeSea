@@ -20,6 +20,7 @@ import type {
   ShipKind,
   StoryChainDef,
   TradeGoodDef,
+  TradeRouteDef,
   TreasureMapTemplate,
   WantedBountyDef,
   WhirlpoolDef,
@@ -4712,6 +4713,108 @@ export const WANTED_BOUNTY_POOL: WantedBountyDef[] = [
 export const WANTED_BOUNTY_BY_ID: Record<string, WantedBountyDef> = Object.fromEntries(
   WANTED_BOUNTY_POOL.map((b) => [b.id, b]),
 );
+
+// ---------------------------------------------------------------------------
+// 19. Autonomous Maritime Trade Convoy Routes (萬洋商隊派遣航線)
+// ---------------------------------------------------------------------------
+
+export const MAX_ACTIVE_TRADE_ROUTES = 2;
+
+export const TRADE_ROUTES: TradeRouteDef[] = [
+  {
+    id: 'route_silk_jinding',
+    name: {
+      'zh-TW': '金鼎⇄青州 絲茶官道',
+      'zh-CN': '金鼎⇄青州 丝茶官道',
+      en: 'Jinding ⇄ Qingzhou Silk & Tea',
+    },
+    desc: {
+      'zh-TW': '自商業共和金鼎島載運精製海鹽與錦袍東航順天青州，返程滿載雲霞錦緞與名茶，風平浪靜、穩健生財。',
+      'zh-CN': '自商业共和金鼎岛载运精制海盐与锦袍东航顺天青州，返程满载云霞锦缎与名茶，风平浪静、稳健生财。',
+      en: 'Runs refined Republic sea salt east to Qingzhou and returns laden with Shuntian silk brocade and imperial tea along calm coastal lanes.',
+    },
+    fromPortId: 'jinding',
+    toPortId: 'qingzhou',
+    kingdom: 'republic',
+    costSilver: 100,
+    durationSec: 90,
+    baseRewardSilver: 165,
+    rewardNotoriety: 12,
+    rewardAffinity: 5,
+    rewardDemonCores: 0,
+  },
+  {
+    id: 'route_sakura_moon',
+    name: {
+      'zh-TW': '月京⇄春雨 櫻酒名刀線',
+      'zh-CN': '月京⇄春雨 樱酒名刀线',
+      en: 'Tsukikyo ⇄ Chunyu Sake & Blades',
+    },
+    desc: {
+      'zh-TW': '橫渡東洋季風航線，以月京花霞秘釀與精鍛名刀換取長峰南嶺靈藥與金砂，利潤豐厚。',
+      'zh-CN': '横渡东洋季风航线，以月京花霞秘酿与精锻名刀换取长峰南岭灵药与金砂，利润丰厚。',
+      en: 'Crosses the monsoon strait carrying Tsukikyo blossom sake and forged katana in exchange for Changfeng panacea and Jinhu gold sand.',
+    },
+    fromPortId: 'tsukikyo',
+    toPortId: 'chunyu',
+    kingdom: 'moonrise',
+    costSilver: 180,
+    durationSec: 120,
+    baseRewardSilver: 310,
+    rewardNotoriety: 18,
+    rewardAffinity: 8,
+    rewardDemonCores: 0,
+  },
+  {
+    id: 'route_jade_spring',
+    name: {
+      'zh-TW': '春雨⇄龍北 火器翡翠商路',
+      'zh-CN': '春雨⇄龙北 火器翡翠商路',
+      en: 'Chunyu ⇄ Longbei Jade & Powder',
+    },
+    desc: {
+      'zh-TW': '由長峰民國春雨城押運霹靂火藥材與南嶺翡翠北上順天皇都龍北城，回程承購釜山玄鐵與古窯瓷器。',
+      'zh-CN': '由长峰民国春雨城押运霹雳火药材与南岭翡翠北上顺天皇都龙北城，回程承购釜山玄铁与古窑瓷器。',
+      en: 'Convoys Changfeng thunder-powder and southern jade north to Longbei, returning with Fushan black iron and royal kiln porcelain.',
+    },
+    fromPortId: 'chunyu',
+    toPortId: 'longbei',
+    kingdom: 'changfeng',
+    costSilver: 260,
+    durationSec: 150,
+    baseRewardSilver: 460,
+    rewardNotoriety: 24,
+    rewardAffinity: 10,
+    rewardDemonCores: 0,
+  },
+  {
+    id: 'route_boreal_iron',
+    name: {
+      'zh-TW': '靖北⇄黑潮 玄鐵秘藥遠航',
+      'zh-CN': '靖北⇄黑潮 玄铁秘药远航',
+      en: 'Jingbei ⇄ Blacktide Boreal Iron',
+    },
+    desc: {
+      'zh-TW': '縱貫萬洋南北極線的險峻遠洋商隊：北送靈藥玄鐵赴靖北抗妖前線，南返黑潮易得珍稀寒北妖核與南珠！',
+      'zh-CN': '纵贯万洋南北极线的险峻远洋商队：北送灵药玄铁赴靖北抗妖前线，南返黑潮易得珍稀寒北妖核与南珠！',
+      en: 'A daring pole-to-reef expedition supplying Jingbei’s anti-demon front with iron and elixirs, returning from Blacktide with high bullion and a Northern Demon Core.',
+    },
+    fromPortId: 'jingbei',
+    toPortId: 'blacktide',
+    kingdom: 'coalition',
+    costSilver: 360,
+    durationSec: 180,
+    baseRewardSilver: 660,
+    rewardNotoriety: 35,
+    rewardAffinity: 12,
+    rewardDemonCores: 1,
+  },
+];
+
+export const TRADE_ROUTE_BY_ID: Record<string, TradeRouteDef> = Object.fromEntries(
+  TRADE_ROUTES.map((r) => [r.id, r]),
+);
+
 
 
 
