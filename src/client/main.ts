@@ -71,6 +71,7 @@ import {
   OFFICER_DEFS,
   OFFICER_LIST,
   PORT_BY_ID,
+  PORT_DONATE_COST,
   PORT_INVEST_BUY_DISCOUNT_PER_LV,
   PORT_INVEST_DIVIDEND_PER_LV,
   PORT_INVEST_SELL_BONUS_PER_LV,
@@ -79,6 +80,7 @@ import {
   QUESTS,
   SEA_WONDER_BY_ID,
   SEA_WONDERS,
+  SECT_DONATE_COST,
   SECT_SKILLS,
   SHIP_CLASSES,
   SHIP_CLASS_ORDER,
@@ -87,10 +89,13 @@ import {
   TRADE_GOODS,
   TREASURE_MAP_COST,
   WHIRLPOOLS,
+  getAffinityTier,
   getKingdomRank,
   getNextPortInvestCost,
+  getOfficerMartialProfile,
   getPortBuyPrice,
   getPortSellPrice,
+  getSectAffinityTier,
   getTotalInvestLevels,
   portHasShipyard,
 } from '../shared/worldData';
@@ -484,6 +489,16 @@ townPanel.insertBefore(portInvestCard, townPanel.firstChild);
 const portSiegeCard = document.createElement('div');
 portSiegeCard.className = 'port-siege-card hidden';
 portInvestCard.insertAdjacentElement('afterend', portSiegeCard);
+
+// Phase 25 (v2.5): Port Support & Kingdom Diplomacy Card right below .port-siege-card
+const portAffinityCard = document.createElement('div');
+portAffinityCard.className = 'affinity-card hidden';
+portSiegeCard.insertAdjacentElement('afterend', portAffinityCard);
+
+// Phase 25 (v2.5): Seven Sects Affinity Strip right below .affinity-card
+const sectAffinityStrip = document.createElement('div');
+sectAffinityStrip.className = 'sect-affinity-strip hidden';
+portAffinityCard.insertAdjacentElement('afterend', sectAffinityStrip);
 
 // ---------------------------------------------------------------------------
 // Utility Helpers
@@ -2572,6 +2587,7 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     me.crew.join(','),
     getShipCrewCap(me),
     (me.shipCabins ?? []).join(','),
+    (me.cabinOfficers ?? []).join(','),
     selectedCabinSlot,
     me.activeOfficerId ?? '',
     JSON.stringify(me.officerDeck ?? {}),
@@ -2608,6 +2624,9 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
         : '';
     })(),
     port ? Math.ceil(me.hostilePorts?.[port.id] ?? 0) : 0,
+    port ? (me.portAffinity?.[port.id] ?? 0) : 0,
+    port ? (me.kingdomAffinity?.[port.kingdom] ?? 0) : 0,
+    JSON.stringify(me.sectAffinity ?? {}),
     lastNpcResult?.seq ?? 0,
   ].join('|');
 }
@@ -2897,6 +2916,165 @@ function renderTownTab(me: SerializedShip, port: PortDef | null): void {
     portSiegeCard.classList.add('hidden');
     portSiegeCard.classList.remove('is-occupied', 'is-hostile');
     portSiegeCard.innerHTML = '';
+  }
+
+  // Phase 25 (v2.5): Port Support & Kingdom Diplomacy Card right below .port-siege-card
+  if (port && !port.isDiscoveryOnly) {
+    const portVal = Math.max(-100, Math.min(100, Math.round(me.portAffinity?.[port.id] ?? 0)));
+    const portTier = getAffinityTier(portVal);
+    const portPct = Math.round(((portVal + 100) / 200) * 100);
+    const portTierClass =
+      portTier.id === 'hostile' || portTier.id === 'cold'
+        ? 'is-hostile'
+        : portTier.id === 'allied' || portTier.id === 'friendly'
+          ? 'is-allied'
+          : 'is-neutral';
+
+    const kVal = Math.max(-100, Math.min(100, Math.round(me.kingdomAffinity?.[port.kingdom] ?? 0)));
+    const kTier = getAffinityTier(kVal);
+    const kPct = Math.round(((kVal + 100) / 200) * 100);
+    const kTierClass =
+      kTier.id === 'hostile' || kTier.id === 'cold'
+        ? 'is-hostile'
+        : kTier.id === 'allied' || kTier.id === 'friendly'
+          ? 'is-allied'
+          : 'is-neutral';
+
+    portAffinityCard.classList.remove('hidden');
+    portAffinityCard.classList.toggle(
+      'is-hostile',
+      portTierClass === 'is-hostile' || kTierClass === 'is-hostile',
+    );
+    portAffinityCard.classList.toggle(
+      'is-allied',
+      portTierClass === 'is-allied' && kTierClass !== 'is-hostile',
+    );
+
+    const fmtSigned = (v: number): string => (v > 0 ? `+${v}` : String(v));
+
+    portAffinityCard.innerHTML = `
+      <div class="affinity-head">
+        <h4 class="affinity-title">${escapeHtml(t(currentLang, 'affinityTitle'))}</h4>
+        <div class="affinity-actions">
+          <button id="btn-donate-port" class="btn btn-xs btn-secondary affinity-donate-btn" type="button" ${
+            me.treasuryGold < PORT_DONATE_COST ? 'disabled' : ''
+          }>${escapeHtml(t(currentLang, 'affinityDonatePortBtn'))}</button>
+        </div>
+      </div>
+      <div class="affinity-meters">
+        <div class="affinity-meter-row ${portTierClass}">
+          <div class="affinity-meter-head">
+            <span class="affinity-meter-label">${escapeHtml(t(currentLang, 'affinityPortLabel'))}</span>
+            <span class="affinity-meter-val">${fmtSigned(portVal)} <span class="affinity-tier-badge ${portTierClass}">${escapeHtml(
+              loc(portTier.label, currentLang),
+            )}</span></span>
+          </div>
+          <div class="affinity-bar">
+            <div class="affinity-bar-fill ${portTierClass}" style="width:${portPct}%"></div>
+          </div>
+        </div>
+        <div class="affinity-meter-row ${kTierClass}">
+          <div class="affinity-meter-head">
+            <span class="affinity-meter-label">${escapeHtml(
+              t(currentLang, 'affinityKingdomLabel'),
+            )} · ${escapeHtml(loc(KINGDOM_NAMES[port.kingdom], currentLang))}</span>
+            <span class="affinity-meter-val">${fmtSigned(kVal)} <span class="affinity-tier-badge ${kTierClass}">${escapeHtml(
+              loc(kTier.label, currentLang),
+            )}</span></span>
+          </div>
+          <div class="affinity-bar">
+            <div class="affinity-bar-fill ${kTierClass}" style="width:${kPct}%"></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const donatePortBtn = portAffinityCard.querySelector<HTMLButtonElement>('#btn-donate-port');
+    donatePortBtn?.addEventListener('click', () => {
+      audio.unlock();
+      void sendPortAction({ action: 'donate_port', portId: port.id });
+      audio.playInvestChime();
+      triggerHaptic(14);
+    });
+  } else {
+    portAffinityCard.classList.add('hidden');
+    portAffinityCard.classList.remove('is-hostile', 'is-allied');
+    portAffinityCard.innerHTML = '';
+  }
+
+  // Phase 25 (v2.5): Seven Sects Affinity Strip right below .affinity-card
+  {
+    const hostedSects = new Set<SectSkillId>();
+    if (port) {
+      for (const b of port.buildings) {
+        for (const c of b.choices) {
+          if (c.skillId) hostedSects.add(c.skillId);
+        }
+      }
+    }
+
+    const sectRowsHtml = (Object.keys(SECT_SKILLS) as SectSkillId[])
+      .map((skillId) => {
+        const skill = SECT_SKILLS[skillId];
+        const val = Math.max(0, Math.min(100, Math.round(me.sectAffinity?.[skillId] ?? 0)));
+        const tier = getSectAffinityTier(val);
+        const isCurrent = hostedSects.has(skillId);
+        const isMaxed = val >= 100;
+        const isAllied = tier.id === 'elder' || tier.id === 'trusted';
+        const rowClass = `sect-affinity-row${isCurrent ? ' is-current' : ''}${
+          isMaxed ? ' is-maxed' : isAllied ? ' is-allied' : ''
+        }`;
+        const badgeClass = `sect-tier-badge${
+          tier.id === 'elder' ? ' is-maxed' : tier.id === 'trusted' ? ' is-allied' : ''
+        }`;
+        const disabled = !port || me.treasuryGold < SECT_DONATE_COST || val >= 100;
+        return `
+          <div class="${rowClass}">
+            <div class="sect-affinity-name">
+              <span style="color:${skill.color}">●</span>
+              <span>${escapeHtml(loc(skill.sectName, currentLang))} · ${escapeHtml(
+                loc(skill.name, currentLang),
+              )}</span>
+            </div>
+            <div class="sect-affinity-progress">
+              <div class="sect-affinity-bar">
+                <div class="sect-affinity-bar-fill" style="width:${val}%"></div>
+              </div>
+            </div>
+            <div class="sect-affinity-meta">
+              <span class="${badgeClass}">${val} / 100 · ${escapeHtml(
+                loc(tier.label, currentLang),
+              )}</span>
+              <button class="sect-donate-btn" type="button" data-donate-sect="${skillId}" ${
+                disabled ? 'disabled' : ''
+              }>${escapeHtml(t(currentLang, 'sectDonateBtn'))}</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    sectAffinityStrip.classList.remove('hidden');
+    sectAffinityStrip.innerHTML = `
+      <div class="sect-affinity-head">
+        <h4 class="sect-affinity-title">${escapeHtml(t(currentLang, 'sectAffinityTitle'))}</h4>
+      </div>
+      <p class="sect-perk-hint">${escapeHtml(t(currentLang, 'sectPerkHint'))}</p>
+      <div class="sect-affinity-list">${sectRowsHtml}</div>
+    `;
+
+    sectAffinityStrip
+      .querySelectorAll<HTMLButtonElement>('[data-donate-sect]')
+      .forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const skillId = btn.dataset.donateSect as SectSkillId | undefined;
+          if (!skillId) return;
+          audio.unlock();
+          void sendPortAction({ action: 'donate_sect', skillId });
+          audio.playInvestChime();
+          triggerHaptic(14);
+        });
+      });
   }
 
   if (lastNpcResult) {
@@ -3657,12 +3835,13 @@ function renderCabinsSection(me: SerializedShip, port: PortDef | null): void {
     const cabinDef = cabinId ? CABIN_DEFS[cabinId] : undefined;
     const isSelected = idx === selectedCabinSlot;
 
-    const slotBtn = document.createElement('button');
-    slotBtn.type = 'button';
-    slotBtn.className = `cabin-slot-card ${cabinDef ? 'is-filled' : 'is-empty'}${
+    const slotCard = document.createElement('div');
+    slotCard.setAttribute('role', 'button');
+    slotCard.tabIndex = 0;
+    slotCard.className = `cabin-slot-card ${cabinDef ? 'is-filled' : 'is-empty'}${
       isSelected ? ' is-selected' : ''
     }`;
-    slotBtn.dataset.cabinSlot = String(idx);
+    slotCard.dataset.cabinSlot = String(idx);
 
     const slotLabel = document.createElement('span');
     slotLabel.className = 'cabin-slot-label';
@@ -3674,22 +3853,86 @@ function renderCabinsSection(me: SerializedShip, port: PortDef | null): void {
       ? `${cabinDef.icon} ${loc(cabinDef.name, currentLang)}`
       : t(currentLang, 'cabinEmpty');
 
-    slotBtn.append(slotLabel, slotName);
+    slotCard.append(slotLabel, slotName);
 
     if (cabinDef) {
       const slotPerk = document.createElement('div');
       slotPerk.className = 'cabin-slot-perk';
       slotPerk.textContent = loc(cabinDef.perkLabel, currentLang);
-      slotBtn.appendChild(slotPerk);
+      slotCard.appendChild(slotPerk);
+
+      const assignedOfficerId = me.cabinOfficers?.[idx] ?? null;
+      if (assignedOfficerId) {
+        const stars = Math.max(1, Math.min(3, me.officerStars?.[assignedOfficerId] ?? 1));
+        const synergyPct = Math.round((0.5 + (stars - 1) * 0.15) * 100);
+        const synergyBadge = document.createElement('span');
+        synergyBadge.className = 'cabin-synergy-badge';
+        synergyBadge.textContent = `+${synergyPct}%`;
+        slotCard.appendChild(synergyBadge);
+      }
+
+      const sel = document.createElement('select');
+      sel.className = 'cabin-officer-select';
+      sel.dataset.cabinOfficerSelect = String(idx);
+      sel.setAttribute('aria-label', t(currentLang, 'cabinOfficerLabel'));
+
+      const emptyOpt = document.createElement('option');
+      emptyOpt.value = '';
+      emptyOpt.textContent = t(currentLang, 'cabinOfficerEmpty');
+      sel.appendChild(emptyOpt);
+
+      for (const oid of me.recruitedOfficers ?? []) {
+        const off = OFFICER_DEFS[oid];
+        if (!off) continue;
+        const mp = getOfficerMartialProfile(off);
+        const st = Math.max(1, Math.min(3, me.officerStars?.[oid] ?? 1));
+        const opt = document.createElement('option');
+        opt.value = oid;
+        opt.textContent = `${off.icon} ${loc(off.name, currentLang)} (⚔️${mp.martialPower} · ★${st})`;
+        if (oid === assignedOfficerId) {
+          opt.selected = true;
+        }
+        sel.appendChild(opt);
+      }
+      sel.value = assignedOfficerId ?? '';
+
+      sel.addEventListener('click', (e) => {
+        e.stopPropagation();
+      });
+      sel.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+      });
+      sel.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+      });
+      sel.addEventListener('change', () => {
+        audio.unlock();
+        void sendPortAction({
+          action: 'assign_cabin_officer',
+          cabinSlotIndex: idx,
+          officerId: sel.value ? sel.value : null,
+        });
+        audio.playOfficerRecruit();
+        triggerHaptic(14);
+      });
+
+      slotCard.appendChild(sel);
     }
 
-    slotBtn.addEventListener('click', () => {
+    const selectSlot = () => {
       selectedCabinSlot = idx;
       lastPortRenderSig = computePortRenderSig(me, port);
       renderCabinsSection(me, port);
+    };
+    slotCard.addEventListener('click', selectSlot);
+    slotCard.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectSlot();
+      }
     });
 
-    slotsStrip.appendChild(slotBtn);
+    slotsStrip.appendChild(slotCard);
   }
   cabinsSection.appendChild(slotsStrip);
 
@@ -4143,6 +4386,15 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
     perkPill.className = 'officer-perk-pill';
     perkPill.textContent = loc(off.perkLabel, currentLang);
 
+    // Phase 26: Officer Martial Power & Sect Art badge
+    const mp = getOfficerMartialProfile(off);
+    const martialBadge = document.createElement('div');
+    martialBadge.className = 'officer-martial-badge';
+    martialBadge.textContent = `⚔️ ${t(currentLang, 'officerMartialLabel')} ${mp.martialPower} · ${loc(
+      mp.duelArtName,
+      currentLang,
+    )}`;
+
     // Per-card Star Rating & Multiplier row for recruited officers
     let starsRow: HTMLDivElement | null = null;
     if (isRecruited) {
@@ -4306,7 +4558,7 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
       foot.appendChild(sailBtn);
     }
 
-    card.append(head, quote, perkPill);
+    card.append(head, quote, perkPill, martialBadge);
     if (starsRow) card.appendChild(starsRow);
     if (questBox) card.appendChild(questBox);
     card.appendChild(foot);
@@ -6197,6 +6449,14 @@ function processSnapshotEvents(events: WorldEvent[]): void {
               `⚔️ +${amt} ${t(currentLang, 'unit_tael')}`,
               'gold',
             );
+          }
+          if (ev.duelTextI18n || ev.duelText) {
+            const duelMsg = ev.duelTextI18n
+              ? loc(ev.duelTextI18n, currentLang)
+              : ev.duelText ?? '';
+            if (duelMsg) {
+              pushCallout(duelMsg, 'combat');
+            }
           }
           const clashMsg = ev.textI18n
             ? loc(ev.textI18n, currentLang)

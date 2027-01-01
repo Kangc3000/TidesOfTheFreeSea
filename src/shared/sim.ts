@@ -41,11 +41,13 @@ import {
   CREW_DEFS,
   ESCORT_DEFS,
   FIGUREHEAD_DEFS,
+  KINGDOM_NAMES,
   MARKET_EVENT_POOL,
   MAX_ESCORTS,
   MAX_PORT_INVEST_LEVEL,
   OFFICER_DEFS,
   PORT_BY_ID,
+  PORT_DONATE_COST,
   PORT_INVEST_DIVIDEND_PER_LV,
   PORT_INVEST_NOTORIETY_REWARD,
   PORT_INVEST_REP_REWARD,
@@ -53,6 +55,7 @@ import {
   PORTS,
   QUEST_BY_ID,
   SEA_WONDERS,
+  SECT_DONATE_COST,
   SECT_SKILLS,
   SHIP_CLASSES,
   STARTER_PORT_ID,
@@ -65,10 +68,13 @@ import {
   WORLD_HALF_X,
   WORLD_HALF_Z,
   createDefaultKingdomRep,
+  getAffinityTier,
   getKingdomRank,
   getNextPortInvestCost,
+  getOfficerMartialProfile,
   getPortBuyPrice,
   getPortSellPrice,
+  getSectAffinityTier,
   getTotalInvestLevels,
   portHasShipyard,
 } from './worldData';
@@ -233,6 +239,7 @@ export interface CreateShipOptions {
   ownedFigureheads?: FigureheadId[];
   activeFigureheadId?: FigureheadId | null;
   shipCabins?: CabinId[];
+  cabinOfficers?: (OfficerId | null)[];
   escorts?: EscortKind[];
   formation?: FleetFormation;
   sectSkill?: SectSkillId | null;
@@ -244,6 +251,9 @@ export interface CreateShipOptions {
   visitedEvents?: string[];
   demonCores?: number;
   kingdomRep?: Partial<Record<KingdomId, number>>;
+  portAffinity?: Record<string, number>;
+  sectAffinity?: Partial<Record<SectSkillId, number>>;
+  kingdomAffinity?: Partial<Record<KingdomId, number>>;
   storyProgress?: Record<string, number>;
   portInvestments?: Record<string, number>;
   activeTreasureMap?: ActiveTreasureMap | null;
@@ -588,7 +598,11 @@ export interface CombinedCabinBonuses {
   skillCdBonus: number;
 }
 
-export function getCombinedCabinBonuses(cabins?: CabinId[]): CombinedCabinBonuses {
+export function getCombinedCabinBonuses(
+  cabins?: CabinId[],
+  cabinOfficers?: (OfficerId | null)[],
+  officerStars?: Record<string, number>,
+): CombinedCabinBonuses {
   const totals: CombinedCabinBonuses = {
     cargoBonus: 0,
     cannonDmgBonus: 0,
@@ -603,28 +617,49 @@ export function getCombinedCabinBonuses(cabins?: CabinId[]): CombinedCabinBonuse
     skillCdBonus: 0,
   };
   if (!cabins || cabins.length === 0) return totals;
-  for (const id of cabins) {
+  let rawCargo = 0;
+  let rawCrewCap = 0;
+  let rawMaxHp = 0;
+  for (let i = 0; i < cabins.length; i++) {
+    const id = cabins[i];
     const def = CABIN_DEFS[id];
     if (!def) continue;
-    if (def.cargoBonus) totals.cargoBonus += def.cargoBonus;
-    if (def.cannonDmgBonus) totals.cannonDmgBonus += def.cannonDmgBonus;
-    if (def.reloadBonus) totals.reloadBonus += def.reloadBonus;
-    if (def.crewCapBonus) totals.crewCapBonus += def.crewCapBonus;
-    if (def.plunderBonus) totals.plunderBonus += def.plunderBonus;
-    if (def.maxHpBonus) totals.maxHpBonus += def.maxHpBonus;
-    if (def.dmgReduction) totals.dmgReduction += def.dmgReduction;
-    if (def.regenPerSec) totals.regenPerSec += def.regenPerSec;
-    if (def.braceHealBonus) totals.braceHealBonus += def.braceHealBonus;
-    if (def.speedBonus) totals.speedBonus += def.speedBonus;
-    if (def.skillCdBonus) totals.skillCdBonus += def.skillCdBonus;
+    const assignedOfficerId = cabinOfficers?.[i] ?? null;
+    let mult = 1;
+    if (assignedOfficerId && OFFICER_DEFS[assignedOfficerId]) {
+      const stars = clampNumber(
+        Math.floor(officerStars?.[assignedOfficerId] ?? 1),
+        1,
+        MAX_OFFICER_STARS,
+      );
+      mult = 1.5 + (stars - 1) * 0.15;
+    }
+    if (def.cargoBonus) rawCargo += def.cargoBonus * mult;
+    if (def.cannonDmgBonus) totals.cannonDmgBonus += def.cannonDmgBonus * mult;
+    if (def.reloadBonus) totals.reloadBonus += def.reloadBonus * mult;
+    if (def.crewCapBonus) rawCrewCap += def.crewCapBonus * mult;
+    if (def.plunderBonus) totals.plunderBonus += def.plunderBonus * mult;
+    if (def.maxHpBonus) rawMaxHp += def.maxHpBonus * mult;
+    if (def.dmgReduction) totals.dmgReduction += def.dmgReduction * mult;
+    if (def.regenPerSec) totals.regenPerSec += def.regenPerSec * mult;
+    if (def.braceHealBonus) totals.braceHealBonus += def.braceHealBonus * mult;
+    if (def.speedBonus) totals.speedBonus += def.speedBonus * mult;
+    if (def.skillCdBonus) totals.skillCdBonus += def.skillCdBonus * mult;
   }
+  totals.cargoBonus = Math.round(rawCargo);
+  totals.crewCapBonus = Math.round(rawCrewCap);
+  totals.maxHpBonus = Math.round(rawMaxHp);
   return totals;
 }
 
 export function getShipCrewCap(
-  ship: Pick<ShipState | SerializedShip, 'shipClass' | 'shipCabins'>,
+  ship: Pick<ShipState | SerializedShip, 'shipClass' | 'shipCabins'> &
+    Partial<Pick<ShipState | SerializedShip, 'cabinOfficers' | 'officerStars'>>,
 ): number {
-  return SHIP_CLASSES[ship.shipClass].crewCap + getCombinedCabinBonuses(ship.shipCabins).crewCapBonus;
+  return (
+    SHIP_CLASSES[ship.shipClass].crewCap +
+    getCombinedCabinBonuses(ship.shipCabins, ship.cabinOfficers, ship.officerStars).crewCapBonus
+  );
 }
 
 export function cargoCapForShip(
@@ -634,6 +669,7 @@ export function cargoCapForShip(
   officerDeck?: OfficerDeck,
   officerStars?: Record<string, number>,
   shipCabins?: CabinId[],
+  cabinOfficers?: (OfficerId | null)[],
 ): number {
   const base = SHIP_CLASSES[shipClass].cargoCap;
   let bonus = 0;
@@ -647,13 +683,13 @@ export function cargoCapForShip(
     officerStars,
   });
   bonus += officerBonuses.holdBonus;
-  bonus += getCombinedCabinBonuses(shipCabins).cargoBonus;
+  bonus += getCombinedCabinBonuses(shipCabins, cabinOfficers, officerStars).cargoBonus;
   return base + bonus;
 }
 
 export function getShipCargoCapacity(
   ship: Pick<ShipState, 'shipClass' | 'escorts' | 'activeOfficerId'> &
-    Partial<Pick<ShipState, 'officerDeck' | 'officerStars' | 'shipCabins'>>,
+    Partial<Pick<ShipState, 'officerDeck' | 'officerStars' | 'shipCabins' | 'cabinOfficers'>>,
 ): number {
   return cargoCapForShip(
     ship.shipClass,
@@ -662,6 +698,7 @@ export function getShipCargoCapacity(
     ship.officerDeck,
     ship.officerStars,
     ship.shipCabins,
+    ship.cabinOfficers,
   );
 }
 
@@ -670,11 +707,13 @@ export function maxHpForShip(
   hullUpgrade: number,
   activeFigureheadId: FigureheadId | null = null,
   shipCabins?: CabinId[],
+  cabinOfficers?: (OfficerId | null)[],
+  officerStars?: Record<string, number>,
 ): number {
   const fhBonus = activeFigureheadId
     ? (FIGUREHEAD_DEFS[activeFigureheadId]?.maxHpBonus ?? 0)
     : 0;
-  const cabinBonus = getCombinedCabinBonuses(shipCabins).maxHpBonus;
+  const cabinBonus = getCombinedCabinBonuses(shipCabins, cabinOfficers, officerStars).maxHpBonus;
   return (
     SHIP_CLASSES[shipClass].maxHp +
     (Math.max(1, hullUpgrade) - 1) * HP_PER_HULL_LVL +
@@ -694,6 +733,7 @@ export function cannonDamageForShip(
     officerStars?: Record<string, number>;
     activeFigureheadId?: FigureheadId | null;
     shipCabins?: CabinId[];
+    cabinOfficers?: (OfficerId | null)[];
   },
 ): number {
   const base = BASE_CANNON_DMG + (Math.max(1, ship.cannonUpgrade) - 1) * DMG_PER_CANNON_LVL;
@@ -702,7 +742,7 @@ export function cannonDamageForShip(
   const figurehead = ship.activeFigureheadId
     ? FIGUREHEAD_DEFS[ship.activeFigureheadId]
     : undefined;
-  const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins);
+  const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins, ship.cabinOfficers, ship.officerStars);
   const cannonBonus =
     officerBonuses.cannonDmgBonus +
     (figurehead?.cannonDmgBonus ?? 0) +
@@ -735,12 +775,17 @@ function plunderMultiplier(
     officerStars?: Record<string, number>;
     activeFigureheadId?: FigureheadId | null;
     shipCabins?: CabinId[];
+    cabinOfficers?: (OfficerId | null)[];
   },
 ): number {
   const officerPlunder = getCombinedOfficerBonuses(ship).plunderBonus;
   const figureheadPlunder =
     (ship.activeFigureheadId ? FIGUREHEAD_DEFS[ship.activeFigureheadId]?.plunderBonus : 0) ?? 0;
-  const cabinPlunder = getCombinedCabinBonuses(ship.shipCabins).plunderBonus;
+  const cabinPlunder = getCombinedCabinBonuses(
+    ship.shipCabins,
+    ship.cabinOfficers,
+    ship.officerStars,
+  ).plunderBonus;
   return (
     1 +
     ship.crew.filter((c) => c === 'pcrew').length * 0.25 +
@@ -777,6 +822,7 @@ function damageReductionForShip(
     officerStars?: Record<string, number>;
     activeFigureheadId?: FigureheadId | null;
     shipCabins?: CabinId[];
+    cabinOfficers?: (OfficerId | null)[];
   },
 ): number {
   const classRed = SHIP_CLASSES[ship.shipClass].dmgReduction;
@@ -785,7 +831,11 @@ function damageReductionForShip(
   const officerRed = getCombinedOfficerBonuses(ship).dmgReduction;
   const figureheadRed =
     (ship.activeFigureheadId ? FIGUREHEAD_DEFS[ship.activeFigureheadId]?.dmgReduction : 0) ?? 0;
-  const cabinRed = getCombinedCabinBonuses(ship.shipCabins).dmgReduction;
+  const cabinRed = getCombinedCabinBonuses(
+    ship.shipCabins,
+    ship.cabinOfficers,
+    ship.officerStars,
+  ).dmgReduction;
   const braceRed = ship.braceTimer > 0 ? 0.35 : 0;
   return Math.min(0.65, classRed + formRed + guardRed + officerRed + figureheadRed + cabinRed + braceRed);
 }
@@ -943,6 +993,47 @@ export function findSpawnPointAtPort(
 // World & Ship Creation
 // ---------------------------------------------------------------------------
 
+export function defaultSectAffinity(): Record<SectSkillId, number> {
+  return {
+    wealth_aura: 0,
+    tiangong_volley: 0,
+    shushan_thunder: 0,
+    qimen_wind: 0,
+    kagemoon_slash: 0,
+    thunderbolt_blast: 0,
+    blacktide_fury: 0,
+  };
+}
+
+export function defaultKingdomAffinity(): Record<KingdomId, number> {
+  return {
+    republic: 0,
+    shuntian: 0,
+    moonrise: 0,
+    changfeng: 0,
+    coalition: 0,
+    outlaw: 0,
+  };
+}
+
+function adjustPortAffinity(ship: ShipState, portId: string, delta: number): number {
+  const next = clampNumber(Math.round((ship.portAffinity[portId] ?? 0) + delta), -100, 100);
+  ship.portAffinity[portId] = next;
+  return next;
+}
+
+function adjustKingdomAffinity(ship: ShipState, kingdom: KingdomId, delta: number): number {
+  const next = clampNumber(Math.round((ship.kingdomAffinity[kingdom] ?? 0) + delta), -100, 100);
+  ship.kingdomAffinity[kingdom] = next;
+  return next;
+}
+
+function adjustSectAffinity(ship: ShipState, skillId: SectSkillId, delta: number): number {
+  const next = clampNumber(Math.round((ship.sectAffinity[skillId] ?? 0) + delta), 0, 100);
+  ship.sectAffinity[skillId] = next;
+  return next;
+}
+
 export function createShip(opts: CreateShipOptions): ShipState {
   const kind: ShipKind = opts.kind ?? 'player';
   const shipClass: ShipClassId =
@@ -970,8 +1061,6 @@ export function createShip(opts: CreateShipOptions): ShipState {
   const shipCabins: CabinId[] = (opts.shipCabins ?? [])
     .filter((id): id is CabinId => Boolean(id && CABIN_DEFS[id]))
     .slice(0, classDef.cabinSlots);
-  const crewCap = getShipCrewCap({ shipClass, shipCabins });
-  const crew: CrewId[] = [...(opts.crew ?? [])].slice(0, crewCap);
   const recruitedOfficers: OfficerId[] = [
     ...new Set(
       (opts.recruitedOfficers ?? []).filter((id): id is OfficerId => Boolean(id && OFFICER_DEFS[id])),
@@ -985,6 +1074,22 @@ export function createShip(opts: CreateShipOptions): ShipState {
         ? clampNumber(Math.floor(rawStar), 1, MAX_OFFICER_STARS)
         : 1;
   }
+  const assignedCabinOfficers = new Set<OfficerId>();
+  const cabinOfficers: (OfficerId | null)[] = shipCabins.map((_, idx) => {
+    const candidate = opts.cabinOfficers?.[idx] ?? null;
+    if (
+      candidate &&
+      OFFICER_DEFS[candidate] &&
+      recruitedOfficers.includes(candidate) &&
+      !assignedCabinOfficers.has(candidate)
+    ) {
+      assignedCabinOfficers.add(candidate);
+      return candidate;
+    }
+    return null;
+  });
+  const crewCap = getShipCrewCap({ shipClass, shipCabins, cabinOfficers, officerStars });
+  const crew: CrewId[] = [...(opts.crew ?? [])].slice(0, crewCap);
   const officerDeck: OfficerDeck = {
     navigator: null,
     gunner: null,
@@ -1027,7 +1132,14 @@ export function createShip(opts: CreateShipOptions): ShipState {
     ownedFigureheads.includes(opts.activeFigureheadId)
       ? opts.activeFigureheadId
       : null;
-  const maxHp = maxHpForShip(shipClass, hullUpgrade, activeFigureheadId, shipCabins);
+  const maxHp = maxHpForShip(
+    shipClass,
+    hullUpgrade,
+    activeFigureheadId,
+    shipCabins,
+    cabinOfficers,
+    officerStars,
+  );
   const escorts: EscortKind[] = [...(opts.escorts ?? [])]
     .filter((e): e is EscortKind => e === 'trade_escort' || e === 'war_escort')
     .slice(0, MAX_ESCORTS);
@@ -1067,6 +1179,34 @@ export function createShip(opts: CreateShipOptions): ShipState {
       }
     }
   }
+  const portAffinity: Record<string, number> = {};
+  if (opts.portAffinity) {
+    for (const [portId, rawVal] of Object.entries(opts.portAffinity)) {
+      if (!PORT_BY_ID[portId]) continue;
+      const val = Math.round(Number(rawVal));
+      if (Number.isFinite(val)) {
+        portAffinity[portId] = clampNumber(val, -100, 100);
+      }
+    }
+  }
+  const sectAffinity = defaultSectAffinity();
+  if (opts.sectAffinity) {
+    for (const skillId of Object.keys(sectAffinity) as SectSkillId[]) {
+      const rawVal = opts.sectAffinity[skillId];
+      if (typeof rawVal === 'number' && Number.isFinite(rawVal)) {
+        sectAffinity[skillId] = clampNumber(Math.round(rawVal), 0, 100);
+      }
+    }
+  }
+  const kingdomAffinity = defaultKingdomAffinity();
+  if (opts.kingdomAffinity) {
+    for (const k of Object.keys(kingdomAffinity) as KingdomId[]) {
+      const rawVal = opts.kingdomAffinity[k];
+      if (typeof rawVal === 'number' && Number.isFinite(rawVal)) {
+        kingdomAffinity[k] = clampNumber(Math.round(rawVal), -100, 100);
+      }
+    }
+  }
 
   return {
     id: opts.id,
@@ -1095,6 +1235,7 @@ export function createShip(opts: CreateShipOptions): ShipState {
       officerDeck,
       officerStars,
       shipCabins,
+      cabinOfficers,
     ),
     crew,
     crewCap,
@@ -1105,6 +1246,7 @@ export function createShip(opts: CreateShipOptions): ShipState {
     ownedFigureheads,
     activeFigureheadId,
     shipCabins,
+    cabinOfficers,
     sectSkill: opts.sectSkill ?? null,
     learnedSkills,
     skillCooldown: 0,
@@ -1148,6 +1290,9 @@ export function createShip(opts: CreateShipOptions): ShipState {
         ? opts.formation
         : 'line',
     kingdomRep,
+    portAffinity,
+    sectAffinity,
+    kingdomAffinity,
     storyProgress,
     portInvestments,
     dividendTimer: 60,
@@ -1804,7 +1949,11 @@ export function fireBroadside(world: WorldState, ship: ShipState, side: Broadsid
   const baseReload = reloadTimeForLevel(ship.cannonUpgrade);
   const officerBonuses = getCombinedOfficerBonuses(ship);
   const figurehead = getActiveFigurehead(ship);
-  const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins);
+  const cabinBonuses = getCombinedCabinBonuses(
+    ship.shipCabins,
+    ship.cabinOfficers,
+    ship.officerStars,
+  );
   const officerReloadMult = 1 + officerBonuses.reloadBonus;
   const figureheadReloadMult = 1 + (figurehead?.reloadBonus ?? 0);
   const cabinReloadMult = 1 + cabinBonuses.reloadBonus;
@@ -1876,6 +2025,8 @@ export function damagePortFort(
   if (fort.occupiedByShipId === attacker.id) return false;
 
   attacker.hostilePorts[portId] = 180;
+  adjustPortAffinity(attacker, portId, -25);
+  adjustKingdomAffinity(attacker, port.kingdom, -12);
   const dmg = Math.max(1, Math.round(damage));
   fort.fortHp = Math.max(0, fort.fortHp - dmg);
 
@@ -1938,7 +2089,11 @@ export function fireLongShot(
 
   const officerBonuses = getCombinedOfficerBonuses(ship);
   const figurehead = getActiveFigurehead(ship);
-  const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins);
+  const cabinBonuses = getCombinedCabinBonuses(
+    ship.shipCabins,
+    ship.cabinOfficers,
+    ship.officerStars,
+  );
   const reloadBonus =
     officerBonuses.reloadBonus +
     (figurehead?.reloadBonus ?? 0) +
@@ -2061,6 +2216,54 @@ export function fireLongShot(
   return true;
 }
 
+const SHIPSIDE_CABIN_SET = new Set<CabinId>(['crew_quarters', 'gun_deck', 'armor_bulkhead']);
+
+function collectShipsideOfficers(ship: ShipState): OfficerId[] {
+  const seen = new Set<OfficerId>();
+  const result: OfficerId[] = [];
+  for (let i = 0; i < ship.shipCabins.length; i++) {
+    if (!SHIPSIDE_CABIN_SET.has(ship.shipCabins[i])) continue;
+    const oid = ship.cabinOfficers[i];
+    if (oid && OFFICER_DEFS[oid] && !seen.has(oid)) {
+      seen.add(oid);
+      result.push(oid);
+    }
+  }
+  const gunnerId = ship.officerDeck.gunner;
+  if (gunnerId && OFFICER_DEFS[gunnerId] && !seen.has(gunnerId)) {
+    seen.add(gunnerId);
+    result.push(gunnerId);
+  }
+  return result;
+}
+
+function pickTopBoardingChampion(ship: ShipState): {
+  officer: OfficerDef;
+  effectivePower: number;
+  profile: ReturnType<typeof getOfficerMartialProfile>;
+} | null {
+  const officers = collectShipsideOfficers(ship);
+  let best: {
+    officer: OfficerDef;
+    effectivePower: number;
+    profile: ReturnType<typeof getOfficerMartialProfile>;
+  } | null = null;
+  for (const oid of officers) {
+    const officer = OFFICER_DEFS[oid];
+    if (!officer) continue;
+    const profile = getOfficerMartialProfile(officer);
+    const stars = clampNumber(Math.floor(ship.officerStars[oid] ?? 1), 1, MAX_OFFICER_STARS);
+    const sectTier = getSectAffinityTier(ship.sectAffinity[profile.sectStyle] ?? 0);
+    const effectivePower = Math.round(
+      profile.martialPower * getOfficerStarMultiplier(stars) * (1 + sectTier.powerBonus),
+    );
+    if (!best || effectivePower > best.effectivePower) {
+      best = { officer, effectivePower, profile };
+    }
+  }
+  return best;
+}
+
 export function attemptBoarding(
   world: WorldState,
   ship: ShipState,
@@ -2082,30 +2285,124 @@ export function attemptBoarding(
   }
   if (!target) return false;
 
+  // Stage 1: Romance of the Three Kingdoms Champion Duel (武將單挑)
+  const shipsideOfficers = collectShipsideOfficers(ship);
+  const champion = shipsideOfficers.length > 0 ? pickTopBoardingChampion(ship) : null;
+
+  let duelResult: 'win' | 'draw' | 'loss' | undefined;
+  let duelTextI18n: LocalizedText | undefined;
+  let sectStyle: SectSkillId | undefined;
+  let champBonusDmg = 0;
+  let bonusDuelGold = 0;
+  let meleeMult = 1.0;
+  let plunderMult = 1.0;
+
+  if (champion) {
+    const champPower = champion.effectivePower;
+    let enemyPower: number;
+    if (target.kind === 'player') {
+      const enemyChamp = pickTopBoardingChampion(target);
+      enemyPower = enemyChamp ? enemyChamp.effectivePower : 48;
+    } else if (target.isBoss || target.isSeaSerpent) {
+      enemyPower = 86;
+    } else if (target.kind === 'demon') {
+      enemyPower = 75;
+    } else if (target.kind === 'pirate') {
+      enemyPower = 62;
+    } else {
+      enemyPower = 48;
+    }
+
+    sectStyle = champion.profile.sectStyle;
+    if (champPower >= enemyPower + 2) {
+      duelResult = 'win';
+      champBonusDmg = clampNumber(Math.round(26 + (champPower - enemyPower) * 0.65), 26, 52);
+      meleeMult = 1.35;
+      plunderMult = 1.4;
+      switch (champion.profile.sectStyle) {
+        case 'tiangong_volley':
+          target.burnTimer = Math.max(target.burnTimer, 4.0);
+          break;
+        case 'blacktide_fury':
+          ship.hp = Math.min(ship.maxHp, ship.hp + 18);
+          break;
+        case 'thunderbolt_blast':
+        case 'qimen_wind':
+          target.sailCrippleTimer = Math.max(target.sailCrippleTimer, 4.5);
+          break;
+        case 'wealth_aura':
+          bonusDuelGold = 30;
+          break;
+        case 'shushan_thunder':
+        case 'kagemoon_slash':
+          champBonusDmg += 16;
+          break;
+      }
+      adjustSectAffinity(ship, champion.profile.sectStyle, 3);
+      duelTextI18n = trilingual(
+        `⚔️ 武將單挑！【${champion.officer.name['zh-TW']}・武力 ${champPower}】施展${champion.profile.duelArtName['zh-TW']}大勝敵將！全軍士氣沸騰！`,
+        `⚔️ 武将单挑！【${champion.officer.name['zh-CN']}・武力 ${champPower}】施展${champion.profile.duelArtName['zh-CN']}大胜敌将！全军士气沸腾！`,
+        `⚔️ Champion Duel! [${champion.officer.name.en} · Martial ${champPower}] unleashed ${champion.profile.duelArtName.en} and crushed the enemy champion! Morale surges!`,
+      );
+    } else if (champPower <= enemyPower - 8) {
+      duelResult = 'loss';
+      meleeMult = 0.85;
+      ship.hp = Math.max(1, ship.hp - 10);
+      duelTextI18n = trilingual(
+        `⚔️ 武將單挑！【${champion.officer.name['zh-TW']}・武力 ${champPower}】迎戰敵將（武力 ${enemyPower}）惜敗負傷，全軍仍奮勇殺上敵舷！`,
+        `⚔️ 武将单挑！【${champion.officer.name['zh-CN']}・武力 ${champPower}】迎战敌将（武力 ${enemyPower}）惜败负伤，全军仍奋勇杀上敌舷！`,
+        `⚔️ Champion Duel! [${champion.officer.name.en} · Martial ${champPower}] was bested by the enemy champion (${enemyPower}), yet the crew storms aboard!`,
+      );
+    } else {
+      duelResult = 'draw';
+      meleeMult = 1.12;
+      plunderMult = 1.1;
+      duelTextI18n = trilingual(
+        `⚔️ 武將單挑！【${champion.officer.name['zh-TW']}・武力 ${champPower}】以${champion.profile.duelArtName['zh-TW']}與敵將激戰平手！眾軍趁勢衝鋒！`,
+        `⚔️ 武将单挑！【${champion.officer.name['zh-CN']}・武力 ${champPower}】以${champion.profile.duelArtName['zh-CN']}与敌将激战平手！众军趁势冲锋！`,
+        `⚔️ Champion Duel! [${champion.officer.name.en} · Martial ${champPower}] matched the enemy champion with ${champion.profile.duelArtName.en}! All hands charge!`,
+      );
+    }
+  }
+
+  // Stage 2: All-Out Deck Melee (一擁而上)
   let activeOfficerCount = OFFICER_SLOTS.filter((slot) => ship.officerDeck[slot] !== null).length;
   if (activeOfficerCount === 0 && ship.activeOfficerId) {
     activeOfficerCount = 1;
   }
 
-  const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins);
-  const officerBonuses = getCombinedOfficerBonuses(ship);
-  const base = 34 + ship.crew.length * 10 + activeOfficerCount * 8;
-  const boardingDmg = Math.round(
-    base * (1 + cabinBonuses.plunderBonus + officerBonuses.cannonDmgBonus),
+  const cabinBonuses = getCombinedCabinBonuses(
+    ship.shipCabins,
+    ship.cabinOfficers,
+    ship.officerStars,
   );
+  const officerBonuses = getCombinedOfficerBonuses(ship);
+  const base = 34 + ship.crew.length * 10 + (activeOfficerCount + shipsideOfficers.length) * 8;
+  const meleeDmg = Math.round(
+    base * (1 + cabinBonuses.plunderBonus + officerBonuses.cannonDmgBonus) * meleeMult,
+  );
+  const boardingDmg = meleeDmg + champBonusDmg;
 
-  const stolen = Math.round((20 + Math.min(45, target.maxHp * 0.12)) * plunderMultiplier(ship));
+  const stolen =
+    Math.round((20 + Math.min(45, target.maxHp * 0.12)) * plunderMultiplier(ship) * plunderMult) +
+    bonusDuelGold;
   ship.treasuryGold += stolen;
   target.sailCrippleTimer = Math.max(target.sailCrippleTimer, 2.5);
   ship.boardingCd = BOARDING_COOLDOWN;
 
   applyDirectDamage(world, ship, target, boardingDmg, callbacks);
 
-  const clashText = trilingual(
-    `⚔️ ${ship.name} 發動接舷白刃戰！重創 ${target.name} 並劫掠 ${stolen} 兩白銀！`,
-    `⚔️ ${ship.name} 发动接舷白刃战！重创 ${target.name} 并劫掠 ${stolen} 两白银！`,
-    `⚔️ ${ship.name} boarded ${target.name}! Heavy melee damage & plundered ${stolen} taels!`,
-  );
+  const clashText = champion
+    ? trilingual(
+        `🏴‍☠️ 一擁而上！${ship.name} 眾將士殺上 ${target.name} 甲板，斬獲 ${boardingDmg} 傷並劫掠 ${stolen} 兩白銀！`,
+        `🏴‍☠️ 一拥而上！${ship.name} 众将士杀上 ${target.name} 甲板，斩获 ${boardingDmg} 伤并劫掠 ${stolen} 两白银！`,
+        `🏴‍☠️ All-Out Melee! ${ship.name} swarmed ${target.name}'s deck for ${boardingDmg} dmg & plundered ${stolen} taels!`,
+      )
+    : trilingual(
+        `⚔️ ${ship.name} 發動接舷白刃戰！重創 ${target.name} 並劫掠 ${stolen} 兩白銀！`,
+        `⚔️ ${ship.name} 发动接舷白刃战！重创 ${target.name} 并劫掠 ${stolen} 两白银！`,
+        `⚔️ ${ship.name} boarded ${target.name}! Heavy melee damage & plundered ${stolen} taels!`,
+      );
   world.pendingEvents.push({
     type: 'boarding_clash',
     x: ship.x,
@@ -2118,6 +2415,9 @@ export function attemptBoarding(
     amount: stolen,
     text: clashText.en,
     textI18n: clashText,
+    ...(duelResult ? { duelResult } : {}),
+    ...(duelTextI18n ? { duelText: duelTextI18n.en, duelTextI18n } : {}),
+    ...(sectStyle ? { sectStyle } : {}),
   });
   callbacks.onCaptainStateChanged?.(ship);
   return true;
@@ -2136,10 +2436,20 @@ export function activateSectSkill(
   if (ship.skillCooldown > 0) return { ok: false, error: 'Sect skill is on cooldown.' };
 
   const officerBonuses = getCombinedOfficerBonuses(ship);
-  const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins);
-  const skillCdMult = Math.max(0.25, 1 - officerBonuses.skillCdBonus - cabinBonuses.skillCdBonus);
+  const cabinBonuses = getCombinedCabinBonuses(
+    ship.shipCabins,
+    ship.cabinOfficers,
+    ship.officerStars,
+  );
+  const sectTier = getSectAffinityTier(ship.sectAffinity[ship.sectSkill] ?? 0);
+  const skillCdMult = Math.max(
+    0.25,
+    1 - officerBonuses.skillCdBonus - cabinBonuses.skillCdBonus - sectTier.cdReduction,
+  );
   ship.skillCooldown = skill.cooldown * skillCdMult;
   const vetMult = veteranMultiplier(ship);
+  const powerMult = 1 + sectTier.powerBonus;
+  adjustSectAffinity(ship, ship.sectSkill, 2);
 
   let eventX = ship.x;
   let eventZ = ship.z;
@@ -2153,7 +2463,7 @@ export function activateSectSkill(
         eventX = target.x;
         eventZ = target.z;
         targetId = target.id;
-        totalDmg = applyDirectDamage(world, ship, target, 45 * vetMult, callbacks);
+        totalDmg = applyDirectDamage(world, ship, target, 45 * vetMult * powerMult, callbacks);
       }
       break;
     }
@@ -2163,12 +2473,12 @@ export function activateSectSkill(
         eventX = target.x;
         eventZ = target.z;
         targetId = target.id;
-        totalDmg = applyDirectDamage(world, ship, target, 55 * vetMult, callbacks);
+        totalDmg = applyDirectDamage(world, ship, target, 55 * vetMult * powerMult, callbacks);
       }
       break;
     }
     case 'qimen_wind': {
-      ship.windBuffTimer = 6.0;
+      ship.windBuffTimer = 6.0 * powerMult;
       break;
     }
     case 'kagemoon_slash': {
@@ -2178,7 +2488,7 @@ export function activateSectSkill(
         eventZ = target.z;
         targetId = target.id;
         target.speed *= 0.35;
-        totalDmg = applyDirectDamage(world, ship, target, 60 * vetMult, callbacks);
+        totalDmg = applyDirectDamage(world, ship, target, 60 * vetMult * powerMult, callbacks);
       }
       break;
     }
@@ -2189,7 +2499,7 @@ export function activateSectSkill(
         const dx = other.x - ship.x;
         const dz = other.z - ship.z;
         if (dx * dx + dz * dz <= rangeSq) {
-          totalDmg += applyDirectDamage(world, ship, other, 50 * vetMult, callbacks);
+          totalDmg += applyDirectDamage(world, ship, other, 50 * vetMult * powerMult, callbacks);
         }
       }
       break;
@@ -2197,14 +2507,14 @@ export function activateSectSkill(
     case 'blacktide_fury': {
       ship.portCooldown = 0;
       ship.starboardCooldown = 0;
-      ship.hp = Math.min(ship.maxHp, ship.hp + 28);
+      ship.hp = Math.min(ship.maxHp, ship.hp + Math.round(28 * powerMult));
       const rangeSq = 130 * 130;
       for (const other of world.ships.values()) {
         if (!other.alive || other.id === ship.id || other.inSafeHarbor) continue;
         const dx = other.x - ship.x;
         const dz = other.z - ship.z;
         if (dx * dx + dz * dz <= rangeSq) {
-          totalDmg += applyDirectDamage(world, ship, other, 32 * vetMult, callbacks);
+          totalDmg += applyDirectDamage(world, ship, other, 32 * vetMult * powerMult, callbacks);
         }
       }
       break;
@@ -2271,7 +2581,14 @@ export function applyUpgrade(
   const next = current + 1;
   if (kind === 'hull') {
     ship.hullUpgrade = next;
-    ship.maxHp = maxHpForShip(ship.shipClass, next, ship.activeFigureheadId, ship.shipCabins);
+    ship.maxHp = maxHpForShip(
+      ship.shipClass,
+      next,
+      ship.activeFigureheadId,
+      ship.shipCabins,
+      ship.cabinOfficers,
+      ship.officerStars,
+    );
     ship.hp = Math.min(ship.maxHp, ship.hp + HP_PER_HULL_LVL);
   } else if (kind === 'cannon') {
     ship.cannonUpgrade = next;
@@ -2334,13 +2651,21 @@ export function applyPortAction(
       const portInvestLv = ship.portInvestments[port.id] ?? 0;
       const isOccupier = world.portForts.get(port.id)?.occupiedByShipId === ship.id;
       const baseBuyUnit = getPortBuyPrice(port, goodId, portRep, portInvestLv);
-      const unitBuyPrice = isOccupier ? Math.max(1, Math.round(baseBuyUnit * 0.85)) : baseBuyUnit;
+      const rawBuyAffMod =
+        getAffinityTier(ship.portAffinity[port.id] ?? 0).priceMod +
+        getAffinityTier(ship.kingdomAffinity[port.kingdom] ?? 0).priceMod * 0.5;
+      const buyAffMod = isOccupier ? Math.max(0, rawBuyAffMod) : rawBuyAffMod;
+      const affBuyUnit =
+        buyAffMod !== 0 ? Math.max(1, Math.round(baseBuyUnit * (1 - buyAffMod))) : baseBuyUnit;
+      const unitBuyPrice = isOccupier ? Math.max(1, Math.round(affBuyUnit * 0.85)) : affBuyUnit;
       const total = unitBuyPrice * qty;
       if (ship.treasuryGold < total) {
         return { ok: false, error: `Need ${total} taels silver.` };
       }
       ship.treasuryGold -= total;
       ship.cargoItems[goodId] = (ship.cargoItems[goodId] ?? 0) + qty;
+      adjustPortAffinity(ship, port.id, 2);
+      adjustKingdomAffinity(ship, port.kingdom, 1);
       return {
         ok: true,
         messageI18n: trilingual(
@@ -2378,7 +2703,13 @@ export function applyPortAction(
         totalSellBonus,
         portInvestLv,
       );
-      const unitSellPrice = isOccupier ? Math.max(1, Math.round(baseSellUnit * 1.2)) : baseSellUnit;
+      const rawSellAffMod =
+        getAffinityTier(ship.portAffinity[port.id] ?? 0).priceMod +
+        getAffinityTier(ship.kingdomAffinity[port.kingdom] ?? 0).priceMod * 0.5;
+      const sellAffMod = isOccupier ? Math.max(0, rawSellAffMod) : rawSellAffMod;
+      const affSellUnit =
+        sellAffMod !== 0 ? Math.max(1, Math.round(baseSellUnit * (1 + sellAffMod))) : baseSellUnit;
+      const unitSellPrice = isOccupier ? Math.max(1, Math.round(affSellUnit * 1.2)) : affSellUnit;
       const total = unitSellPrice * sellQty;
       const renownGain = Math.floor(total / 25);
       const repGain = Math.max(1, Math.min(8, sellQty));
@@ -2389,6 +2720,8 @@ export function applyPortAction(
       else ship.cargoItems[goodId] = remaining;
       ship.notoriety += renownGain;
       ship.kingdomRep[port.kingdom] = (ship.kingdomRep[port.kingdom] ?? 0) + repGain;
+      adjustPortAffinity(ship, port.id, 2);
+      adjustKingdomAffinity(ship, port.kingdom, 1);
 
       if (ship.activeQuestId) {
         const quest = QUEST_BY_ID[ship.activeQuestId];
@@ -2425,6 +2758,7 @@ export function applyPortAction(
         return { ok: false, error: 'You already command this vessel class.' };
       }
       const nextCabins = ship.shipCabins.slice(0, newDef.cabinSlots);
+      const nextCabinOfficers = ship.cabinOfficers.slice(0, nextCabins.length);
       const nextCargoCap = cargoCapForShip(
         newDef.id,
         ship.escorts,
@@ -2432,6 +2766,7 @@ export function applyPortAction(
         ship.officerDeck,
         ship.officerStars,
         nextCabins,
+        nextCabinOfficers,
       );
       if (cargoUsedCount(ship.cargoItems) > nextCargoCap) {
         return { ok: false, error: 'Current cargo exceeds the new vessel capacity.' };
@@ -2445,6 +2780,7 @@ export function applyPortAction(
       ship.treasuryGold -= netCost;
       ship.shipClass = newDef.id;
       ship.shipCabins = nextCabins;
+      ship.cabinOfficers = nextCabinOfficers;
       ship.cargoCap = nextCargoCap;
       ship.crewCap = getShipCrewCap(ship);
       if (ship.crew.length > ship.crewCap) {
@@ -2455,6 +2791,8 @@ export function applyPortAction(
         ship.hullUpgrade,
         ship.activeFigureheadId,
         ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
       );
       ship.hp = ship.maxHp;
 
@@ -2720,8 +3058,24 @@ export function applyPortAction(
       ship.treasuryGold -= cost.silver;
       ship.demonCores -= cost.cores;
       const nextStars = curStars + 1;
+      const prevMaxHp = ship.maxHp;
       ship.officerStars[officer.id] = nextStars;
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+      );
+      const hpDelta = ship.maxHp - prevMaxHp;
+      if (hpDelta > 0) {
+        ship.hp = Math.min(ship.maxHp, ship.hp + hpDelta);
+      } else {
+        ship.hp = Math.min(ship.maxHp, ship.hp);
+      }
       ship.cargoCap = getShipCargoCapacity(ship);
+      ship.crewCap = getShipCrewCap(ship);
       callbacks.onCaptainStateChanged?.(ship);
       const multPct = Math.round(getOfficerStarMultiplier(nextStars) * 100);
       return {
@@ -2758,6 +3112,8 @@ export function applyPortAction(
         ship.hullUpgrade,
         ship.activeFigureheadId,
         ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
       );
       const hpDelta = ship.maxHp - prevMaxHp;
       if (hpDelta > 0) {
@@ -2780,7 +3136,14 @@ export function applyPortAction(
       if (!port) return { ok: false, error: 'Must be docked at a port to equip a figurehead.' };
       if (payload.figureheadId === null) {
         ship.activeFigureheadId = null;
-        ship.maxHp = maxHpForShip(ship.shipClass, ship.hullUpgrade, null, ship.shipCabins);
+        ship.maxHp = maxHpForShip(
+          ship.shipClass,
+          ship.hullUpgrade,
+          null,
+          ship.shipCabins,
+          ship.cabinOfficers,
+          ship.officerStars,
+        );
         ship.hp = Math.min(ship.hp, ship.maxHp);
         callbacks.onCaptainStateChanged?.(ship);
         return {
@@ -2804,6 +3167,8 @@ export function applyPortAction(
         ship.hullUpgrade,
         ship.activeFigureheadId,
         ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
       );
       ship.hp = Math.min(ship.hp, ship.maxHp);
       callbacks.onCaptainStateChanged?.(ship);
@@ -2840,11 +3205,16 @@ export function applyPortAction(
       ship.treasuryGold -= cabin.cost;
       const prevMaxHp = ship.maxHp;
       ship.shipCabins[targetIdx] = cabin.id;
+      while (ship.cabinOfficers.length < ship.shipCabins.length) {
+        ship.cabinOfficers.push(null);
+      }
       ship.maxHp = maxHpForShip(
         ship.shipClass,
         ship.hullUpgrade,
         ship.activeFigureheadId,
         ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
       );
       const hpDelta = ship.maxHp - prevMaxHp;
       if (hpDelta > 0) {
@@ -2864,6 +3234,97 @@ export function applyPortAction(
           `🔧 已改裝第 ${targetIdx + 1} 號船艙為【${cabin.name['zh-TW']}】（${cabin.perkLabel['zh-TW']}，花費 ${cabin.cost} 兩）`,
           `🔧 已改装第 ${targetIdx + 1} 号船舱为【${cabin.name['zh-CN']}】（${cabin.perkLabel['zh-CN']}，花费 ${cabin.cost} 两）`,
           `🔧 Refitted Cabin #${targetIdx + 1} to ${cabin.name.en} (${cabin.perkLabel.en}, ${cabin.cost} taels)`,
+        ),
+      };
+    }
+
+    case 'assign_cabin_officer': {
+      if (!port) return { ok: false, error: 'Must be docked at a port to assign cabin officers.' };
+      const slotIdx = Math.floor(payload.cabinSlotIndex ?? 0);
+      if (
+        !Number.isFinite(slotIdx) ||
+        slotIdx < 0 ||
+        slotIdx >= ship.shipCabins.length ||
+        !ship.shipCabins[slotIdx]
+      ) {
+        return { ok: false, error: 'No installed cabin in this slot.' };
+      }
+      while (ship.cabinOfficers.length < ship.shipCabins.length) {
+        ship.cabinOfficers.push(null);
+      }
+      const cabin = CABIN_DEFS[ship.shipCabins[slotIdx]];
+      const prevMaxHp = ship.maxHp;
+
+      if (payload.officerId === null || payload.officerId === undefined) {
+        ship.cabinOfficers[slotIdx] = null;
+        ship.maxHp = maxHpForShip(
+          ship.shipClass,
+          ship.hullUpgrade,
+          ship.activeFigureheadId,
+          ship.shipCabins,
+          ship.cabinOfficers,
+          ship.officerStars,
+        );
+        ship.hp = Math.min(ship.maxHp, ship.hp);
+        ship.cargoCap = getShipCargoCapacity(ship);
+        ship.crewCap = getShipCrewCap(ship);
+        if (ship.crew.length > ship.crewCap) {
+          ship.crew = ship.crew.slice(0, ship.crewCap);
+        }
+        callbacks.onCaptainStateChanged?.(ship);
+        return {
+          ok: true,
+          messageI18n: trilingual(
+            `已撤回第 ${slotIdx + 1} 號船艙【${cabin.name['zh-TW']}】的駐艙副官`,
+            `已撤回第 ${slotIdx + 1} 号船舱【${cabin.name['zh-CN']}】的驻舱副官`,
+            `Unassigned officer from Cabin #${slotIdx + 1} (${cabin.name.en})`,
+          ),
+        };
+      }
+
+      const officerId = payload.officerId;
+      const officer = OFFICER_DEFS[officerId];
+      if (!officer || !ship.recruitedOfficers.includes(officerId)) {
+        return { ok: false, error: 'You have not recruited this naval officer yet.' };
+      }
+      for (let i = 0; i < ship.cabinOfficers.length; i++) {
+        if (ship.cabinOfficers[i] === officerId) {
+          ship.cabinOfficers[i] = null;
+        }
+      }
+      ship.cabinOfficers[slotIdx] = officerId;
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+      );
+      const hpDelta = ship.maxHp - prevMaxHp;
+      if (hpDelta > 0) {
+        ship.hp = Math.min(ship.maxHp, ship.hp + hpDelta);
+      } else {
+        ship.hp = Math.min(ship.maxHp, ship.hp);
+      }
+      ship.cargoCap = getShipCargoCapacity(ship);
+      ship.crewCap = getShipCrewCap(ship);
+      if (ship.crew.length > ship.crewCap) {
+        ship.crew = ship.crew.slice(0, ship.crewCap);
+      }
+      const stars = clampNumber(
+        Math.floor(ship.officerStars[officerId] ?? 1),
+        1,
+        MAX_OFFICER_STARS,
+      );
+      const synergyPct = Math.round((0.5 + (stars - 1) * 0.15) * 100);
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `🚢 已指派【${officer.name['zh-TW']}】駐守第 ${slotIdx + 1} 號艙【${cabin.name['zh-TW']}】（艙房效能 +${synergyPct}%）`,
+          `🚢 已指派【${officer.name['zh-CN']}】驻守第 ${slotIdx + 1} 号舱【${cabin.name['zh-CN']}】（舱房效能 +${synergyPct}%）`,
+          `🚢 Stationed ${officer.name.en} in Cabin #${slotIdx + 1} (${cabin.name.en}, +${synergyPct}% room synergy)`,
         ),
       };
     }
@@ -2975,6 +3436,7 @@ export function applyPortAction(
             ship.sectSkill = skillId;
           }
           ship.notoriety += choice.rewardRenown ?? 10;
+          adjustSectAffinity(ship, skillId, 15);
 
           const event: WorldEvent = {
             type: 'sect_skill',
@@ -3130,6 +3592,11 @@ export function applyPortAction(
       ship.notoriety += quest.rewardRenown;
       const repKingdom: KingdomId = port?.kingdom ?? PORT_BY_ID[quest.originPortId]?.kingdom ?? 'republic';
       ship.kingdomRep[repKingdom] = (ship.kingdomRep[repKingdom] ?? 0) + 12;
+      const questPortId = port?.id ?? quest.originPortId;
+      if (questPortId && PORT_BY_ID[questPortId]) {
+        adjustPortAffinity(ship, questPortId, 12);
+      }
+      adjustKingdomAffinity(ship, repKingdom, 8);
       if (!ship.completedQuests.includes(quest.id)) {
         ship.completedQuests.push(quest.id);
       }
@@ -3231,6 +3698,7 @@ export function applyPortAction(
       ship.treasuryGold -= TAVERN_FEAST_COST;
       ship.hp = Math.min(ship.maxHp, ship.hp + TAVERN_FEAST_HEAL_HP);
       ship.crewFeastTimer = TAVERN_FEAST_DURATION_SEC;
+      adjustPortAffinity(ship, port.id, 5);
       return {
         ok: true,
         messageI18n: trilingual(
@@ -3268,6 +3736,8 @@ export function applyPortAction(
         ship.kingdomRep[port.kingdom] =
           (ship.kingdomRep[port.kingdom] ?? 0) + PORT_INVEST_REP_REWARD;
       }
+      adjustPortAffinity(ship, port.id, 14);
+      adjustKingdomAffinity(ship, port.kingdom, 8);
       ship.notoriety += PORT_INVEST_NOTORIETY_REWARD;
       callbacks.onCaptainStateChanged?.(ship);
 
@@ -3359,7 +3829,11 @@ export function applyPortAction(
 
       const officerBonuses = getCombinedOfficerBonuses(ship);
       const figurehead = getActiveFigurehead(ship);
-      const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins);
+      const cabinBonuses = getCombinedCabinBonuses(
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+      );
       const reloadBonus =
         officerBonuses.reloadBonus +
         (figurehead?.reloadBonus ?? 0) +
@@ -3394,6 +3868,71 @@ export function applyPortAction(
               `⚔️ 炮击【${targetPort.name['zh-CN']}】要塞造成 ${siegeDmg} 伤害！（剩余防御 ${Math.round(fort.fortHp)}/${fort.maxFortHp}）`,
               `⚔️ Bombarded ${targetPort.name.en} fort for ${siegeDmg} DMG! (Fort HP ${Math.round(fort.fortHp)}/${fort.maxFortHp})`,
             ),
+      };
+    }
+
+    case 'donate_port': {
+      if (!port) {
+        return { ok: false, error: 'Must be docked at a port to make a diplomatic donation.' };
+      }
+      if (ship.treasuryGold < PORT_DONATE_COST) {
+        return { ok: false, error: `Need ${PORT_DONATE_COST} taels silver.` };
+      }
+      ship.treasuryGold -= PORT_DONATE_COST;
+      const newPortAff = adjustPortAffinity(ship, port.id, 18);
+      const newKingdomAff = adjustKingdomAffinity(ship, port.kingdom, 8);
+      const wasHostile = (ship.hostilePorts[port.id] ?? 0) > 0;
+      delete ship.hostilePorts[port.id];
+      callbacks.onCaptainStateChanged?.(ship);
+
+      const portTier = getAffinityTier(newPortAff);
+      const kName = KINGDOM_NAMES[port.kingdom];
+      const peaceTw = wasHostile ? '並解除敵對通緝！' : '';
+      const peaceCn = wasHostile ? '并解除敌对通缉！' : '';
+      const peaceEn = wasHostile ? ' & cleared port hostility!' : '';
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `🕊️ 捐銀 ${PORT_DONATE_COST} 兩賑濟【${port.name['zh-TW']}】！港埠友好度 +18（${newPortAff}・${portTier.label['zh-TW']}）、${kName['zh-TW']}友好度 +8（${newKingdomAff}）${peaceTw}`,
+          `🕊️ 捐银 ${PORT_DONATE_COST} 两赈济【${port.name['zh-CN']}】！港埠友好度 +18（${newPortAff}・${portTier.label['zh-CN']}）、${kName['zh-CN']}友好度 +8（${newKingdomAff}）${peaceCn}`,
+          `🕊️ Donated ${PORT_DONATE_COST} taels to ${port.name.en}! Port Affinity +18 (${newPortAff}, ${portTier.label.en}), ${kName.en} Affinity +8 (${newKingdomAff})${peaceEn}`,
+        ),
+      };
+    }
+
+    case 'donate_sect': {
+      if (!port) {
+        return { ok: false, error: 'Must be docked at a port to offer sect tribute.' };
+      }
+      let skillId: SectSkillId | undefined = payload.skillId;
+      if (!skillId) {
+        for (const b of port.buildings) {
+          const found = b.choices.find((c) => c.effect === 'learn_skill' && c.skillId);
+          if (found?.skillId) {
+            skillId = found.skillId;
+            break;
+          }
+        }
+      }
+      const skill = skillId ? SECT_SKILLS[skillId] : undefined;
+      if (!skillId || !skill) {
+        return { ok: false, error: 'Unknown sect skill.' };
+      }
+      if (ship.treasuryGold < SECT_DONATE_COST) {
+        return { ok: false, error: `Need ${SECT_DONATE_COST} taels silver.` };
+      }
+      ship.treasuryGold -= SECT_DONATE_COST;
+      const newSectAff = adjustSectAffinity(ship, skillId, 20);
+      callbacks.onCaptainStateChanged?.(ship);
+
+      const sectTier = getSectAffinityTier(newSectAff);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `⛩️ 敬獻 ${SECT_DONATE_COST} 兩香火銀予【${skill.sectName['zh-TW']}】！門派友好度 +20（${newSectAff}・${sectTier.label['zh-TW']}）`,
+          `⛩️ 敬献 ${SECT_DONATE_COST} 两香火银予【${skill.sectName['zh-CN']}】！门派友好度 +20（${newSectAff}・${sectTier.label['zh-CN']}）`,
+          `⛩️ Offered ${SECT_DONATE_COST} taels tribute to ${skill.sectName.en}! Sect Affinity +20 (${newSectAff}, ${sectTier.label.en})`,
+        ),
       };
     }
 
@@ -3742,7 +4281,11 @@ export function stepSimulation(
     }
 
     const activeFigurehead = getActiveFigurehead(ship);
-    const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins);
+    const cabinBonuses = getCombinedCabinBonuses(
+      ship.shipCabins,
+      ship.cabinOfficers,
+      ship.officerStars,
+    );
     const totalRegenPerSec = (activeFigurehead?.regenPerSec ?? 0) + cabinBonuses.regenPerSec;
     if (totalRegenPerSec > 0 && ship.alive && ship.hp < ship.maxHp && ship.burnTimer <= 0) {
       ship.hp = Math.min(ship.maxHp, ship.hp + totalRegenPerSec * clampedDt);
@@ -4431,7 +4974,10 @@ export function stepSimulation(
       // 1) Hostile Shore Fire: fire at any alive ship hostile to this port within PORT_BATTERY_RANGE
       for (const s of world.ships.values()) {
         if (!s.alive) continue;
-        if ((s.hostilePorts[port.id] ?? 0) <= 0) continue;
+        if (fort.occupiedByShipId === s.id) continue;
+        const isHostile =
+          (s.hostilePorts[port.id] ?? 0) > 0 || (s.portAffinity[port.id] ?? 0) <= -35;
+        if (!isHostile) continue;
         const dx = s.x - port.x;
         const dz = s.z - port.z;
         const dSq = dx * dx + dz * dz;
@@ -4564,6 +5110,8 @@ export function stepSimulation(
           const bypassSafeHarbor = Boolean(
             p.fromPortId &&
               ((ship.hostilePorts[p.fromPortId] ?? 0) > 0 ||
+                ((ship.portAffinity[p.fromPortId] ?? 0) <= -35 &&
+                  world.portForts.get(p.fromPortId)?.occupiedByShipId !== ship.id) ||
                 ship.kind === 'pirate' ||
                 ship.kind === 'demon'),
           );
@@ -4665,6 +5213,7 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       ownedFigureheads: [...s.ownedFigureheads],
       activeFigureheadId: s.activeFigureheadId,
       shipCabins: [...s.shipCabins],
+      cabinOfficers: [...s.cabinOfficers],
       sectSkill: s.sectSkill,
       learnedSkills: [...s.learnedSkills],
       skillCooldown: Math.round(s.skillCooldown * 100) / 100,
@@ -4703,6 +5252,9 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       escorts: [...s.escorts],
       formation: s.formation,
       kingdomRep: { ...s.kingdomRep },
+      portAffinity: { ...s.portAffinity },
+      sectAffinity: { ...s.sectAffinity },
+      kingdomAffinity: { ...s.kingdomAffinity },
       storyProgress: { ...s.storyProgress },
       portInvestments: { ...s.portInvestments },
       activeTreasureMap: s.activeTreasureMap ? { ...s.activeTreasureMap } : null,

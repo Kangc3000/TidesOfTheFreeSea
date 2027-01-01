@@ -6454,4 +6454,604 @@ kbd {
   }
 }
 
+/* ==========================================================================
+   Phase 25 (v2.5): Kingdom, Port & 7-Sect Affinity Cards
+   ========================================================================== */
 
+/* Compact Frosted Diplomacy & Port Support Card inside #port-panel-town */
+#port-panel-town .affinity-card,
+.affinity-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  padding: 12px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: linear-gradient(
+    145deg,
+    rgba(13, 34, 54, 0.86) 0%,
+    rgba(7, 20, 35, 0.92) 58%,
+    rgba(5, 14, 25, 0.96) 100%
+  );
+  border: 1.5px solid rgba(200, 159, 84, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(230, 200, 122, 0.2);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.affinity-card.is-hostile {
+  border-color: rgba(239, 68, 68, 0.72);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.4),
+    0 0 16px rgba(239, 68, 68, 0.16),
+    inset 0 1px 0 rgba(254, 202, 202, 0.18);
+}
+
+.affinity-card.is-allied {
+  border-color: rgba(52, 211, 153, 0.72);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.38),
+    0 0 16px rgba(52, 211, 153, 0.16),
+    inset 0 1px 0 rgba(167, 243, 208, 0.22);
+}
+
+.affinity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid rgba(200, 159, 84, 0.24);
+}
+
+.affinity-head h3,
+.affinity-head h4,
+.affinity-title {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--brass-bright);
+  margin: 0;
+}
+
+.affinity-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.affinity-meters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.affinity-meter-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(4, 13, 24, 0.68);
+  border: 1px solid rgba(200, 159, 84, 0.24);
+}
+
+.affinity-meter-head,
+.affinity-meter-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.affinity-meter-label {
+  font-weight: 700;
+  color: var(--parchment);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.affinity-meter-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--brass-bright);
+  white-space: nowrap;
+}
+
+.affinity-bar {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(3, 10, 18, 0.88);
+  border: 1px solid rgba(200, 159, 84, 0.36);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.affinity-bar > span,
+.affinity-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #9a6b22, #e6c87a);
+  box-shadow: 0 0 8px rgba(230, 200, 122, 0.28);
+  transition: width 200ms ease-out, background 200ms ease, box-shadow 200ms ease;
+}
+
+/* Hostile (Crimson), Neutral (Brass), Allied (Emerald) Meter States */
+.affinity-meter-row.is-hostile .affinity-meter-val,
+.affinity-bar.is-hostile ~ .affinity-meter-val,
+.affinity-tier-badge.is-hostile {
+  color: #fecaca;
+}
+
+.affinity-meter-row.is-hostile .affinity-bar > span,
+.affinity-meter-row.is-hostile .affinity-bar-fill,
+.affinity-bar.is-hostile > span,
+.affinity-bar.is-hostile .affinity-bar-fill,
+.affinity-bar-fill.is-hostile,
+.affinity-bar-fill.hostile {
+  background: linear-gradient(90deg, #991b1b, #ef4444 65%, #f87171);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.42);
+}
+
+.affinity-meter-row.is-neutral .affinity-meter-val,
+.affinity-tier-badge.is-neutral {
+  color: #fde68a;
+}
+
+.affinity-meter-row.is-neutral .affinity-bar > span,
+.affinity-meter-row.is-neutral .affinity-bar-fill,
+.affinity-bar.is-neutral > span,
+.affinity-bar.is-neutral .affinity-bar-fill,
+.affinity-bar-fill.is-neutral,
+.affinity-bar-fill.neutral {
+  background: linear-gradient(90deg, #a16207, #d4a853 60%, #fde047);
+  box-shadow: 0 0 10px rgba(230, 200, 122, 0.34);
+}
+
+.affinity-meter-row.is-allied .affinity-meter-val,
+.affinity-meter-row.is-friendly .affinity-meter-val,
+.affinity-tier-badge.is-allied,
+.affinity-tier-badge.is-friendly {
+  color: #a7f3d0;
+}
+
+.affinity-meter-row.is-allied .affinity-bar > span,
+.affinity-meter-row.is-allied .affinity-bar-fill,
+.affinity-meter-row.is-friendly .affinity-bar > span,
+.affinity-meter-row.is-friendly .affinity-bar-fill,
+.affinity-bar.is-allied > span,
+.affinity-bar.is-allied .affinity-bar-fill,
+.affinity-bar.is-friendly > span,
+.affinity-bar.is-friendly .affinity-bar-fill,
+.affinity-bar-fill.is-allied,
+.affinity-bar-fill.allied,
+.affinity-bar-fill.is-friendly,
+.affinity-bar-fill.friendly {
+  background: linear-gradient(90deg, #059669, #10b981 55%, #34d399);
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.42);
+}
+
+.affinity-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  background: rgba(12, 32, 52, 0.85);
+  border: 1px solid rgba(200, 159, 84, 0.48);
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+.affinity-tier-badge.is-hostile {
+  background: rgba(127, 29, 29, 0.55);
+  border-color: rgba(248, 113, 113, 0.72);
+}
+
+.affinity-tier-badge.is-allied,
+.affinity-tier-badge.is-friendly {
+  background: rgba(6, 78, 59, 0.58);
+  border-color: rgba(52, 211, 153, 0.72);
+}
+
+.affinity-donate-btn,
+.affinity-card .btn-affinity {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(247, 223, 157, 0.78);
+  background: linear-gradient(180deg, rgba(224, 186, 98, 0.94), rgba(166, 114, 34, 0.96));
+  color: #191004;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 3px 12px rgba(200, 159, 84, 0.25), inset 0 1px 0 rgba(255, 249, 224, 0.45);
+  transition: filter 130ms ease, transform 90ms ease, box-shadow 130ms ease;
+}
+
+.affinity-donate-btn:hover:not(:disabled),
+.affinity-card .btn-affinity:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: 0 5px 16px rgba(230, 200, 122, 0.4), inset 0 1px 0 rgba(255, 251, 235, 0.58);
+}
+
+.affinity-donate-btn:active:not(:disabled),
+.affinity-card .btn-affinity:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.affinity-donate-btn:disabled,
+.affinity-card .btn-affinity:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* Seven Sects Affinity Strip & Rows inside Port Modal Sect / Town Panel */
+.sect-affinity-strip {
+  background: linear-gradient(
+    155deg,
+    rgba(12, 30, 50, 0.84) 0%,
+    rgba(6, 18, 32, 0.92) 62%,
+    rgba(5, 13, 24, 0.96) 100%
+  );
+  border: 1px solid var(--brass-line);
+  border-radius: 13px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(230, 200, 122, 0.16);
+}
+
+.sect-affinity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(200, 159, 84, 0.24);
+}
+
+.sect-affinity-head h3,
+.sect-affinity-head h4,
+.sect-affinity-title {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--brass-bright);
+  margin: 0;
+}
+
+.sect-perk-hint {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--parchment-muted);
+  margin: 0;
+}
+
+.sect-affinity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sect-affinity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(5, 16, 28, 0.78);
+  border: 1px solid rgba(200, 159, 84, 0.28);
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.sect-affinity-row:hover {
+  border-color: rgba(230, 200, 122, 0.62);
+  background: rgba(11, 29, 48, 0.86);
+}
+
+.sect-affinity-row.is-active,
+.sect-affinity-row.is-current {
+  border-color: rgba(251, 191, 36, 0.72);
+  background: linear-gradient(135deg, rgba(116, 78, 22, 0.28), rgba(9, 25, 42, 0.9));
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.16);
+}
+
+.sect-affinity-row.is-allied,
+.sect-affinity-row.is-maxed {
+  border-color: rgba(52, 211, 153, 0.64);
+}
+
+.sect-affinity-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 112px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff6e3;
+}
+
+.sect-affinity-progress {
+  flex: 1 1 120px;
+  min-width: 90px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sect-affinity-bar {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(3, 10, 18, 0.88);
+  border: 1px solid rgba(200, 159, 84, 0.34);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.sect-affinity-bar > span,
+.sect-affinity-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b45309, #e6c87a 55%, #34d399);
+  transition: width 200ms ease-out, background 200ms ease;
+}
+
+.sect-affinity-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.sect-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #fde68a;
+  background: rgba(200, 159, 84, 0.16);
+  border: 1px solid rgba(230, 200, 122, 0.52);
+  white-space: nowrap;
+}
+
+.sect-tier-badge.is-allied,
+.sect-tier-badge.is-honored,
+.sect-tier-badge.is-maxed {
+  color: #d1fae5;
+  background: rgba(16, 86, 62, 0.55);
+  border-color: rgba(52, 211, 153, 0.72);
+}
+
+.sect-tier-badge.is-hostile {
+  color: #fecaca;
+  background: rgba(127, 29, 29, 0.55);
+  border-color: rgba(248, 113, 113, 0.72);
+}
+
+.sect-donate-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(230, 200, 122, 0.65);
+  background: linear-gradient(180deg, rgba(168, 46, 36, 0.9), rgba(102, 26, 20, 0.94));
+  color: #fff6e6;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(200, 62, 50, 0.25), inset 0 1px 0 rgba(254, 240, 192, 0.26);
+  transition: filter 130ms ease, transform 90ms ease, box-shadow 130ms ease;
+}
+
+.sect-donate-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+  border-color: var(--brass-bright);
+  box-shadow: 0 4px 14px rgba(226, 87, 74, 0.38), inset 0 1px 0 rgba(254, 243, 199, 0.38);
+}
+
+.sect-donate-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.sect-donate-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+@media (max-width: 768px) {
+  .affinity-card,
+  .sect-affinity-strip {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .affinity-meters {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .affinity-donate-btn,
+  .affinity-card .btn-affinity {
+    width: 100%;
+  }
+
+  .sect-affinity-row {
+    padding: 8px 10px;
+    gap: 6px 10px;
+  }
+
+  .sect-affinity-meta {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* ==========================================================================
+   Phase 26 (v2.6): Shipyard Cabin NPC Select, Synergy Pill & Martial Badge
+   ========================================================================== */
+
+.cabin-slot-card .cabin-officer-select,
+.cabin-officer-select {
+  width: 100%;
+  min-width: 0;
+  margin-top: 4px;
+  padding: 5px 26px 5px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(200, 159, 84, 0.54);
+  background-color: rgba(4, 13, 24, 0.9);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23e6c87a' d='M1.41.59 6 5.17 10.59.59 12 2 6 8 0 2z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 10px 6px;
+  color: var(--parchment);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.48),
+    0 1px 0 rgba(230, 200, 122, 0.12);
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.cabin-slot-card .cabin-officer-select:hover:not(:disabled),
+.cabin-officer-select:hover:not(:disabled) {
+  border-color: var(--brass-bright);
+  background-color: rgba(8, 24, 40, 0.95);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.42),
+    0 0 10px rgba(230, 200, 122, 0.2);
+}
+
+.cabin-slot-card .cabin-officer-select:focus-visible,
+.cabin-officer-select:focus-visible {
+  outline: 2px solid var(--brass-bright);
+  outline-offset: 1px;
+  border-color: var(--brass-bright);
+  box-shadow: 0 0 12px rgba(230, 200, 122, 0.32);
+}
+
+.cabin-slot-card .cabin-officer-select:disabled,
+.cabin-officer-select:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.cabin-officer-select option {
+  background-color: #071422;
+  color: var(--parchment);
+}
+
+.cabin-synergy-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: #ecfdf5;
+  background: linear-gradient(
+    135deg,
+    rgba(16, 124, 90, 0.82) 0%,
+    rgba(168, 114, 20, 0.72) 100%
+  );
+  border: 1px solid rgba(110, 231, 183, 0.78);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    0 0 12px rgba(52, 211, 153, 0.28),
+    0 0 6px rgba(251, 191, 36, 0.22),
+    inset 0 1px 0 rgba(236, 253, 245, 0.36);
+}
+
+.officer-martial-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: #fef3c7;
+  background: linear-gradient(
+    135deg,
+    rgba(176, 30, 34, 0.88) 0%,
+    rgba(154, 86, 16, 0.82) 100%
+  );
+  border: 1px solid rgba(251, 191, 36, 0.78);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.58);
+  box-shadow:
+    0 0 10px rgba(226, 87, 74, 0.28),
+    0 0 5px rgba(251, 191, 36, 0.18),
+    inset 0 1px 0 rgba(254, 240, 138, 0.3);
+}
+
+.officer-card.is-locked .officer-martial-badge {
+  opacity: 0.86;
+}

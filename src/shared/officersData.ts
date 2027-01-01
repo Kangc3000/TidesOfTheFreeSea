@@ -1,4 +1,4 @@
-import type { OfficerDef } from './types';
+import type { LocalizedText, OfficerDef, OfficerMartialProfile, SectSkillId } from './types';
 
 // ---------------------------------------------------------------------------
 // 《萬洋六十名將錄》 — 60 Recruitable Fantatopia Naval Officers
@@ -1694,3 +1694,106 @@ export const OFFICER_LIST: OfficerDef[] = [
 export const OFFICER_DEFS: Record<string, OfficerDef> = Object.fromEntries(
   OFFICER_LIST.map((o) => [o.id, o]),
 );
+
+// ---------------------------------------------------------------------------
+// 《門派船舷近戰絕學》 — 7 Iconic Fantatopia Close-Quarters Sect Duel Arts
+// ---------------------------------------------------------------------------
+
+export const SECT_DUEL_ARTS: Record<SectSkillId, LocalizedText> = {
+  shushan_thunder: {
+    'zh-TW': '《蜀山・九霄劍雨》',
+    'zh-CN': '《蜀山・九霄剑雨》',
+    en: 'Mount Shu: Nine-Heavens Sword Rain',
+  },
+  kagemoon_slash: {
+    'zh-TW': '《影月・居合一閃》',
+    'zh-CN': '《影月・居合一闪》',
+    en: 'Kagemoon: Iai Flash-Draw',
+  },
+  tiangong_volley: {
+    'zh-TW': '《天工・霹靂掌雷》',
+    'zh-CN': '《天工・霹雳掌雷》',
+    en: 'Tiangong: Thunderbolt Palm',
+  },
+  wealth_aura: {
+    'zh-TW': '《錢能通神・金鐘破財掌》',
+    'zh-CN': '《钱能通神・金钟破财掌》',
+    en: 'Coin-Transcendent: Golden Bell Palm',
+  },
+  qimen_wind: {
+    'zh-TW': '《奇門・八卦困龍鎖》',
+    'zh-CN': '《奇门・八卦困龙锁》',
+    en: 'Qimen: Eight-Trigram Dragon Lock',
+  },
+  blacktide_fury: {
+    'zh-TW': '《黑潮・雙刀血煞斬》',
+    'zh-CN': '《黑潮・双刀血煞斩》',
+    en: 'Blacktide: Twin-Blade Blood Cleave',
+  },
+  thunderbolt_blast: {
+    'zh-TW': '《靖北・玄冰裂甲勁》',
+    'zh-CN': '《靖北・玄冰裂甲劲》',
+    en: 'Jingbei: Boreal Armor-Rending Force',
+  },
+};
+
+export function getOfficerMartialProfile(officer: OfficerDef): OfficerMartialProfile {
+  const baseByRarity: Record<OfficerDef['rarity'], number> = {
+    regular: 44,
+    rare: 60,
+    super: 76,
+    legendary: 88,
+  };
+  let power = baseByRarity[officer.rarity];
+  const hasCombat = Boolean(officer.cannonDmgBonus || officer.bossDmgBonus || officer.dmgReduction);
+  const hasTactical = Boolean(officer.plunderBonus || officer.skillCdBonus);
+  const hasTrade = Boolean(officer.tradeSellBonus || officer.holdBonus);
+
+  if (hasCombat) power += 10;
+  if (hasTactical) power += 4;
+  if (hasTrade && !hasCombat && !hasTactical) power -= 4;
+
+  let hash = 0;
+  for (let i = 0; i < officer.id.length; i++) {
+    hash = (hash * 31 + officer.id.charCodeAt(i)) % 7;
+  }
+  const martialPower = Math.max(38, Math.min(98, power + hash));
+
+  const titleRole = `${officer.title['zh-TW']}${officer.role['zh-TW']}`;
+  const isQimenArchetype =
+    titleRole.includes('奇門') || titleRole.includes('文聖') || titleRole.includes('星象');
+
+  let sectStyle: SectSkillId;
+  switch (officer.kingdom) {
+    case 'republic':
+      sectStyle =
+        isQimenArchetype || (officer.skillCdBonus && !officer.tradeSellBonus)
+          ? 'qimen_wind'
+          : 'wealth_aura';
+      break;
+    case 'shuntian':
+      sectStyle =
+        isQimenArchetype || (officer.skillCdBonus && !officer.cannonDmgBonus)
+          ? 'qimen_wind'
+          : 'shushan_thunder';
+      break;
+    case 'moonrise':
+      sectStyle = 'kagemoon_slash';
+      break;
+    case 'changfeng':
+      sectStyle = isQimenArchetype ? 'qimen_wind' : 'tiangong_volley';
+      break;
+    case 'coalition':
+      sectStyle = 'thunderbolt_blast';
+      break;
+    case 'outlaw':
+      sectStyle = 'blacktide_fury';
+      break;
+  }
+
+  return {
+    martialPower,
+    sectStyle,
+    duelArtName: SECT_DUEL_ARTS[sectStyle],
+  };
+}

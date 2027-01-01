@@ -43,6 +43,7 @@ import {
   CREW_DEFS,
   ESCORT_DEFS,
   FIGUREHEAD_DEFS,
+  KINGDOM_NAMES,
   MAX_ESCORTS,
   OFFICER_DEFS,
   PORTS,
@@ -223,6 +224,24 @@ function sanitizeShipCabins(raw: unknown, shipClass: ShipClassId): CabinId[] {
   return raw.filter(isCabinId).slice(0, maxSlots);
 }
 
+function sanitizeCabinOfficers(
+  raw: unknown,
+  shipCabins: CabinId[],
+  recruitedOfficers: OfficerId[],
+): (OfficerId | null)[] {
+  const recruitedSet = new Set(recruitedOfficers.filter(isOfficerId));
+  const used = new Set<OfficerId>();
+  const src = Array.isArray(raw) ? raw : [];
+  return shipCabins.map((_, idx) => {
+    const candidate = src[idx];
+    if (isOfficerId(candidate) && recruitedSet.has(candidate) && !used.has(candidate)) {
+      used.add(candidate);
+      return candidate;
+    }
+    return null;
+  });
+}
+
 function sanitizePortInvestments(raw: unknown): Record<string, number> {
   const result: Record<string, number> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -237,6 +256,77 @@ function sanitizePortInvestments(raw: unknown): Record<string, number> {
     if (level > 0) {
       result[portId] = level;
     }
+  }
+  return result;
+}
+
+function sanitizePortAffinity(raw: unknown): Record<string, number> {
+  const result: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return result;
+  }
+  for (const [portId, rawVal] of Object.entries(raw as Record<string, unknown>)) {
+    if (!Object.prototype.hasOwnProperty.call(PORT_BY_ID, portId)) continue;
+    if (typeof rawVal !== 'number' && typeof rawVal !== 'string') continue;
+    if (typeof rawVal === 'string' && rawVal.trim() === '') continue;
+    const num = Number(rawVal);
+    if (!Number.isFinite(num)) continue;
+    const val = clampNumber(Math.trunc(num), -100, 100);
+    if (val !== 0) {
+      result[portId] = val;
+    }
+  }
+  return result;
+}
+
+function createDefaultKingdomAffinity(): Record<KingdomId, number> {
+  const result = {} as Record<KingdomId, number>;
+  for (const k of Object.keys(KINGDOM_NAMES) as KingdomId[]) {
+    result[k] = 0;
+  }
+  return result;
+}
+
+function sanitizeKingdomAffinity(raw: unknown): Record<KingdomId, number> {
+  const result = createDefaultKingdomAffinity();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return result;
+  }
+  const src = raw as Record<string, unknown>;
+  for (const k of Object.keys(KINGDOM_NAMES) as KingdomId[]) {
+    const rawVal = src[k];
+    if (typeof rawVal !== 'number' && typeof rawVal !== 'string') continue;
+    if (typeof rawVal === 'string' && rawVal.trim() === '') continue;
+    const num = Number(rawVal);
+    if (!Number.isFinite(num)) continue;
+    const val = clampNumber(Math.trunc(num), -100, 100);
+    result[k] = val === 0 ? 0 : val;
+  }
+  return result;
+}
+
+function createDefaultSectAffinity(): Record<SectSkillId, number> {
+  const result = {} as Record<SectSkillId, number>;
+  for (const s of Object.keys(SECT_SKILLS) as SectSkillId[]) {
+    result[s] = 0;
+  }
+  return result;
+}
+
+function sanitizeSectAffinity(raw: unknown): Record<SectSkillId, number> {
+  const result = createDefaultSectAffinity();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return result;
+  }
+  const src = raw as Record<string, unknown>;
+  for (const s of Object.keys(SECT_SKILLS) as SectSkillId[]) {
+    const rawVal = src[s];
+    if (typeof rawVal !== 'number' && typeof rawVal !== 'string') continue;
+    if (typeof rawVal === 'string' && rawVal.trim() === '') continue;
+    const num = Number(rawVal);
+    if (!Number.isFinite(num)) continue;
+    const val = clampNumber(Math.trunc(num), 0, 100);
+    result[s] = val === 0 ? 0 : val;
   }
   return result;
 }
@@ -303,7 +393,11 @@ async function loadOrCreateCaptainDoc(
       ownedFigureheads: [],
       activeFigureheadId: null,
       shipCabins: [],
+      cabinOfficers: [],
       portInvestments: {},
+      portAffinity: {},
+      kingdomAffinity: createDefaultKingdomAffinity(),
+      sectAffinity: createDefaultSectAffinity(),
     };
   }
   const d = snap.data() ?? {};
@@ -314,7 +408,11 @@ async function loadOrCreateCaptainDoc(
   const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
   const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
   const shipCabins = Array.isArray(d.shipCabins) ? d.shipCabins.filter(isCabinId) : [];
+  const cabinOfficers = sanitizeCabinOfficers(d.cabinOfficers, shipCabins, recruitedOfficers);
   const portInvestments = sanitizePortInvestments(d.portInvestments);
+  const portAffinity = sanitizePortAffinity(d.portAffinity);
+  const kingdomAffinity = sanitizeKingdomAffinity(d.kingdomAffinity);
+  const sectAffinity = sanitizeSectAffinity(d.sectAffinity);
   return {
     uid,
     captainName: String(d.captainName ?? fallbackName).slice(0, 32),
@@ -332,7 +430,11 @@ async function loadOrCreateCaptainDoc(
     ownedFigureheads,
     activeFigureheadId,
     shipCabins,
+    cabinOfficers,
     portInvestments,
+    portAffinity,
+    kingdomAffinity,
+    sectAffinity,
   };
 }
 
@@ -348,10 +450,14 @@ function defaultExtendedSave(): CaptainExtendedSave {
     ownedFigureheads: [],
     activeFigureheadId: null,
     shipCabins: [],
+    cabinOfficers: [],
     escorts: [],
     kingdomRep: createDefaultKingdomRep(),
     storyProgress: {},
     portInvestments: {},
+    portAffinity: {},
+    kingdomAffinity: createDefaultKingdomAffinity(),
+    sectAffinity: createDefaultSectAffinity(),
     sectSkill: null,
     learnedSkills: [],
     discoveries: [],
@@ -402,6 +508,7 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
   const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
   const officerDeck = sanitizeOfficerDeck(d.officerDeck, recruitedOfficers, activeOfficerId);
   const officerStars = sanitizeOfficerStars(d.officerStars, recruitedOfficers);
+  const cabinOfficers = sanitizeCabinOfficers(d.cabinOfficers, shipCabins, recruitedOfficers);
   const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
   const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
 
@@ -479,6 +586,9 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
   }
 
   const portInvestments = sanitizePortInvestments(d.portInvestments);
+  const portAffinity = sanitizePortAffinity(d.portAffinity);
+  const kingdomAffinity = sanitizeKingdomAffinity(d.kingdomAffinity);
+  const sectAffinity = sanitizeSectAffinity(d.sectAffinity);
 
   const rawCores = Math.floor(Number(d.demonCores ?? 0));
   const demonCores = Number.isFinite(rawCores) && rawCores > 0 ? rawCores : 0;
@@ -494,10 +604,14 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
     ownedFigureheads,
     activeFigureheadId,
     shipCabins,
+    cabinOfficers,
     escorts,
     kingdomRep,
     storyProgress,
     portInvestments,
+    portAffinity,
+    kingdomAffinity,
+    sectAffinity,
     sectSkill,
     learnedSkills,
     discoveries,
@@ -517,7 +631,11 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
     const ownedFigureheads = sanitizeOwnedFigureheads(ship.ownedFigureheads);
     const activeFigureheadId = sanitizeActiveFigureheadId(ship.activeFigureheadId, ownedFigureheads);
     const shipCabins = sanitizeShipCabins(ship.shipCabins, ship.shipClass);
+    const cabinOfficers = sanitizeCabinOfficers(ship.cabinOfficers, shipCabins, recruitedOfficers);
     const portInvestments = sanitizePortInvestments(ship.portInvestments);
+    const portAffinity = sanitizePortAffinity(ship.portAffinity);
+    const kingdomAffinity = sanitizeKingdomAffinity(ship.kingdomAffinity);
+    const sectAffinity = sanitizeSectAffinity(ship.sectAffinity);
     const completedQuests = sanitizeCompletedQuests(ship.completedQuests);
     const payload: CaptainExtendedSave = {
       shipClass: ship.shipClass,
@@ -530,10 +648,14 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
       ownedFigureheads,
       activeFigureheadId,
       shipCabins,
+      cabinOfficers,
       escorts: [...ship.escorts],
       kingdomRep: { ...ship.kingdomRep },
       storyProgress: { ...ship.storyProgress },
       portInvestments,
+      portAffinity,
+      kingdomAffinity,
+      sectAffinity,
       sectSkill: ship.sectSkill,
       learnedSkills: [...ship.learnedSkills],
       discoveries: [...ship.discoveries],
@@ -565,6 +687,7 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
   const ownedFigureheads = sanitizeOwnedFigureheads(ext.ownedFigureheads);
   const activeFigureheadId = sanitizeActiveFigureheadId(ext.activeFigureheadId, ownedFigureheads);
   const shipCabins = sanitizeShipCabins(ext.shipCabins, cls);
+  const cabinOfficers = sanitizeCabinOfficers(ext.cabinOfficers, shipCabins, recruitedOfficers);
   const escorts: EscortKind[] = Array.isArray(ext.escorts)
     ? ext.escorts
         .filter((e): e is EscortKind => e === 'trade_escort' || e === 'war_escort')
@@ -591,12 +714,18 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
     }
   }
   const portInvestments = sanitizePortInvestments(ext.portInvestments);
+  const portAffinity = sanitizePortAffinity(ext.portAffinity);
+  const kingdomAffinity = sanitizeKingdomAffinity(ext.kingdomAffinity);
+  const sectAffinity = sanitizeSectAffinity(ext.sectAffinity);
   ship.shipClass = cls;
   ship.escorts = escorts;
   ship.escortCooldowns = escorts.map(() => 0);
   ship.kingdomRep = kingdomRep;
   ship.storyProgress = storyProgress;
   ship.portInvestments = portInvestments;
+  ship.portAffinity = portAffinity;
+  ship.kingdomAffinity = kingdomAffinity;
+  ship.sectAffinity = sectAffinity;
   ship.recruitedOfficers = recruitedOfficers;
   ship.officerDeck = officerDeck;
   ship.activeOfficerId =
@@ -605,6 +734,7 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
   ship.ownedFigureheads = ownedFigureheads;
   ship.activeFigureheadId = activeFigureheadId;
   ship.shipCabins = shipCabins;
+  ship.cabinOfficers = cabinOfficers;
   ship.cargoCap = getShipCargoCapacity(ship);
   ship.crewCap = getShipCrewCap(ship);
   ship.cargoItems = { ...ext.cargoItems };
@@ -705,7 +835,11 @@ app.post('/api/captain/sync', async (req, res) => {
         ownedFigureheads: ext.ownedFigureheads ?? [],
         activeFigureheadId: ext.activeFigureheadId ?? null,
         shipCabins: ext.shipCabins ?? [],
+        cabinOfficers: ext.cabinOfficers ?? [],
         portInvestments: ext.portInvestments ?? {},
+        portAffinity: ext.portAffinity ?? {},
+        kingdomAffinity: ext.kingdomAffinity ?? createDefaultKingdomAffinity(),
+        sectAffinity: ext.sectAffinity ?? createDefaultSectAffinity(),
       },
       extended: ext,
     });
@@ -844,7 +978,15 @@ wss.on('connection', (ws) => {
           ? (msg.shipClass as ShipClassId)
           : 'skiff';
       const joinCabins = sanitizeShipCabins(msg.shipCabins, joinShipClass);
+      const joinCabinOfficers = sanitizeCabinOfficers(
+        msg.cabinOfficers,
+        joinCabins,
+        joinOfficers
+      );
       const joinPortInvestments = sanitizePortInvestments(msg.portInvestments);
+      const joinPortAffinity = sanitizePortAffinity(msg.portAffinity);
+      const joinKingdomAffinity = sanitizeKingdomAffinity(msg.kingdomAffinity);
+      const joinSectAffinity = sanitizeSectAffinity(msg.sectAffinity);
       const joinCompletedQuests = sanitizeCompletedQuests(msg.completedQuests);
       const existingId = shipIdBySocket.get(ws);
       if (existingId && world.ships.has(existingId)) {
@@ -889,7 +1031,11 @@ wss.on('connection', (ws) => {
             msg.ownedFigureheads !== undefined ||
             msg.activeFigureheadId !== undefined ||
             msg.shipCabins !== undefined ||
+            msg.cabinOfficers !== undefined ||
             msg.portInvestments !== undefined ||
+            msg.portAffinity !== undefined ||
+            msg.kingdomAffinity !== undefined ||
+            msg.sectAffinity !== undefined ||
             msg.completedQuests !== undefined)
         ) {
           if (
@@ -954,6 +1100,17 @@ wss.on('connection', (ws) => {
           }
           if (msg.shipCabins !== undefined) {
             ship.shipCabins = sanitizeShipCabins(msg.shipCabins, ship.shipClass);
+          }
+          if (
+            msg.cabinOfficers !== undefined ||
+            msg.shipCabins !== undefined ||
+            msg.recruitedOfficers !== undefined
+          ) {
+            ship.cabinOfficers = sanitizeCabinOfficers(
+              msg.cabinOfficers !== undefined ? msg.cabinOfficers : ship.cabinOfficers,
+              ship.shipCabins,
+              ship.recruitedOfficers
+            );
             ship.cargoCap = getShipCargoCapacity(ship);
             ship.crewCap = getShipCrewCap(ship);
             ship.crew = ship.crew.slice(0, ship.crewCap);
@@ -971,6 +1128,31 @@ wss.on('connection', (ws) => {
               mergedInvestments[portId] = Math.max(mergedInvestments[portId] ?? 0, level);
             }
             ship.portInvestments = mergedInvestments;
+          }
+          if (msg.portAffinity !== undefined) {
+            const mergedPortAffinity = sanitizePortAffinity(ship.portAffinity);
+            for (const [portId, val] of Object.entries(joinPortAffinity)) {
+              if (mergedPortAffinity[portId] === undefined) {
+                mergedPortAffinity[portId] = val;
+              }
+            }
+            ship.portAffinity = mergedPortAffinity;
+          }
+          if (msg.kingdomAffinity !== undefined) {
+            const mergedKingdomAffinity = sanitizeKingdomAffinity(ship.kingdomAffinity);
+            for (const k of Object.keys(KINGDOM_NAMES) as KingdomId[]) {
+              if (mergedKingdomAffinity[k] === 0 && joinKingdomAffinity[k] !== 0) {
+                mergedKingdomAffinity[k] = joinKingdomAffinity[k];
+              }
+            }
+            ship.kingdomAffinity = mergedKingdomAffinity;
+          }
+          if (msg.sectAffinity !== undefined) {
+            const mergedSectAffinity = sanitizeSectAffinity(ship.sectAffinity);
+            for (const s of Object.keys(SECT_SKILLS) as SectSkillId[]) {
+              mergedSectAffinity[s] = Math.max(mergedSectAffinity[s], joinSectAffinity[s]);
+            }
+            ship.sectAffinity = mergedSectAffinity;
           }
           if (msg.completedQuests !== undefined) {
             ship.completedQuests = sanitizeCompletedQuests([
@@ -1042,7 +1224,11 @@ wss.on('connection', (ws) => {
         ownedFigureheads: joinFigureheads,
         activeFigureheadId: joinActiveFigurehead,
         shipCabins: joinCabins,
+        cabinOfficers: joinCabinOfficers,
         portInvestments: joinPortInvestments,
+        portAffinity: joinPortAffinity,
+        kingdomAffinity: joinKingdomAffinity,
+        sectAffinity: joinSectAffinity,
         completedQuests: joinCompletedQuests,
       });
       if (ext) {
@@ -1151,7 +1337,11 @@ async function createOrRefreshPlayer(opts: {
   ownedFigureheads?: unknown;
   activeFigureheadId?: unknown;
   shipCabins?: unknown;
+  cabinOfficers?: unknown;
   portInvestments?: unknown;
+  portAffinity?: unknown;
+  kingdomAffinity?: unknown;
+  sectAffinity?: unknown;
   completedQuests?: unknown;
 }): Promise<ShipState> {
   const joinOfficers = sanitizeRecruitedOfficers(opts.recruitedOfficers);
@@ -1173,7 +1363,15 @@ async function createOrRefreshPlayer(opts: {
       ? (opts.shipClass as ShipClassId)
       : 'skiff';
   const joinCabins = sanitizeShipCabins(opts.shipCabins, joinShipClass);
+  const joinCabinOfficers = sanitizeCabinOfficers(
+    opts.cabinOfficers,
+    joinCabins,
+    joinOfficers
+  );
   const joinPortInvestments = sanitizePortInvestments(opts.portInvestments);
+  const joinPortAffinity = sanitizePortAffinity(opts.portAffinity);
+  const joinKingdomAffinity = sanitizeKingdomAffinity(opts.kingdomAffinity);
+  const joinSectAffinity = sanitizeSectAffinity(opts.sectAffinity);
   const joinCompletedQuests = sanitizeCompletedQuests(opts.completedQuests);
   if (opts.existingId && world.ships.has(opts.existingId)) {
     const ship = world.ships.get(opts.existingId)!;
@@ -1217,7 +1415,11 @@ async function createOrRefreshPlayer(opts: {
         opts.ownedFigureheads !== undefined ||
         opts.activeFigureheadId !== undefined ||
         opts.shipCabins !== undefined ||
+        opts.cabinOfficers !== undefined ||
         opts.portInvestments !== undefined ||
+        opts.portAffinity !== undefined ||
+        opts.kingdomAffinity !== undefined ||
+        opts.sectAffinity !== undefined ||
         opts.completedQuests !== undefined)
     ) {
       if (
@@ -1282,6 +1484,17 @@ async function createOrRefreshPlayer(opts: {
       }
       if (opts.shipCabins !== undefined) {
         ship.shipCabins = sanitizeShipCabins(opts.shipCabins, ship.shipClass);
+      }
+      if (
+        opts.cabinOfficers !== undefined ||
+        opts.shipCabins !== undefined ||
+        opts.recruitedOfficers !== undefined
+      ) {
+        ship.cabinOfficers = sanitizeCabinOfficers(
+          opts.cabinOfficers !== undefined ? opts.cabinOfficers : ship.cabinOfficers,
+          ship.shipCabins,
+          ship.recruitedOfficers
+        );
         ship.cargoCap = getShipCargoCapacity(ship);
         ship.crewCap = getShipCrewCap(ship);
         ship.crew = ship.crew.slice(0, ship.crewCap);
@@ -1299,6 +1512,31 @@ async function createOrRefreshPlayer(opts: {
           mergedInvestments[portId] = Math.max(mergedInvestments[portId] ?? 0, level);
         }
         ship.portInvestments = mergedInvestments;
+      }
+      if (opts.portAffinity !== undefined) {
+        const mergedPortAffinity = sanitizePortAffinity(ship.portAffinity);
+        for (const [portId, val] of Object.entries(joinPortAffinity)) {
+          if (mergedPortAffinity[portId] === undefined) {
+            mergedPortAffinity[portId] = val;
+          }
+        }
+        ship.portAffinity = mergedPortAffinity;
+      }
+      if (opts.kingdomAffinity !== undefined) {
+        const mergedKingdomAffinity = sanitizeKingdomAffinity(ship.kingdomAffinity);
+        for (const k of Object.keys(KINGDOM_NAMES) as KingdomId[]) {
+          if (mergedKingdomAffinity[k] === 0 && joinKingdomAffinity[k] !== 0) {
+            mergedKingdomAffinity[k] = joinKingdomAffinity[k];
+          }
+        }
+        ship.kingdomAffinity = mergedKingdomAffinity;
+      }
+      if (opts.sectAffinity !== undefined) {
+        const mergedSectAffinity = sanitizeSectAffinity(ship.sectAffinity);
+        for (const s of Object.keys(SECT_SKILLS) as SectSkillId[]) {
+          mergedSectAffinity[s] = Math.max(mergedSectAffinity[s], joinSectAffinity[s]);
+        }
+        ship.sectAffinity = mergedSectAffinity;
       }
       if (opts.completedQuests !== undefined) {
         ship.completedQuests = sanitizeCompletedQuests([
@@ -1369,7 +1607,11 @@ async function createOrRefreshPlayer(opts: {
     ownedFigureheads: joinFigureheads,
     activeFigureheadId: joinActiveFigurehead,
     shipCabins: joinCabins,
+    cabinOfficers: joinCabinOfficers,
     portInvestments: joinPortInvestments,
+    portAffinity: joinPortAffinity,
+    kingdomAffinity: joinKingdomAffinity,
+    sectAffinity: joinSectAffinity,
     completedQuests: joinCompletedQuests,
   });
   if (ext) {
@@ -1413,7 +1655,8 @@ function sanitizePortActionPayload(
   if (
     (actionStr === 'recruit_officer' ||
       actionStr === 'assign_officer' ||
-      actionStr === 'promote_officer') &&
+      actionStr === 'promote_officer' ||
+      actionStr === 'assign_cabin_officer') &&
     payload.officerId !== undefined &&
     payload.officerId !== null &&
     !isOfficerId(payload.officerId)
@@ -1448,7 +1691,25 @@ function sanitizePortActionPayload(
       payload.cabinSlotIndex = slotIdx;
     }
   }
-  if (actionStr === 'bombard_port') {
+  if (actionStr === 'assign_cabin_officer') {
+    if (payload.cabinSlotIndex === undefined || payload.cabinSlotIndex === null) {
+      return { ok: false, action: actionStr, error: 'Invalid cabin slot index.' };
+    }
+    const slotIdx = Number(payload.cabinSlotIndex);
+    const maxSlots = SHIP_CLASSES[ship.shipClass]?.cabinSlots ?? 0;
+    if (!Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= maxSlots) {
+      return { ok: false, action: actionStr, error: 'Invalid cabin slot index.' };
+    }
+    payload.cabinSlotIndex = slotIdx;
+    if (payload.officerId === undefined) {
+      payload.officerId = null;
+    }
+  }
+  if (
+    actionStr === 'bombard_port' ||
+    actionStr === 'donate_port' ||
+    actionStr === 'donate_sect'
+  ) {
     const rawPortId = src.portId;
     if (rawPortId !== undefined && rawPortId !== null) {
       if (typeof rawPortId !== 'string') {
@@ -1465,6 +1726,25 @@ function sanitizePortActionPayload(
       }
     } else {
       delete payload.portId;
+    }
+  }
+  if (actionStr === 'donate_sect') {
+    const rawSkillId = src.skillId;
+    if (rawSkillId !== undefined && rawSkillId !== null) {
+      if (typeof rawSkillId !== 'string') {
+        return { ok: false, action: actionStr, error: 'Invalid sect skill id.' };
+      }
+      const trimmedSkillId = rawSkillId.trim();
+      if (trimmedSkillId.length > 0) {
+        if (!Object.prototype.hasOwnProperty.call(SECT_SKILLS, trimmedSkillId)) {
+          return { ok: false, action: actionStr, error: 'Unknown sect skill.' };
+        }
+        payload.skillId = trimmedSkillId as SectSkillId;
+      } else {
+        delete payload.skillId;
+      }
+    } else {
+      delete payload.skillId;
     }
   }
   return { ok: true, payload };
@@ -1507,7 +1787,11 @@ app.post('/api/mp/join', async (req, res) => {
       ownedFigureheads: req.body?.ownedFigureheads,
       activeFigureheadId: req.body?.activeFigureheadId,
       shipCabins: req.body?.shipCabins,
+      cabinOfficers: req.body?.cabinOfficers,
       portInvestments: req.body?.portInvestments,
+      portAffinity: req.body?.portAffinity,
+      kingdomAffinity: req.body?.kingdomAffinity,
+      sectAffinity: req.body?.sectAffinity,
       completedQuests: req.body?.completedQuests,
     });
     httpLastSeen.set(ship.id, Date.now());

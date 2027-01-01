@@ -148,6 +148,80 @@ export function getKingdomRank(rep: number): KingdomRankInfo {
   };
 }
 
+export const PORT_DONATE_COST = 60;
+export const SECT_DONATE_COST = 80;
+
+export function getAffinityTier(val: number): {
+  id: 'hostile' | 'cold' | 'neutral' | 'friendly' | 'allied';
+  label: LocalizedText;
+  priceMod: number;
+} {
+  if (val <= -25) {
+    return {
+      id: 'hostile',
+      label: { 'zh-TW': '敵對', 'zh-CN': '敌对', en: 'Hostile' },
+      priceMod: -0.1,
+    };
+  }
+  if (val < 15) {
+    return {
+      id: 'neutral',
+      label: { 'zh-TW': '中立', 'zh-CN': '中立', en: 'Neutral' },
+      priceMod: 0,
+    };
+  }
+  if (val < 50) {
+    return {
+      id: 'friendly',
+      label: { 'zh-TW': '友善', 'zh-CN': '友善', en: 'Friendly' },
+      priceMod: 0.04,
+    };
+  }
+  return {
+    id: 'allied',
+    label: { 'zh-TW': '忠誠支持', 'zh-CN': '忠诚支持', en: 'Devoted Ally' },
+    priceMod: 0.08,
+  };
+}
+
+export function getSectAffinityTier(val: number): {
+  id: 'stranger' | 'acquaintance' | 'trusted' | 'elder';
+  label: LocalizedText;
+  cdReduction: number;
+  powerBonus: number;
+} {
+  if (val < 25) {
+    return {
+      id: 'stranger',
+      label: { 'zh-TW': '初識', 'zh-CN': '初识', en: 'Initiate' },
+      cdReduction: 0,
+      powerBonus: 0,
+    };
+  }
+  if (val < 55) {
+    return {
+      id: 'acquaintance',
+      label: { 'zh-TW': '友善', 'zh-CN': '友善', en: 'Friendly' },
+      cdReduction: 0.07,
+      powerBonus: 0.08,
+    };
+  }
+  if (val < 85) {
+    return {
+      id: 'trusted',
+      label: { 'zh-TW': '親信', 'zh-CN': '亲信', en: 'Trusted' },
+      cdReduction: 0.14,
+      powerBonus: 0.16,
+    };
+  }
+  return {
+    id: 'elder',
+    label: { 'zh-TW': '宗門客卿', 'zh-CN': '宗门客卿', en: 'Sect Elder' },
+    cdReduction: 0.2,
+    powerBonus: 0.25,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // 3. Ship Classes (萬洋十艦譜)
 // ---------------------------------------------------------------------------
@@ -640,7 +714,12 @@ export const CREW_LIST: CrewDef[] = [
 // 4a. Named Canon Fantatopia Naval Officers (萬洋六十名將錄)
 // ---------------------------------------------------------------------------
 
-export { OFFICER_DEFS, OFFICER_LIST } from './officersData';
+export {
+  OFFICER_DEFS,
+  OFFICER_LIST,
+  SECT_DUEL_ARTS,
+  getOfficerMartialProfile,
+} from './officersData';
 
 // ---------------------------------------------------------------------------
 // 4a-2. Four-Kingdom Royal Legendary Ship Figureheads (四國御用傳奇船首像)

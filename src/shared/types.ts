@@ -38,6 +38,12 @@ export interface OfficerDeck {
   quartermaster: OfficerId | null;
 }
 
+export interface OfficerMartialProfile {
+  martialPower: number; // 38..98
+  sectStyle: SectSkillId;
+  duelArtName: LocalizedText;
+}
+
 export type OfficerUnlockReq =
   | { kind: 'quest_done'; questId: string; label: LocalizedText }
   | { kind: 'story_done'; storyId: string; label: LocalizedText }
@@ -398,6 +404,7 @@ export interface ShipState {
   ownedFigureheads: FigureheadId[];
   activeFigureheadId: FigureheadId | null;
   shipCabins: CabinId[];
+  cabinOfficers: (OfficerId | null)[];
   sectSkill: SectSkillId | null;
   learnedSkills: SectSkillId[];
   skillCooldown: number;
@@ -441,6 +448,9 @@ export interface ShipState {
   escortCooldowns: number[];
   formation: FleetFormation;
   kingdomRep: Record<KingdomId, number>;
+  portAffinity: Record<string, number>;
+  sectAffinity: Record<SectSkillId, number>;
+  kingdomAffinity: Record<KingdomId, number>;
   storyProgress: Record<string, number>;
   portInvestments: Record<string, number>;
   dividendTimer: number;
@@ -523,6 +533,10 @@ export interface WorldEvent {
   amount?: number;
   text?: string;
   textI18n?: LocalizedText;
+  duelResult?: 'win' | 'draw' | 'loss';
+  duelText?: string;
+  duelTextI18n?: LocalizedText;
+  sectStyle?: SectSkillId;
 }
 
 export interface PortFortState {
@@ -601,6 +615,7 @@ export interface SerializedShip {
   ownedFigureheads: FigureheadId[];
   activeFigureheadId: FigureheadId | null;
   shipCabins: CabinId[];
+  cabinOfficers: (OfficerId | null)[];
   sectSkill: SectSkillId | null;
   learnedSkills: SectSkillId[];
   skillCooldown: number;
@@ -637,6 +652,9 @@ export interface SerializedShip {
   escorts: EscortKind[];
   formation: FleetFormation;
   kingdomRep: Record<KingdomId, number>;
+  portAffinity: Record<string, number>;
+  sectAffinity: Record<SectSkillId, number>;
+  kingdomAffinity: Record<KingdomId, number>;
   storyProgress: Record<string, number>;
   portInvestments: Record<string, number>;
   activeTreasureMap: ActiveTreasureMap | null;
@@ -692,7 +710,11 @@ export interface CaptainProfileData {
   ownedFigureheads?: FigureheadId[];
   activeFigureheadId?: FigureheadId | null;
   shipCabins?: CabinId[];
+  cabinOfficers?: (OfficerId | null)[];
   portInvestments?: Record<string, number>;
+  portAffinity?: Record<string, number>;
+  sectAffinity?: Partial<Record<SectSkillId, number>>;
+  kingdomAffinity?: Partial<Record<KingdomId, number>>;
 }
 
 export interface CaptainExtendedSave {
@@ -706,8 +728,12 @@ export interface CaptainExtendedSave {
   ownedFigureheads?: FigureheadId[];
   activeFigureheadId?: FigureheadId | null;
   shipCabins?: CabinId[];
+  cabinOfficers?: (OfficerId | null)[];
   escorts?: EscortKind[];
   kingdomRep?: Partial<Record<KingdomId, number>>;
+  portAffinity?: Record<string, number>;
+  sectAffinity?: Partial<Record<SectSkillId, number>>;
+  kingdomAffinity?: Partial<Record<KingdomId, number>>;
   storyProgress?: Record<string, number>;
   portInvestments?: Record<string, number>;
   sectSkill: SectSkillId | null;
@@ -745,7 +771,10 @@ export interface PortActionPayload {
     | 'buy_figurehead'
     | 'equip_figurehead'
     | 'install_cabin'
-    | 'bombard_port';
+    | 'assign_cabin_officer'
+    | 'bombard_port'
+    | 'donate_port'
+    | 'donate_sect';
   portId?: string;
   goodId?: string;
   qty?: number;

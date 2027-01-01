@@ -70,6 +70,7 @@ import {
   OFFICER_DEFS,
   OFFICER_LIST,
   PORT_BY_ID,
+  PORT_DONATE_COST,
   PORT_INVEST_BUY_DISCOUNT_PER_LV,
   PORT_INVEST_COSTS,
   PORT_INVEST_DIVIDEND_PER_LV,
@@ -80,6 +81,9 @@ import {
   QUEST_BY_ID,
   SEA_WONDER_BY_ID,
   SEA_WONDERS,
+  SECT_DONATE_COST,
+  SECT_DUEL_ARTS,
+  SECT_SKILLS,
   SHIP_CLASS_ORDER,
   SHIP_CLASSES,
   STARTER_TREASURY,
@@ -87,10 +91,13 @@ import {
   STORY_CHAINS,
   TREASURE_MAP_COST,
   TREASURE_MAP_POOL,
+  getAffinityTier,
   getKingdomRank,
   getNextPortInvestCost,
+  getOfficerMartialProfile,
   getPortBuyPrice,
   getPortSellPrice,
+  getSectAffinityTier,
   getTotalInvestLevels,
   portHasShipyard,
 } from '../src/shared/worldData';
@@ -3906,6 +3913,550 @@ function testFriendlyPortShoreBatteryDefendsAgainstPirates(): void {
   );
 }
 
+function testPortAndKingdomAffinityDiplomacyAndPerks(): void {
+  assert.strictEqual(PORT_DONATE_COST, 60, 'PORT_DONATE_COST must be 60');
+  assert.strictEqual(getAffinityTier(-30).id, 'hostile');
+  assert.strictEqual(getAffinityTier(0).id, 'neutral');
+  assert.strictEqual(getAffinityTier(20).id, 'friendly');
+  assert.strictEqual(getAffinityTier(50).id, 'allied');
+  assert.strictEqual(getAffinityTier(50).label['zh-TW'], '忠誠支持');
+  assert.strictEqual(getAffinityTier(50).priceMod, 0.08);
+
+  const world = createWorld(0);
+  world.ships.clear();
+  world.marketEvent = null;
+  world.seaEncounter = null;
+
+  const qingzhou = PORT_BY_ID.qingzhou;
+  assert.ok(qingzhou, 'qingzhou port must exist');
+
+  const qzDock = findNearestWater(qingzhou.x + 100, qingzhou.z);
+  const player = createShip({
+    id: 'p-affinity-diplomat',
+    name: 'DiplomatCaptain',
+    color: '#c9962a',
+    x: qzDock.x,
+    z: qzDock.z,
+    treasuryGold: 1000,
+  });
+  world.ships.set(player.id, player);
+
+  // 1) Bombarding port fort drops portAffinity (-25) and kingdomAffinity (-12) and marks hostile
+  assert.strictEqual(damagePortFort(world, 'qingzhou', player, 40), true);
+  assert.strictEqual(player.portAffinity['qingzhou'], -25);
+  assert.strictEqual(player.kingdomAffinity['shuntian'], -12);
+  assert.ok((player.hostilePorts['qingzhou'] ?? 0) > 0, 'Bombarding must mark port hostile');
+
+  // 2) donate_port costs 60, adds +18 portAffinity & +8 kingdomAffinity, clears hostility, and fires callback
+  let stateChanged = 0;
+  const goldBeforeDonate = player.treasuryGold;
+  const donateRes = applyPortAction(
+    world,
+    player,
+    { action: 'donate_port' },
+    {
+      onCaptainStateChanged: (s) => {
+        if (s.id === player.id) stateChanged += 1;
+      },
+    },
+  );
+  assert.strictEqual(donateRes.ok, true, `donate_port failed: ${donateRes.error}`);
+  assert.strictEqual(player.treasuryGold, goldBeforeDonate - PORT_DONATE_COST);
+  assert.strictEqual(player.portAffinity['qingzhou'], -25 + 18);
+  assert.strictEqual(player.kingdomAffinity['shuntian'], -12 + 8);
+  assert.strictEqual(player.hostilePorts['qingzhou'], undefined, 'donate_port must clear hostility');
+  assert.strictEqual(stateChanged, 1, 'onCaptainStateChanged must fire on donate_port');
+  assert.ok(
+    donateRes.messageI18n?.['zh-TW'] &&
+      donateRes.messageI18n?.['zh-CN'] &&
+      donateRes.messageI18n?.en,
+    'donate_port must return trilingual messageI18n',
+  );
+
+  // 3) Raise portAffinity to >= 50 via repeated donations -> Devoted Ally (+8% sell price bonus)
+  for (let i = 0; i < 4; i++) {
+    const r = applyPortAction(world, player, { action: 'donate_port' });
+    assert.strictEqual(r.ok, true);
+  }
+  assert.ok(
+    (player.portAffinity['qingzhou'] ?? 0) >= 50,
+    `Expected portAffinity >= 50, got ${player.portAffinity['qingzhou']}`,
+  );
+  assert.strictEqual(getAffinityTier(player.portAffinity['qingzhou'] ?? 0).id, 'allied');
+
+  // Compare sell proceeds of allied player vs neutral baseline ship at Qingzhou
+  const baseline = createShip({
+    id: 'p-affinity-neutral',
+    name: 'NeutralTrader',
+    color: '#236ea8',
+    x: qzDock.x,
+    z: qzDock.z,
+    treasuryGold: 200,
+    cargoItems: { silk_bolt: 10 },
+  });
+  world.ships.set(baseline.id, baseline);
+
+  player.cargoItems = { silk_bolt: 10 };
+  const baseGoldBefore = baseline.treasuryGold;
+  const alliedGoldBefore = player.treasuryGold;
+
+  assert.strictEqual(
+    applyPortAction(world, baseline, { action: 'sell_good', goodId: 'silk_bolt', qty: 10 }).ok,
+    true,
+  );
+  assert.strictEqual(
+    applyPortAction(world, player, { action: 'sell_good', goodId: 'silk_bolt', qty: 10 }).ok,
+    true,
+  );
+
+  const baseProceeds = baseline.treasuryGold - baseGoldBefore;
+  const alliedProceeds = player.treasuryGold - alliedGoldBefore;
+  assert.ok(
+    alliedProceeds > baseProceeds,
+    `Allied sell proceeds (${alliedProceeds}) must measurably beat neutral (${baseProceeds})`,
+  );
+  const ratio = alliedProceeds / baseProceeds;
+  assert.ok(
+    ratio >= 1.07 && ratio <= 1.15,
+    `Expected allied sell bonus ratio ~1.08-1.10, got ${ratio} (${alliedProceeds} vs ${baseProceeds})`,
+  );
+
+  // 4) Severe negative portAffinity (<= -35) triggers shore battery even without hostilePorts timer
+  const enemy = createShip({
+    id: 'p-affinity-pariah',
+    name: 'PariahShip',
+    color: '#2e343c',
+    x: findNearestWater(qingzhou.x + 280, qingzhou.z).x,
+    z: findNearestWater(qingzhou.x + 280, qingzhou.z).z,
+    portAffinity: { qingzhou: -40 },
+  });
+  world.ships.set(enemy.id, enemy);
+  const fort = world.portForts.get('qingzhou');
+  if (fort) fort.batteryCd = 0;
+  const batteryEvts = stepSimulation(world, 0.05);
+  assert.ok(
+    batteryEvts.some(
+      (e) => e.type === 'fort_salvo' && e.portId === 'qingzhou' && e.targetId === enemy.id,
+    ),
+    'Port shore battery must open fire on ships with portAffinity <= -35',
+  );
+}
+
+function testSectAffinityDonationAndSkillPowerScaling(): void {
+  assert.strictEqual(SECT_DONATE_COST, 80, 'SECT_DONATE_COST must be 80');
+  assert.strictEqual(getSectAffinityTier(0).id, 'stranger');
+  assert.strictEqual(getSectAffinityTier(30).id, 'acquaintance');
+  assert.strictEqual(getSectAffinityTier(60).id, 'trusted');
+  const elderTier = getSectAffinityTier(85);
+  assert.strictEqual(elderTier.id, 'elder');
+  assert.strictEqual(elderTier.label['zh-TW'], '宗門客卿');
+  assert.strictEqual(elderTier.cdReduction, 0.2);
+  assert.strictEqual(elderTier.powerBonus, 0.25);
+
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  const qingzhou = PORT_BY_ID.qingzhou;
+  assert.ok(qingzhou, 'qingzhou port must exist');
+  const qzDock = findNearestWater(qingzhou.x + 100, qingzhou.z);
+
+  const elderShip = createShip({
+    id: 'p-sect-elder',
+    name: 'ShushanElder',
+    color: '#58d5ff',
+    x: qzDock.x,
+    z: qzDock.z,
+    treasuryGold: 1000,
+    sectSkill: 'shushan_thunder',
+    learnedSkills: ['shushan_thunder'],
+    portAffinity: { qingzhou: 42 },
+    kingdomAffinity: { shuntian: 30 },
+  });
+  world.ships.set(elderShip.id, elderShip);
+
+  // Donate 5 times to Shushan (5 * 20 = 100 >= 85 -> 宗門客卿)
+  let stateChanged = 0;
+  for (let i = 0; i < 5; i++) {
+    const res = applyPortAction(
+      world,
+      elderShip,
+      { action: 'donate_sect', skillId: 'shushan_thunder' },
+      {
+        onCaptainStateChanged: (s) => {
+          if (s.id === elderShip.id) stateChanged += 1;
+        },
+      },
+    );
+    assert.strictEqual(res.ok, true, `donate_sect #${i + 1} failed: ${res.error}`);
+    assert.ok(
+      res.messageI18n?.['zh-TW'] && res.messageI18n?.['zh-CN'] && res.messageI18n?.en,
+      'donate_sect must return trilingual messageI18n',
+    );
+  }
+  assert.strictEqual(stateChanged, 5);
+  assert.strictEqual(elderShip.treasuryGold, 1000 - SECT_DONATE_COST * 5);
+  assert.strictEqual(elderShip.sectAffinity.shushan_thunder, 100);
+  assert.strictEqual(getSectAffinityTier(elderShip.sectAffinity.shushan_thunder).id, 'elder');
+
+  // Compare activateSectSkill cooldown (-20%) & damage (+25%) against Initiate (0 affinity) ship
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  elderShip.x = openSea.x;
+  elderShip.z = openSea.z;
+  elderShip.inSafeHarbor = false;
+
+  const initiateShip = createShip({
+    id: 'p-sect-initiate',
+    name: 'ShushanInitiate',
+    color: '#236ea8',
+    x: openSea.x + 500,
+    z: openSea.z,
+    sectSkill: 'shushan_thunder',
+    learnedSkills: ['shushan_thunder'],
+  });
+  initiateShip.inSafeHarbor = false;
+  world.ships.set(initiateShip.id, initiateShip);
+
+  const dummyA = createShip({
+    id: 'dummy-elder-target',
+    name: 'TargetA',
+    kind: 'pirate',
+    shipClass: 'ironclad',
+    color: '#2e343c',
+    x: elderShip.x + 80,
+    z: elderShip.z,
+  });
+  dummyA.inSafeHarbor = false;
+  world.ships.set(dummyA.id, dummyA);
+
+  const dummyB = createShip({
+    id: 'dummy-init-target',
+    name: 'TargetB',
+    kind: 'pirate',
+    shipClass: 'ironclad',
+    color: '#2e343c',
+    x: initiateShip.x + 80,
+    z: initiateShip.z,
+  });
+  dummyB.inSafeHarbor = false;
+  world.ships.set(dummyB.id, dummyB);
+
+  const hpABefore = dummyA.hp;
+  const hpBBefore = dummyB.hp;
+
+  assert.strictEqual(activateSectSkill(world, elderShip).ok, true);
+  assert.strictEqual(activateSectSkill(world, initiateShip).ok, true);
+
+  const baseCd = SECT_SKILLS.shushan_thunder.cooldown;
+  assert.ok(
+    Math.abs(elderShip.skillCooldown - baseCd * 0.8) < 0.01,
+    `Elder cooldown (${elderShip.skillCooldown}) must be -20% of base (${baseCd * 0.8})`,
+  );
+  assert.ok(
+    Math.abs(initiateShip.skillCooldown - baseCd) < 0.01,
+    `Initiate cooldown (${initiateShip.skillCooldown}) must equal base (${baseCd})`,
+  );
+  assert.strictEqual(
+    initiateShip.sectAffinity.shushan_thunder,
+    2,
+    'Casting a sect skill must grant +2 sectAffinity',
+  );
+
+  const elderDmg = hpABefore - dummyA.hp;
+  const initDmg = hpBBefore - dummyB.hp;
+  assert.ok(
+    elderDmg > initDmg,
+    `Elder sect skill damage (${elderDmg}) must exceed Initiate damage (${initDmg})`,
+  );
+  const dmgRatio = elderDmg / initDmg;
+  assert.ok(
+    dmgRatio >= 1.2 && dmgRatio <= 1.3,
+    `Expected Elder sect skill power ratio ~1.25, got ${dmgRatio} (${elderDmg} vs ${initDmg})`,
+  );
+
+  // Verify serializeWorld preserves portAffinity, kingdomAffinity, and sectAffinity
+  const snap = serializeWorld(world, []);
+  const sElder = snap.ships.find((s) => s.id === elderShip.id);
+  assert.ok(sElder, 'Serialized elderShip must exist');
+  assert.strictEqual(sElder.portAffinity['qingzhou'], 42);
+  assert.strictEqual(sElder.kingdomAffinity['shuntian'], 30);
+  assert.strictEqual(sElder.sectAffinity.shushan_thunder, 100);
+}
+
+function testCabinOfficerAssignmentAndRoomSynergy(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+  const jdDock = findNearestWater(jinding.x + 100, jinding.z);
+
+  const ship = createShip({
+    id: 'p-cabin-officer',
+    name: 'CabinSynergyCaptain',
+    color: '#c9962a',
+    shipClass: 'junk', // 2 cabin slots, base cargoCap 30
+    x: jdDock.x,
+    z: jdDock.z,
+    treasuryGold: 1000,
+    recruitedOfficers: ['lin_qingshan', 'shen_canglan'],
+  });
+  world.ships.set(ship.id, ship);
+
+  // Must fail if slot has no installed cabin yet
+  const noCabinRes = applyPortAction(world, ship, {
+    action: 'assign_cabin_officer',
+    cabinSlotIndex: 0,
+    officerId: 'lin_qingshan',
+  });
+  assert.strictEqual(noCabinRes.ok, false, 'assign_cabin_officer must fail on empty cabin slot');
+
+  // Install cargo_hold (+10 cargo) in slot 0 and gun_deck in slot 1
+  const inst0 = applyPortAction(world, ship, {
+    action: 'install_cabin',
+    cabinSlotIndex: 0,
+    cabinId: 'cargo_hold',
+  });
+  assert.strictEqual(inst0.ok, true, `install_cabin slot 0 failed: ${inst0.error}`);
+  const inst1 = applyPortAction(world, ship, {
+    action: 'install_cabin',
+    cabinSlotIndex: 1,
+    cabinId: 'gun_deck',
+  });
+  assert.strictEqual(inst1.ok, true, `install_cabin slot 1 failed: ${inst1.error}`);
+
+  // Before assigning officer: cargo_hold gives +10 -> 30 + 10 = 40
+  assert.strictEqual(getCombinedCabinBonuses(ship.shipCabins, ship.cabinOfficers, ship.officerStars).cargoBonus, 10);
+  assert.strictEqual(ship.cargoCap, SHIP_CLASSES.junk.cargoCap + 10);
+
+  // Assign lin_qingshan (★1) into slot 0 cargo_hold -> +50% synergy (+10 -> +15 cargo!)
+  let stateChanged = 0;
+  const assignRes = applyPortAction(
+    world,
+    ship,
+    {
+      action: 'assign_cabin_officer',
+      cabinSlotIndex: 0,
+      officerId: 'lin_qingshan',
+    },
+    {
+      onCaptainStateChanged: (s) => {
+        if (s.id === ship.id) stateChanged += 1;
+      },
+    },
+  );
+  assert.strictEqual(assignRes.ok, true, `assign_cabin_officer failed: ${assignRes.error}`);
+  assert.strictEqual(stateChanged, 1, 'onCaptainStateChanged must fire on assign_cabin_officer');
+  assert.ok(
+    assignRes.messageI18n?.['zh-TW'] && assignRes.messageI18n?.['zh-CN'] && assignRes.messageI18n?.en,
+    'assign_cabin_officer must return trilingual messageI18n',
+  );
+  assert.strictEqual(ship.cabinOfficers[0], 'lin_qingshan');
+  assert.strictEqual(
+    getCombinedCabinBonuses(ship.shipCabins, ship.cabinOfficers, ship.officerStars).cargoBonus,
+    15,
+    'Stationing ★1 officer in cargo_hold must boost +10 cargo to +15 (+50%)',
+  );
+  assert.strictEqual(
+    ship.cargoCap,
+    SHIP_CLASSES.junk.cargoCap + 15,
+    'ship.cargoCap must reflect +15 boosted cargo_hold',
+  );
+
+  // Reassigning the same officer (lin_qingshan) to slot 1 must clear slot 0 (no duplicates!)
+  const moveRes = applyPortAction(world, ship, {
+    action: 'assign_cabin_officer',
+    cabinSlotIndex: 1,
+    officerId: 'lin_qingshan',
+  });
+  assert.strictEqual(moveRes.ok, true, `Reassigning officer to slot 1 failed: ${moveRes.error}`);
+  assert.strictEqual(ship.cabinOfficers[0], null, 'Previous slot must be cleared on duplicate officer move');
+  assert.strictEqual(ship.cabinOfficers[1], 'lin_qingshan');
+  assert.strictEqual(
+    ship.cargoCap,
+    SHIP_CLASSES.junk.cargoCap + 10,
+    'Moving officer off cargo_hold must restore base +10 cargo',
+  );
+
+  // Verify ★2 promotion raises room synergy from 1.50x to 1.65x
+  const bonBeforeStar = getCombinedCabinBonuses(ship.shipCabins, ship.cabinOfficers, ship.officerStars);
+  assert.ok(
+    Math.abs(bonBeforeStar.cannonDmgBonus - 0.12 * 1.5) < 0.001,
+    `Expected ★1 gun_deck cannonDmgBonus 0.18, got ${bonBeforeStar.cannonDmgBonus}`,
+  );
+  ship.officerStars['lin_qingshan'] = 2;
+  const bonStar2 = getCombinedCabinBonuses(ship.shipCabins, ship.cabinOfficers, ship.officerStars);
+  assert.ok(
+    Math.abs(bonStar2.cannonDmgBonus - 0.12 * 1.65) < 0.001,
+    `Expected ★2 gun_deck cannonDmgBonus 0.198, got ${bonStar2.cannonDmgBonus}`,
+  );
+
+  // Verify serializeWorld includes cabinOfficers
+  const snap = serializeWorld(world, []);
+  const serialized = snap.ships.find((s) => s.id === ship.id);
+  assert.ok(serialized, 'Serialized ship must exist');
+  assert.deepStrictEqual(serialized.cabinOfficers, [null, 'lin_qingshan']);
+
+  // Verify unassigning with null clears slot
+  const clearRes = applyPortAction(world, ship, {
+    action: 'assign_cabin_officer',
+    cabinSlotIndex: 1,
+    officerId: null,
+  });
+  assert.strictEqual(clearRes.ok, true);
+  assert.deepStrictEqual(ship.cabinOfficers, [null, null]);
+}
+
+function testThreeKingdomsBoardingDuelAndSectMartialArt(): void {
+  // 1) Verify all 7 SECT_DUEL_ARTS and deterministic martial profiles for all 60 officers
+  assert.strictEqual(Object.keys(SECT_DUEL_ARTS).length, 7, 'Must define all 7 sect duel arts');
+  for (const officer of OFFICER_LIST) {
+    const profile = getOfficerMartialProfile(officer);
+    assert.ok(
+      profile.martialPower >= 38 && profile.martialPower <= 98,
+      `Officer ${officer.id} martialPower (${profile.martialPower}) must be within 38..98`,
+    );
+    assert.ok(
+      profile.duelArtName['zh-TW'] && profile.duelArtName['zh-CN'] && profile.duelArtName.en,
+      `Officer ${officer.id} duelArtName must be trilingual`,
+    );
+  }
+
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+
+  // Attacker A: Legendary high-martial officer Li Qinglian (shushan_thunder) stationed in crew_quarters
+  const champShip = createShip({
+    id: 'p-duel-champion',
+    name: 'SwordChampion',
+    color: '#58d5ff',
+    shipClass: 'brigantine',
+    x: openSea.x,
+    z: openSea.z,
+    treasuryGold: 100,
+    crew: ['veteran'],
+    shipCabins: ['crew_quarters'],
+    recruitedOfficers: ['li_qinglian'],
+    cabinOfficers: ['li_qinglian'],
+  });
+  champShip.inSafeHarbor = false;
+  world.ships.set(champShip.id, champShip);
+
+  const pirateA = createShip({
+    id: 'pirate-duel-a',
+    name: 'BlacktideCorsairA',
+    kind: 'pirate',
+    shipClass: 'ironclad',
+    color: '#2e343c',
+    x: openSea.x + 80,
+    z: openSea.z,
+  });
+  pirateA.inSafeHarbor = false;
+  world.ships.set(pirateA.id, pirateA);
+
+  // Attacker B (control): identical ship/cabin/crew, but NO officer stationed in crew_quarters
+  const baseShip = createShip({
+    id: 'p-duel-baseline',
+    name: 'NoOfficerCaptain',
+    color: '#236ea8',
+    shipClass: 'brigantine',
+    x: openSea.x + 600,
+    z: openSea.z,
+    treasuryGold: 100,
+    crew: ['veteran'],
+    shipCabins: ['crew_quarters'],
+  });
+  baseShip.inSafeHarbor = false;
+  world.ships.set(baseShip.id, baseShip);
+
+  const pirateB = createShip({
+    id: 'pirate-duel-b',
+    name: 'BlacktideCorsairB',
+    kind: 'pirate',
+    shipClass: 'ironclad',
+    color: '#2e343c',
+    x: openSea.x + 680,
+    z: openSea.z,
+  });
+  pirateB.inSafeHarbor = false;
+  world.ships.set(pirateB.id, pirateB);
+
+  const hpABefore = pirateA.hp;
+  const hpBBefore = pirateB.hp;
+
+  assert.strictEqual(attemptBoarding(world, champShip), true, 'Champion boarding must succeed');
+  assert.strictEqual(attemptBoarding(world, baseShip), true, 'Baseline boarding must succeed');
+
+  const champDmg = hpABefore - pirateA.hp;
+  const baseDmg = hpBBefore - pirateB.hp;
+  assert.ok(
+    champDmg > baseDmg + 40,
+    `Champion Duel win boarding dmg (${champDmg}) must significantly exceed baseline dmg (${baseDmg})`,
+  );
+
+  // Verify Stage 1 Champion Duel + Stage 2 All-Out Melee WorldEvent fields
+  const duelEvt = world.pendingEvents.find(
+    (e) => e.type === 'boarding_clash' && e.shipId === champShip.id,
+  );
+  assert.ok(duelEvt, 'boarding_clash event must be emitted for champion ship');
+  assert.strictEqual(duelEvt.duelResult, 'win', 'Legendary champion vs pirate (62) must win duel');
+  assert.strictEqual(duelEvt.sectStyle, 'shushan_thunder', 'Li Qinglian must trigger shushan_thunder');
+  assert.ok(
+    duelEvt.duelTextI18n?.['zh-TW'].includes('武將單挑') &&
+      duelEvt.duelTextI18n?.['zh-CN'].includes('武将单挑') &&
+      duelEvt.duelTextI18n?.en.includes('Champion Duel'),
+    'duelTextI18n must contain trilingual Champion Duel narrative',
+  );
+  assert.ok(
+    duelEvt.textI18n?.['zh-TW'].includes('一擁而上') &&
+      duelEvt.textI18n?.['zh-CN'].includes('一拥而上') &&
+      duelEvt.textI18n?.en.includes('All-Out Melee'),
+    'textI18n must contain trilingual Stage 2 All-Out Melee narrative',
+  );
+  assert.strictEqual(
+    champShip.sectAffinity.shushan_thunder,
+    3,
+    'Winning a Champion Duel must grant +3 sectAffinity for the champion sectStyle',
+  );
+
+  // Verify Tiangong sect close-quarters bonus ignites burnTimer >= 4.0 on duel win
+  const tiangongShip = createShip({
+    id: 'p-duel-tiangong',
+    name: 'TiangongArtificer',
+    color: '#ff8b3d',
+    shipClass: 'brigantine',
+    x: openSea.x + 1200,
+    z: openSea.z,
+    shipCabins: ['gun_deck'],
+    recruitedOfficers: ['gongshu_mo'],
+    cabinOfficers: ['gongshu_mo'],
+  });
+  tiangongShip.inSafeHarbor = false;
+  world.ships.set(tiangongShip.id, tiangongShip);
+
+  const pirateC = createShip({
+    id: 'pirate-duel-c',
+    name: 'BurnTargetCorsair',
+    kind: 'pirate',
+    shipClass: 'ironclad',
+    color: '#2e343c',
+    x: openSea.x + 1280,
+    z: openSea.z,
+  });
+  pirateC.inSafeHarbor = false;
+  world.ships.set(pirateC.id, pirateC);
+
+  assert.strictEqual(attemptBoarding(world, tiangongShip), true);
+  assert.ok(
+    pirateC.burnTimer >= 4.0,
+    `Tiangong Champion Duel win must ignite target burnTimer >= 4.0 (got ${pirateC.burnTimer})`,
+  );
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -3952,4 +4503,8 @@ testLongRangeArtilleryHighArcShot();
 testCloseRangeBoardingCombatAndPlunder();
 testPortBombardmentHostileBatteryAndCapture();
 testFriendlyPortShoreBatteryDefendsAgainstPirates();
-console.log('ALL_SIM_TESTS_PASSED (46/46)');
+testPortAndKingdomAffinityDiplomacyAndPerks();
+testSectAffinityDonationAndSkillPowerScaling();
+testCabinOfficerAssignmentAndRoomSynergy();
+testThreeKingdomsBoardingDuelAndSectMartialArt();
+console.log('ALL_SIM_TESTS_PASSED (50/50)');

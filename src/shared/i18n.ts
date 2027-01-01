@@ -1730,6 +1730,69 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '🚩 占领港埠',
     en: '🚩 Occupied Port',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 25 (v2.5): Kingdom, Port & 7-Sect Affinity
+  // -------------------------------------------------------------------------
+  affinityTitle: {
+    'zh-TW': '🤝 港埠支持度與國家外交',
+    'zh-CN': '🤝 港埠支持度与国家外交',
+    en: '🤝 Port Support & Kingdom Diplomacy',
+  },
+  affinityPortLabel: {
+    'zh-TW': '本港支持度',
+    'zh-CN': '本港支持度',
+    en: 'Port Support',
+  },
+  affinityKingdomLabel: {
+    'zh-TW': '國家友好度',
+    'zh-CN': '国家友好度',
+    en: 'Kingdom Relations',
+  },
+  affinityDonatePortBtn: {
+    'zh-TW': '🤝 捐助求和（60 兩）',
+    'zh-CN': '🤝 捐助求和（60 两）',
+    en: '🤝 Gift & Parley (60 Silver)',
+  },
+  sectAffinityTitle: {
+    'zh-TW': '⛩️ 七大門派友好度',
+    'zh-CN': '⛩️ 七大门派友好度',
+    en: '⛩️ Seven Sects Affinity',
+  },
+  sectDonateBtn: {
+    'zh-TW': '🙏 拜會贈禮（80 兩）',
+    'zh-CN': '🙏 拜会赠礼（80 两）',
+    en: '🙏 Offer Gift (80 Silver)',
+  },
+  sectPerkHint: {
+    'zh-TW': '門派友好提升可縮短絕學冷卻（最高 -20%）並強化威能（最高 +25%）',
+    'zh-CN': '门派友好提升可缩短绝学冷却（最高 -20%）并强化威能（最高 +25%）',
+    en: 'Higher Sect Affinity cuts skill cooldown (up to -20%) & boosts power (up to +25%)',
+  },
+
+  // -------------------------------------------------------------------------
+  // Phase 26 (v2.6): Cabin NPC Synergy, Officer Martial Rating & Boarding Duel
+  // -------------------------------------------------------------------------
+  cabinOfficerLabel: {
+    'zh-TW': '駐艙副官（+50% 艙室效果）',
+    'zh-CN': '驻舱副官（+50% 舱室效果）',
+    en: 'Room Officer (+50% Room Bonus)',
+  },
+  cabinOfficerEmpty: {
+    'zh-TW': '未指派副官',
+    'zh-CN': '未指派副官',
+    en: 'Unassigned',
+  },
+  officerMartialLabel: {
+    'zh-TW': '武力',
+    'zh-CN': '武力',
+    en: 'Martial',
+  },
+  boardingDuelBanner: {
+    'zh-TW': '⚔️ 武將單挑 → 一擁而上！',
+    'zh-CN': '⚔️ 武将单挑 → 一拥而上！',
+    en: '⚔️ Champion Duel → All-Out Melee!',
+  },
 };
 
 export function t(

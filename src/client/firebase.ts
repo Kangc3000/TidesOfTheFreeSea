@@ -42,6 +42,7 @@ import {
   CREW_DEFS,
   ESCORT_DEFS,
   FIGUREHEAD_DEFS,
+  KINGDOM_NAMES,
   MAX_ESCORTS,
   OFFICER_DEFS,
   PORT_BY_ID,
@@ -281,6 +282,24 @@ export function sanitizeShipCabins(raw: unknown, shipClass: ShipClassId): CabinI
   return raw.filter(isCabinId).slice(0, maxSlots);
 }
 
+export function sanitizeCabinOfficers(
+  raw: unknown,
+  shipCabins: CabinId[],
+  recruitedOfficers: OfficerId[]
+): (OfficerId | null)[] {
+  const recruitedSet = new Set(recruitedOfficers.filter(isOfficerId));
+  const used = new Set<OfficerId>();
+  const src = Array.isArray(raw) ? raw : [];
+  return shipCabins.map((_, idx) => {
+    const candidate = src[idx];
+    if (isOfficerId(candidate) && recruitedSet.has(candidate) && !used.has(candidate)) {
+      used.add(candidate);
+      return candidate;
+    }
+    return null;
+  });
+}
+
 export function sanitizePortInvestments(raw: unknown): Record<string, number> {
   const result: Record<string, number> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -295,6 +314,77 @@ export function sanitizePortInvestments(raw: unknown): Record<string, number> {
     if (level > 0) {
       result[portId] = level;
     }
+  }
+  return result;
+}
+
+export function sanitizePortAffinity(raw: unknown): Record<string, number> {
+  const result: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return result;
+  }
+  for (const [portId, rawVal] of Object.entries(raw as Record<string, unknown>)) {
+    if (!Object.prototype.hasOwnProperty.call(PORT_BY_ID, portId)) continue;
+    if (typeof rawVal !== 'number' && typeof rawVal !== 'string') continue;
+    if (typeof rawVal === 'string' && rawVal.trim() === '') continue;
+    const num = Number(rawVal);
+    if (!Number.isFinite(num)) continue;
+    const val = clampInt(Math.trunc(num), -100, 100);
+    if (val !== 0) {
+      result[portId] = val;
+    }
+  }
+  return result;
+}
+
+export function createDefaultKingdomAffinity(): Record<KingdomId, number> {
+  const result = {} as Record<KingdomId, number>;
+  for (const k of Object.keys(KINGDOM_NAMES) as KingdomId[]) {
+    result[k] = 0;
+  }
+  return result;
+}
+
+export function sanitizeKingdomAffinity(raw: unknown): Record<KingdomId, number> {
+  const result = createDefaultKingdomAffinity();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return result;
+  }
+  const src = raw as Record<string, unknown>;
+  for (const k of Object.keys(KINGDOM_NAMES) as KingdomId[]) {
+    const rawVal = src[k];
+    if (typeof rawVal !== 'number' && typeof rawVal !== 'string') continue;
+    if (typeof rawVal === 'string' && rawVal.trim() === '') continue;
+    const num = Number(rawVal);
+    if (!Number.isFinite(num)) continue;
+    const val = clampInt(Math.trunc(num), -100, 100);
+    result[k] = val === 0 ? 0 : val;
+  }
+  return result;
+}
+
+export function createDefaultSectAffinity(): Record<SectSkillId, number> {
+  const result = {} as Record<SectSkillId, number>;
+  for (const s of Object.keys(SECT_SKILLS) as SectSkillId[]) {
+    result[s] = 0;
+  }
+  return result;
+}
+
+export function sanitizeSectAffinity(raw: unknown): Record<SectSkillId, number> {
+  const result = createDefaultSectAffinity();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return result;
+  }
+  const src = raw as Record<string, unknown>;
+  for (const s of Object.keys(SECT_SKILLS) as SectSkillId[]) {
+    const rawVal = src[s];
+    if (typeof rawVal !== 'number' && typeof rawVal !== 'string') continue;
+    if (typeof rawVal === 'string' && rawVal.trim() === '') continue;
+    const num = Number(rawVal);
+    if (!Number.isFinite(num)) continue;
+    const val = clampInt(Math.trunc(num), 0, 100);
+    result[s] = val === 0 ? 0 : val;
   }
   return result;
 }
@@ -323,10 +413,14 @@ export function defaultCaptainExtendedSave(): CaptainExtendedSave {
     ownedFigureheads: [],
     activeFigureheadId: null,
     shipCabins: [],
+    cabinOfficers: [],
     escorts: [],
     kingdomRep: createDefaultKingdomRep(),
     storyProgress: {},
     portInvestments: {},
+    portAffinity: {},
+    kingdomAffinity: createDefaultKingdomAffinity(),
+    sectAffinity: createDefaultSectAffinity(),
     sectSkill: null,
     learnedSkills: [],
     discoveries: [],
@@ -379,6 +473,7 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
   const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
   const officerDeck = sanitizeOfficerDeck(d.officerDeck, recruitedOfficers, activeOfficerId);
   const officerStars = sanitizeOfficerStars(d.officerStars, recruitedOfficers);
+  const cabinOfficers = sanitizeCabinOfficers(d.cabinOfficers, shipCabins, recruitedOfficers);
   const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
   const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
 
@@ -456,6 +551,9 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
   }
 
   const portInvestments = sanitizePortInvestments(d.portInvestments);
+  const portAffinity = sanitizePortAffinity(d.portAffinity);
+  const kingdomAffinity = sanitizeKingdomAffinity(d.kingdomAffinity);
+  const sectAffinity = sanitizeSectAffinity(d.sectAffinity);
 
   const rawCores = Math.floor(Number(d.demonCores ?? 0));
   const demonCores = Number.isFinite(rawCores) && rawCores > 0 ? rawCores : 0;
@@ -471,10 +569,14 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
     ownedFigureheads,
     activeFigureheadId,
     shipCabins,
+    cabinOfficers,
     escorts,
     kingdomRep,
     storyProgress,
     portInvestments,
+    portAffinity,
+    kingdomAffinity,
+    sectAffinity,
     sectSkill,
     learnedSkills,
     discoveries,
@@ -592,7 +694,11 @@ export async function ensureCaptainProfile(
         ownedFigureheads: [],
         activeFigureheadId: null,
         shipCabins: [],
+        cabinOfficers: [],
         portInvestments: {},
+        portAffinity: {},
+        kingdomAffinity: createDefaultKingdomAffinity(),
+        sectAffinity: createDefaultSectAffinity(),
       };
     }
     const d = snap.data();
@@ -603,7 +709,11 @@ export async function ensureCaptainProfile(
     const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
     const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
     const shipCabins = Array.isArray(d.shipCabins) ? d.shipCabins.filter(isCabinId) : [];
+    const cabinOfficers = sanitizeCabinOfficers(d.cabinOfficers, shipCabins, recruitedOfficers);
     const portInvestments = sanitizePortInvestments(d.portInvestments);
+    const portAffinity = sanitizePortAffinity(d.portAffinity);
+    const kingdomAffinity = sanitizeKingdomAffinity(d.kingdomAffinity);
+    const sectAffinity = sanitizeSectAffinity(d.sectAffinity);
     return {
       uid: String(d.uid ?? user.uid),
       captainName: String(d.captainName ?? 'Captain'),
@@ -621,7 +731,11 @@ export async function ensureCaptainProfile(
       ownedFigureheads,
       activeFigureheadId,
       shipCabins,
+      cabinOfficers,
       portInvestments,
+      portAffinity,
+      kingdomAffinity,
+      sectAffinity,
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `captains/${user.uid}`);
@@ -676,7 +790,13 @@ export function subscribeLeaderboard(
         const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
         const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
         const shipCabins = Array.isArray(d.shipCabins) ? d.shipCabins.filter(isCabinId) : [];
+        const cabinOfficers = sanitizeCabinOfficers(d.cabinOfficers, shipCabins, recruitedOfficers);
         const portInvestments = sanitizePortInvestments(d.portInvestments);
+        const portAffinity = sanitizePortAffinity(d.portAffinity);
+        const kingdomAffinity = sanitizeKingdomAffinity(d.kingdomAffinity);
+        const sectAffinity = sanitizeSectAffinity(d.sectAffinity);
+        const hasKingdomAffinity = Object.values(kingdomAffinity).some((v) => v !== 0);
+        const hasSectAffinity = Object.values(sectAffinity).some((v) => v !== 0);
         const hasDeckOfficer = Boolean(
           officerDeck.navigator || officerDeck.gunner || officerDeck.quartermaster
         );
@@ -697,7 +817,11 @@ export function subscribeLeaderboard(
           ...(ownedFigureheads.length > 0 ? { ownedFigureheads } : {}),
           ...(activeFigureheadId ? { activeFigureheadId } : {}),
           ...(shipCabins.length > 0 ? { shipCabins } : {}),
+          ...(cabinOfficers.some((id) => id !== null) ? { cabinOfficers } : {}),
           ...(Object.keys(portInvestments).length > 0 ? { portInvestments } : {}),
+          ...(Object.keys(portAffinity).length > 0 ? { portAffinity } : {}),
+          ...(hasKingdomAffinity ? { kingdomAffinity } : {}),
+          ...(hasSectAffinity ? { sectAffinity } : {}),
         };
       });
       onUpdate(rows);
