@@ -49,7 +49,9 @@ import {
   repairHullCost,
   serializeWorld,
   spawnFlotsamChest,
+  spawnWantedPirateLord,
   stepSimulation,
+  WANTED_RESPAWN_DELAY_SEC,
 } from '../src/shared/sim';
 import {
   gridToWorldX,
@@ -91,6 +93,8 @@ import {
   STORY_CHAINS,
   TREASURE_MAP_COST,
   TREASURE_MAP_POOL,
+  WANTED_BOUNTY_BY_ID,
+  WANTED_BOUNTY_POOL,
   getAffinityTier,
   getKingdomRank,
   getNextPortInvestCost,
@@ -4457,6 +4461,212 @@ function testThreeKingdomsBoardingDuelAndSectMartialArt(): void {
   );
 }
 
+function testWantedPirateLordsSpawnAndBountyClaim(): void {
+  // 1) Verify all 4 Wanted Pirate Lords have trilingual metadata and open-water patrol coordinates
+  assert.strictEqual(WANTED_BOUNTY_POOL.length, 4, 'Expected 4 Wanted Pirate Lords in WANTED_BOUNTY_POOL');
+  for (const def of WANTED_BOUNTY_POOL) {
+    assert.strictEqual(WANTED_BOUNTY_BY_ID[def.id], def, `WANTED_BOUNTY_BY_ID missing ${def.id}`);
+    assert.ok(def.name['zh-TW'] && def.name['zh-CN'] && def.name.en, `Bounty ${def.id} trilingual name`);
+    assert.ok(def.title['zh-TW'] && def.title['zh-CN'] && def.title.en, `Bounty ${def.id} trilingual title`);
+    assert.ok(def.lore['zh-TW'] && def.lore['zh-CN'] && def.lore.en, `Bounty ${def.id} trilingual lore`);
+    assert.strictEqual(
+      isLandWorld(def.patrolX, def.patrolZ),
+      false,
+      `Wanted lord ${def.id} patrol (${def.patrolX}, ${def.patrolZ}) must be open water`,
+    );
+    for (const port of PORTS) {
+      const dist = Math.hypot(def.patrolX - port.x, def.patrolZ - port.z);
+      assert.ok(
+        dist >= port.radius + 45,
+        `Wanted lord ${def.id} patrol (${def.patrolX}, ${def.patrolZ}) too close to port ${port.id} (${dist.toFixed(1)})`,
+      );
+    }
+  }
+
+  // 2) Verify createWorld spawns 2 live Wanted Pirate Lords serialized in snapshot.wantedBounties
+  const world = createWorld(0);
+  const initSnap = serializeWorld(world, []);
+  assert.strictEqual(
+    initSnap.wantedBounties.length,
+    2,
+    `createWorld must spawn 2 active Wanted Pirate Lords (got ${initSnap.wantedBounties.length})`,
+  );
+  const bountyIds = new Set(initSnap.wantedBounties.map((b) => b.bountyId));
+  assert.strictEqual(bountyIds.size, 2, 'The 2 spawned Wanted Pirate Lords must be distinct');
+
+  const targetBounty = initSnap.wantedBounties[0];
+  const targetShip = world.ships.get(targetBounty.shipId);
+  assert.ok(targetShip, 'Serialized wanted bounty shipId must exist in world.ships');
+  assert.strictEqual(targetShip.kind, 'pirate');
+  assert.strictEqual(targetShip.wantedBountyId, targetBounty.bountyId);
+  assert.strictEqual(targetShip.color, '#8f1d22');
+  const serShip = initSnap.ships.find((s) => s.id === targetShip.id);
+  assert.strictEqual(serShip?.wantedBountyId, targetBounty.bountyId);
+
+  // 3) Sink a Wanted Lord with a human captain (specifically test a lord with Demon Cores)
+  const borealDef = WANTED_BOUNTY_BY_ID.bounty_boreal_hansha;
+  assert.ok(borealDef, 'bounty_boreal_hansha must exist');
+  let lordShip = Array.from(world.ships.values()).find(
+    (s) => s.alive && s.wantedBountyId === borealDef.id,
+  );
+  if (!lordShip) {
+    // Replace one active lord with boreal_hansha so we test Demon Core + silver + affinity + free map
+    world.ships.delete(targetShip.id);
+    lordShip = spawnWantedPirateLord(world, borealDef) ?? undefined;
+  }
+  assert.ok(lordShip, 'Must have boreal_hansha active in world');
+  lordShip.hp = 10;
+  lordShip.inSafeHarbor = false;
+
+  const hunter = createShip({
+    id: 'p-bounty-hunter',
+    name: 'BountyHunter',
+    color: '#ffd25a',
+    shipClass: 'brigantine',
+    x: lordShip.x + 60,
+    z: lordShip.z,
+    treasuryGold: 100,
+    notoriety: 50,
+    demonCores: 0,
+  });
+  hunter.inSafeHarbor = false;
+  hunter.activeTreasureMap = null;
+  world.ships.set(hunter.id, hunter);
+
+  let stateChanges = 0;
+  const silverBefore = hunter.treasuryGold;
+  const renownBefore = hunter.notoriety;
+  const coresBefore = hunter.demonCores;
+  const affBefore = hunter.kingdomAffinity[borealDef.kingdom];
+  const repBefore = hunter.kingdomRep[borealDef.kingdom];
+
+  assert.strictEqual(
+    attemptBoarding(world, hunter, {
+      onCaptainStateChanged: () => {
+        stateChanges += 1;
+      },
+    }),
+    true,
+    'Boarding lethal blow on Wanted Pirate Lord must succeed',
+  );
+
+  // Boarding steals some silver + bounty awards borealDef.rewardSilver (620)
+  assert.ok(
+    hunter.treasuryGold >= silverBefore + borealDef.rewardSilver,
+    `Expected treasuryGold >= ${silverBefore + borealDef.rewardSilver}, got ${hunter.treasuryGold}`,
+  );
+  // Standard pirate sink (+200) + bounty rewardNotoriety (+75)
+  assert.ok(
+    hunter.notoriety >= renownBefore + borealDef.rewardNotoriety,
+    `Expected notoriety >= ${renownBefore + borealDef.rewardNotoriety}, got ${hunter.notoriety}`,
+  );
+  assert.strictEqual(
+    hunter.demonCores,
+    coresBefore + borealDef.rewardDemonCores,
+    `Must award ${borealDef.rewardDemonCores} Demon Cores`,
+  );
+  assert.strictEqual(
+    hunter.kingdomAffinity[borealDef.kingdom],
+    affBefore + 20,
+    `Must award +20 kingdomAffinity for ${borealDef.kingdom}`,
+  );
+  assert.ok(
+    hunter.kingdomRep[borealDef.kingdom] >= repBefore + 15,
+    `Must award at least +15 kingdomRep for ${borealDef.kingdom}`,
+  );
+  assert.ok(
+    hunter.activeTreasureMap !== null,
+    'Defeating a Wanted Pirate Lord with no active map must grant a free rolled ActiveTreasureMap',
+  );
+  assert.ok(stateChanges >= 1, 'onCaptainStateChanged must be invoked on bounty claim');
+
+  const claimedEvt = world.pendingEvents.find(
+    (e) => e.type === 'bounty_claimed' && e.shipId === hunter.id,
+  );
+  assert.ok(claimedEvt, 'Must emit bounty_claimed WorldEvent');
+  assert.strictEqual(claimedEvt.amount, borealDef.rewardSilver);
+  assert.ok(
+    claimedEvt.textI18n?.['zh-TW'] && claimedEvt.textI18n?.['zh-CN'] && claimedEvt.textI18n?.en,
+    'bounty_claimed event must include trilingual textI18n',
+  );
+  assert.strictEqual(
+    world.wantedRespawnTimers.length,
+    1,
+    'Sinking a Wanted Lord must schedule a replacement timer',
+  );
+  assert.strictEqual(world.wantedRespawnTimers[0], WANTED_RESPAWN_DELAY_SEC);
+
+  // 4) Advance 90s and verify replacement Wanted Pirate Lord spawns (back to 2 active)
+  for (let i = 0; i < 910; i++) {
+    stepSimulation(world, 0.1);
+  }
+  const afterSnap = serializeWorld(world, []);
+  assert.strictEqual(
+    afterSnap.wantedBounties.length,
+    2,
+    `After ${WANTED_RESPAWN_DELAY_SEC}s replacement timer, 2 Wanted Pirate Lords must be active again (got ${afterSnap.wantedBounties.length})`,
+  );
+}
+
+function testBoardingEventIncludesDuelBannerMetadata(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  const onimaruDef = WANTED_BOUNTY_BY_ID.bounty_moon_onimaru;
+  assert.ok(onimaruDef, 'bounty_moon_onimaru must exist');
+  const lord = spawnWantedPirateLord(world, onimaruDef);
+  assert.ok(lord, 'Must spawn bounty_moon_onimaru');
+  lord.inSafeHarbor = false;
+
+  const champShip = createShip({
+    id: 'p-duel-meta',
+    name: 'BannerTester',
+    color: '#58d5ff',
+    shipClass: 'brigantine',
+    x: lord.x + 70,
+    z: lord.z,
+    crew: ['veteran'],
+    shipCabins: ['crew_quarters'],
+    recruitedOfficers: ['li_qinglian'],
+    cabinOfficers: ['li_qinglian'],
+  });
+  champShip.inSafeHarbor = false;
+  world.ships.set(champShip.id, champShip);
+
+  assert.strictEqual(attemptBoarding(world, champShip), true, 'Boarding against Wanted Lord must succeed');
+
+  const clashEvt = world.pendingEvents.find(
+    (e) => e.type === 'boarding_clash' && e.shipId === champShip.id,
+  );
+  assert.ok(clashEvt, 'boarding_clash event must be emitted');
+
+  const liDef = OFFICER_DEFS.li_qinglian;
+  const liProfile = getOfficerMartialProfile(liDef);
+  assert.deepStrictEqual(clashEvt.duelChampName, liDef.name, 'duelChampName must match champion officer name');
+  assert.strictEqual(clashEvt.duelChampIcon, liDef.icon, 'duelChampIcon must match champion officer icon');
+  assert.strictEqual(
+    clashEvt.duelChampMartial,
+    liProfile.martialPower,
+    'duelChampMartial must match effective champion martial power',
+  );
+  assert.strictEqual(clashEvt.duelEnemyName, lord.name, 'duelEnemyName must match target ship name');
+  assert.strictEqual(
+    clashEvt.duelEnemyMartial,
+    onimaruDef.martialPower,
+    `duelEnemyMartial must use Wanted Lord martialPower (${onimaruDef.martialPower})`,
+  );
+  assert.deepStrictEqual(
+    clashEvt.duelArtName,
+    liProfile.duelArtName,
+    'duelArtName must match champion sect duel art name',
+  );
+  assert.ok(
+    typeof clashEvt.meleeDamage === 'number' && clashEvt.meleeDamage > 0,
+    `meleeDamage must be a positive number (got ${clashEvt.meleeDamage})`,
+  );
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -4507,4 +4717,6 @@ testPortAndKingdomAffinityDiplomacyAndPerks();
 testSectAffinityDonationAndSkillPowerScaling();
 testCabinOfficerAssignmentAndRoomSynergy();
 testThreeKingdomsBoardingDuelAndSectMartialArt();
-console.log('ALL_SIM_TESTS_PASSED (50/50)');
+testWantedPirateLordsSpawnAndBountyClaim();
+testBoardingEventIncludesDuelBannerMetadata();
+console.log('ALL_SIM_TESTS_PASSED (52/52)');

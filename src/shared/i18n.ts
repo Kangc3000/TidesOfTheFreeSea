@@ -1793,6 +1793,50 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '⚔️ 武将单挑 → 一拥而上！',
     en: '⚔️ Champion Duel → All-Out Melee!',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 27 (v2.7): Duel Clash Banner & Wanted Pirate Lords Bounty Board
+  // -------------------------------------------------------------------------
+  bountyBoardTitle: {
+    'zh-TW': '☠️ 四海懸賞通緝榜',
+    'zh-CN': '☠️ 四海悬赏通缉榜',
+    en: '☠️ Myriad Sea Wanted Bounties',
+  },
+  bountyBoardSubtitle: {
+    'zh-TW': '擊沉或接舷討伐活躍中的傳奇大海盜，贏取高額賞銀、國家友好與免費藏寶圖！',
+    'zh-CN': '击沉或接舷讨伐活跃中的传奇大海盗，赢取高额赏银、国家友好与免费藏宝图！',
+    en: 'Hunt active Pirate Lords for huge silver bounties, Kingdom Affinity & free Treasure Maps!',
+  },
+  bountyHuntBtn: {
+    'zh-TW': '🧭 鎖定追緝航線',
+    'zh-CN': '🧭 锁定追缉航线',
+    en: '🧭 Hunt Target',
+  },
+  bountyMartialLabel: {
+    'zh-TW': '敵將武力',
+    'zh-CN': '敌将武力',
+    en: 'Enemy Martial',
+  },
+  chartLegendBounty: {
+    'zh-TW': '☠️ 懸賞大海盜',
+    'zh-CN': '☠️ 悬赏大海盗',
+    en: '☠️ Wanted Lord',
+  },
+  duelWinStamp: {
+    'zh-TW': '🔥 單挑大勝！士氣沸騰',
+    'zh-CN': '🔥 单挑大胜！士气沸腾',
+    en: '🔥 DUEL VICTORY!',
+  },
+  duelDrawStamp: {
+    'zh-TW': '⚔️ 勢均力敵',
+    'zh-CN': '⚔️ 势均力敌',
+    en: '⚔️ EVEN CLASH',
+  },
+  duelLossStamp: {
+    'zh-TW': '🛡️ 惜敗退守',
+    'zh-CN': '🛡️ 惜败退守',
+    en: '🛡️ PUSHED BACK',
+  },
 };
 
 export function t(

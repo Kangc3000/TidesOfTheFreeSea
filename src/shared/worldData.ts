@@ -21,6 +21,7 @@ import type {
   StoryChainDef,
   TradeGoodDef,
   TreasureMapTemplate,
+  WantedBountyDef,
   WhirlpoolDef,
 } from './types';
 import {
@@ -4531,6 +4532,126 @@ export const TREASURE_MAP_POOL: TreasureMapTemplate[] = [
     rewardDemonCores: 2,
   },
 ];
+
+// ---------------------------------------------------------------------------
+// 16. Four-Kingdom Wanted Pirate Lords (四國海域懸賞通緝海盜頭目)
+// ---------------------------------------------------------------------------
+
+export const WANTED_BOUNTY_POOL: WantedBountyDef[] = [
+  {
+    id: 'bounty_blacktide_tu',
+    name: {
+      'zh-TW': '屠海',
+      'zh-CN': '屠海',
+      en: 'Tu Hai',
+    },
+    title: {
+      'zh-TW': '黑潮獨眼龍',
+      'zh-CN': '黑潮独眼龙',
+      en: 'One-Eyed Dragon of Blacktide',
+    },
+    lore: {
+      'zh-TW': '盤踞西南黑潮暗礁的兇悍大海盜，屢劫金鼎商會銀船，商業共和議會高懸重賞通緝其首級。',
+      'zh-CN': '盘踞西南黑潮暗礁的凶悍大海盗，屡劫金鼎商会银船，商业共和议会高悬重赏通缉其首级。',
+      en: 'A ruthless Blacktide corsair lord preying on Jinding bullion convoys; the Merchant Republic Council has posted a steep bounty on his keel.',
+    },
+    kingdom: 'republic',
+    shipClass: 'brigantine',
+    maxHp: 300,
+    martialPower: 74,
+    rewardSilver: 380,
+    rewardNotoriety: 45,
+    rewardDemonCores: 0,
+    patrolX: -4800,
+    patrolZ: 4100,
+  },
+  {
+    id: 'bounty_moon_onimaru',
+    name: {
+      'zh-TW': '鬼丸',
+      'zh-CN': '鬼丸',
+      en: 'Onimaru',
+    },
+    title: {
+      'zh-TW': '月出浪人劍豪',
+      'zh-CN': '月出浪人剑豪',
+      en: 'Moonrise Ronin Blademaster',
+    },
+    lore: {
+      'zh-TW': '叛離月出影月派的流亡劍豪，駕赤焰快艦橫行月京外海，以凌厲拔刀術劫掠東洋秘寶。',
+      'zh-CN': '叛离月出影月派的流亡剑豪，驾赤焰快舰横行月京外海，以凌厉拔刀术劫掠东洋秘宝。',
+      en: 'A renegade Shadow-Moon swordsman prowling Tsukikyo’s outer waters aboard a crimson frigate, notorious for lethal deck duels.',
+    },
+    kingdom: 'moonrise',
+    shipClass: 'crimson_frigate',
+    maxHp: 350,
+    martialPower: 82,
+    rewardSilver: 460,
+    rewardNotoriety: 55,
+    rewardDemonCores: 1,
+    patrolX: 5500,
+    patrolZ: -800,
+  },
+  {
+    id: 'bounty_shuntian_shark',
+    name: {
+      'zh-TW': '赤鰭',
+      'zh-CN': '赤鳍',
+      en: 'Crimson Fin',
+    },
+    title: {
+      'zh-TW': '斷魂灣血鯊',
+      'zh-CN': '断魂湾血鲨',
+      en: 'Blood Shark of Soul-Severing Bay',
+    },
+    lore: {
+      'zh-TW': '專劫順天東海漕運糧茶的玄鐵重艦匪首，甲堅砲猛，朝廷水師懸賞五百兩白銀捉拿。',
+      'zh-CN': '专劫顺天东海漕运粮茶的玄铁重舰匪首，甲坚炮猛，朝廷水师悬赏五百两白银捉拿。',
+      en: 'Armored ironclad raider terrorizing Shuntian’s eastern grain lanes—Imperial Admiralty offers 500 taels for his capture.',
+    },
+    kingdom: 'shuntian',
+    shipClass: 'ironclad',
+    maxHp: 380,
+    martialPower: 78,
+    rewardSilver: 500,
+    rewardNotoriety: 60,
+    rewardDemonCores: 1,
+    patrolX: 3200,
+    patrolZ: -2500,
+  },
+  {
+    id: 'bounty_boreal_hansha',
+    name: {
+      'zh-TW': '寒煞',
+      'zh-CN': '寒煞',
+      en: 'Han Sha',
+    },
+    title: {
+      'zh-TW': '北溟玄霜妖將',
+      'zh-CN': '北溟玄霜妖将',
+      en: 'Boreal Frost-Demon Warlord',
+    },
+    lore: {
+      'zh-TW': '勾結北溟寒妖的叛軍重艦巨寇，座艦覆滿玄霜重甲，靖北四國聯防祭出最高懸賞與雙枚妖核懸賞。',
+      'zh-CN': '勾结北溟寒妖的叛军重舰巨寇，座舰覆满玄霜重甲，靖北四国联防祭出最高悬赏与双枚妖核悬赏。',
+      en: 'A frost-forged renegade dreadnought warlord allied with Boreal demons—top priority warrant of the Jingbei Four-Kingdom Coalition.',
+    },
+    kingdom: 'coalition',
+    shipClass: 'dragon_dreadnought',
+    maxHp: 440,
+    martialPower: 86,
+    rewardSilver: 620,
+    rewardNotoriety: 75,
+    rewardDemonCores: 2,
+    patrolX: -1700,
+    patrolZ: -6100,
+  },
+];
+
+export const WANTED_BOUNTY_BY_ID: Record<string, WantedBountyDef> = Object.fromEntries(
+  WANTED_BOUNTY_POOL.map((b) => [b.id, b]),
+);
+
 
 
 

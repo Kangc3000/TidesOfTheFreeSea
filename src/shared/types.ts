@@ -345,6 +345,38 @@ export interface ActiveTreasureMap {
   rewardDemonCores: number;
 }
 
+export interface WantedBountyDef {
+  id: string;
+  name: LocalizedText;
+  title: LocalizedText;
+  lore: LocalizedText;
+  kingdom: KingdomId;
+  shipClass: ShipClassId;
+  maxHp: number;
+  martialPower: number;
+  rewardSilver: number;
+  rewardNotoriety: number;
+  rewardDemonCores: number;
+  patrolX: number;
+  patrolZ: number;
+}
+
+export interface SerializedWantedBounty {
+  bountyId: string;
+  shipId: string;
+  name: LocalizedText;
+  title: LocalizedText;
+  kingdom: KingdomId;
+  x: number;
+  z: number;
+  hp: number;
+  maxHp: number;
+  martialPower: number;
+  rewardSilver: number;
+  rewardNotoriety: number;
+  rewardDemonCores: number;
+}
+
 export interface QuestDef {
   id: string;
   kind: 'trade' | 'bounty' | 'discovery';
@@ -443,6 +475,7 @@ export interface ShipState {
   windMult: number;
   isBoss?: boolean;
   isSeaSerpent?: boolean;
+  wantedBountyId?: string;
   bossPulseCooldown?: number;
   escorts: EscortKind[];
   escortCooldowns: number[];
@@ -515,7 +548,8 @@ export type WorldEventKind =
   | 'boarding_clash'
   | 'port_bombard'
   | 'port_captured'
-  | 'fort_salvo';
+  | 'fort_salvo'
+  | 'bounty_claimed';
 
 export interface WorldEvent {
   type: WorldEventKind;
@@ -537,6 +571,13 @@ export interface WorldEvent {
   duelText?: string;
   duelTextI18n?: LocalizedText;
   sectStyle?: SectSkillId;
+  duelChampName?: LocalizedText;
+  duelChampIcon?: string;
+  duelChampMartial?: number;
+  duelEnemyName?: string;
+  duelEnemyMartial?: number;
+  duelArtName?: LocalizedText;
+  meleeDamage?: number;
 }
 
 export interface PortFortState {
@@ -570,6 +611,7 @@ export interface WorldState {
   bossDamageByShip: Record<string, number>;
   serpentRespawnTimer: number;
   serpentDamageByShip: Record<string, number>;
+  wantedRespawnTimers: number[];
   marketEvent: MarketEventState | null;
   marketEventTimer: number;
   seaEncounter: SeaEncounterState | null;
@@ -649,6 +691,7 @@ export interface SerializedShip {
   windMult: number;
   isBoss?: boolean;
   isSeaSerpent?: boolean;
+  wantedBountyId?: string;
   escorts: EscortKind[];
   formation: FleetFormation;
   kingdomRep: Record<KingdomId, number>;
@@ -690,6 +733,7 @@ export interface WorldSnapshot {
   projectiles: SerializedProjectile[];
   chests: ChestState[];
   portForts: SerializedPortFort[];
+  wantedBounties: SerializedWantedBounty[];
   events: WorldEvent[];
 }
 

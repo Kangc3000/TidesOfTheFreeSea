@@ -23,12 +23,14 @@ import type {
   SectSkillId,
   SerializedPortFort,
   SerializedShip,
+  SerializedWantedBounty,
   ShipClassId,
   ShipInput,
   ShipKind,
   ShipState,
   TimePhase,
   UpgradeKind,
+  WantedBountyDef,
   WeatherKind,
   WorldEvent,
   WorldSnapshot,
@@ -64,6 +66,8 @@ import {
   TRADE_GOODS,
   TREASURE_MAP_COST,
   TREASURE_MAP_POOL,
+  WANTED_BOUNTY_BY_ID,
+  WANTED_BOUNTY_POOL,
   WHIRLPOOLS,
   WORLD_HALF_X,
   WORLD_HALF_Z,
@@ -165,6 +169,8 @@ export const DEMON_BOSS_ID = 'boss-demon-dreadnought';
 const SEA_SERPENT_HOME_X = gridToWorldX(14);
 const SEA_SERPENT_HOME_Z = gridToWorldZ(27);
 export const SEA_SERPENT_ID = 'boss-sea-serpent';
+export const MAX_ACTIVE_WANTED_LORDS = 2;
+export const WANTED_RESPAWN_DELAY_SEC = 90;
 
 const WEATHER_WEIGHTS: readonly { kind: WeatherKind; weight: number }[] = [
   { kind: 'clear', weight: 3 },
@@ -1450,6 +1456,49 @@ export function spawnSeaSerpent(world: WorldState): ShipState {
   return serpent;
 }
 
+export function spawnWantedPirateLord(
+  world: WorldState,
+  preferredDef?: WantedBountyDef,
+): ShipState | null {
+  const activeIds = new Set<string>();
+  for (const s of world.ships.values()) {
+    if (s.alive && s.wantedBountyId) {
+      activeIds.add(s.wantedBountyId);
+    }
+  }
+  let def: WantedBountyDef | undefined = preferredDef;
+  if (!def) {
+    const candidates = WANTED_BOUNTY_POOL.filter((b) => !activeIds.has(b.id));
+    if (candidates.length === 0) return null;
+    def = candidates[Math.floor(Math.random() * candidates.length)];
+  }
+  const nudged = nudgeClearOfPorts(def.patrolX, def.patrolZ, 55, world.ports);
+  const pos = findNearestWater(nudged.x, nudged.z);
+  const lord = createShip({
+    id: `wanted-${def.id}`,
+    name: `${def.name['zh-TW']}「${def.title['zh-TW']}」`,
+    kind: 'pirate',
+    shipClass: def.shipClass,
+    kingdom: 'outlaw',
+    color: '#8f1d22',
+    x: pos.x,
+    z: pos.z,
+    heading: Math.atan2(-pos.x, -pos.z),
+    hullUpgrade: 2,
+    cannonUpgrade: 2,
+    sailUpgrade: 2,
+  });
+  lord.wantedBountyId = def.id;
+  lord.maxHp = def.maxHp;
+  lord.hp = def.maxHp;
+  lord.sailLevel = 2;
+  lord.cargoGold = 140;
+  lord.aiTargetX = pos.x;
+  lord.aiTargetZ = pos.z;
+  world.ships.set(lord.id, lord);
+  return lord;
+}
+
 function defaultAiCargoGold(kind: ShipKind): number {
   if (kind === 'merchant') return 85;
   if (kind === 'demon') return 110;
@@ -1607,6 +1656,7 @@ export function createWorld(seedWindAngle = Math.PI * 0.28): WorldState {
     bossDamageByShip: {},
     serpentRespawnTimer: 0,
     serpentDamageByShip: {},
+    wantedRespawnTimers: [],
     marketEvent: initialBoom
       ? {
           ...initialBoom,
@@ -1651,6 +1701,9 @@ export function createWorld(seedWindAngle = Math.PI * 0.28): WorldState {
 
   spawnDemonBoss(world);
   spawnSeaSerpent(world);
+  for (let i = 0; i < MAX_ACTIVE_WANTED_LORDS; i++) {
+    spawnWantedPirateLord(world);
+  }
   spawnSeaEncounter(world);
 
   for (let i = 0; i < MIN_RELIC_CHESTS; i++) {
@@ -1702,7 +1755,12 @@ function handleShipSunk(
       const nearPort = findNearestPort(victim.x, victim.z, world.ports);
       const repKingdom: KingdomId = nearPort?.kingdom ?? 'republic';
       attacker.kingdomRep[repKingdom] = (attacker.kingdomRep[repKingdom] ?? 0) + 8;
-      if (attacker.kind === 'player' && !attacker.activeTreasureMap && Math.random() < 0.35) {
+      if (
+        !victim.wantedBountyId &&
+        attacker.kind === 'player' &&
+        !attacker.activeTreasureMap &&
+        Math.random() < 0.35
+      ) {
         const rolled = rollTreasureMap();
         attacker.activeTreasureMap = rolled;
         const mapDropText = trilingual(
@@ -1879,6 +1937,59 @@ function handleShipSunk(
     world.bossDamageByShip = {};
     world.bossRespawnTimer = 90;
     world.ships.delete(victim.id);
+  } else if (victim.wantedBountyId) {
+    const wantedDef = WANTED_BOUNTY_BY_ID[victim.wantedBountyId];
+    if (wantedDef) {
+      if (attacker && attacker.kind === 'player') {
+        attacker.treasuryGold += wantedDef.rewardSilver;
+        attacker.notoriety += wantedDef.rewardNotoriety;
+        if (wantedDef.rewardDemonCores > 0) {
+          attacker.demonCores += wantedDef.rewardDemonCores;
+        }
+        adjustKingdomAffinity(attacker, wantedDef.kingdom, 20);
+        if (wantedDef.kingdom !== 'outlaw') {
+          attacker.kingdomRep[wantedDef.kingdom] =
+            (attacker.kingdomRep[wantedDef.kingdom] ?? 0) + 15;
+        }
+        let grantedMapTw = '';
+        let grantedMapCn = '';
+        let grantedMapEn = '';
+        if (!attacker.activeTreasureMap) {
+          const rolled = rollTreasureMap();
+          attacker.activeTreasureMap = rolled;
+          grantedMapTw = `、並搜獲藏寶圖【${rolled.name['zh-TW']}】`;
+          grantedMapCn = `、并搜获藏宝图【${rolled.name['zh-CN']}】`;
+          grantedMapEn = ` & looted Treasure Map [${rolled.name.en}]`;
+        }
+        const coreTw =
+          wantedDef.rewardDemonCores > 0 ? `、寒北妖核 ×${wantedDef.rewardDemonCores}` : '';
+        const coreCn =
+          wantedDef.rewardDemonCores > 0 ? `、寒北妖核 ×${wantedDef.rewardDemonCores}` : '';
+        const coreEn =
+          wantedDef.rewardDemonCores > 0
+            ? `, +${wantedDef.rewardDemonCores} Demon Core${wantedDef.rewardDemonCores > 1 ? 's' : ''}`
+            : '';
+        const bountyText = trilingual(
+          `🏴‍☠️ 懸賞通緝斬首！${attacker.name} 擊潰【${wantedDef.name['zh-TW']}・${wantedDef.title['zh-TW']}】！獲得賞銀 ${wantedDef.rewardSilver} 兩、聲望 +${wantedDef.rewardNotoriety}${coreTw}、${KINGDOM_NAMES[wantedDef.kingdom]['zh-TW']}好感 +20${grantedMapTw}！`,
+          `🏴‍☠️ 悬赏通缉斩首！${attacker.name} 击溃【${wantedDef.name['zh-CN']}・${wantedDef.title['zh-CN']}】！获得赏银 ${wantedDef.rewardSilver} 两、声望 +${wantedDef.rewardNotoriety}${coreCn}、${KINGDOM_NAMES[wantedDef.kingdom]['zh-CN']}好感 +20${grantedMapCn}！`,
+          `🏴‍☠️ Wanted Bounty Claimed! ${attacker.name} defeated ${wantedDef.name.en} (${wantedDef.title.en})! Earned ${wantedDef.rewardSilver} taels, +${wantedDef.rewardNotoriety} Renown${coreEn}, +20 ${KINGDOM_NAMES[wantedDef.kingdom].en} Affinity${grantedMapEn}!`,
+        );
+        world.pendingEvents.push({
+          type: 'bounty_claimed',
+          x: victim.x,
+          y: 4,
+          z: victim.z,
+          shipId: attacker.id,
+          targetId: victim.id,
+          amount: wantedDef.rewardSilver,
+          text: bountyText.en,
+          textI18n: bountyText,
+        });
+        callbacks.onCaptainStateChanged?.(attacker);
+      }
+      world.wantedRespawnTimers.push(WANTED_RESPAWN_DELAY_SEC);
+      world.ships.delete(victim.id);
+    }
   }
 }
 
@@ -2292,6 +2403,12 @@ export function attemptBoarding(
   let duelResult: 'win' | 'draw' | 'loss' | undefined;
   let duelTextI18n: LocalizedText | undefined;
   let sectStyle: SectSkillId | undefined;
+  let duelChampName: LocalizedText | undefined;
+  let duelChampIcon: string | undefined;
+  let duelChampMartial: number | undefined;
+  let duelEnemyName: string | undefined;
+  let duelEnemyMartial: number | undefined;
+  let duelArtName: LocalizedText | undefined;
   let champBonusDmg = 0;
   let bonusDuelGold = 0;
   let meleeMult = 1.0;
@@ -2299,10 +2416,15 @@ export function attemptBoarding(
 
   if (champion) {
     const champPower = champion.effectivePower;
+    const wantedTargetDef = target.wantedBountyId
+      ? WANTED_BOUNTY_BY_ID[target.wantedBountyId]
+      : undefined;
     let enemyPower: number;
     if (target.kind === 'player') {
       const enemyChamp = pickTopBoardingChampion(target);
       enemyPower = enemyChamp ? enemyChamp.effectivePower : 48;
+    } else if (wantedTargetDef) {
+      enemyPower = wantedTargetDef.martialPower;
     } else if (target.isBoss || target.isSeaSerpent) {
       enemyPower = 86;
     } else if (target.kind === 'demon') {
@@ -2312,6 +2434,13 @@ export function attemptBoarding(
     } else {
       enemyPower = 48;
     }
+
+    duelChampName = champion.officer.name;
+    duelChampIcon = champion.officer.icon;
+    duelChampMartial = champPower;
+    duelEnemyName = target.name;
+    duelEnemyMartial = enemyPower;
+    duelArtName = champion.profile.duelArtName;
 
     sectStyle = champion.profile.sectStyle;
     if (champPower >= enemyPower + 2) {
@@ -2418,6 +2547,13 @@ export function attemptBoarding(
     ...(duelResult ? { duelResult } : {}),
     ...(duelTextI18n ? { duelText: duelTextI18n.en, duelTextI18n } : {}),
     ...(sectStyle ? { sectStyle } : {}),
+    ...(duelChampName ? { duelChampName } : {}),
+    ...(duelChampIcon ? { duelChampIcon } : {}),
+    ...(duelChampMartial !== undefined ? { duelChampMartial } : {}),
+    ...(duelEnemyName ? { duelEnemyName } : {}),
+    ...(duelEnemyMartial !== undefined ? { duelEnemyMartial } : {}),
+    ...(duelArtName ? { duelArtName } : {}),
+    meleeDamage: boardingDmg,
   });
   callbacks.onCaptainStateChanged?.(ship);
   return true;
@@ -4008,17 +4144,28 @@ function updateAiShip(world: WorldState, ship: ShipState, dt: number): void {
     ship.sailLevel = ship.kind === 'merchant' ? 1 : 2;
     if (ship.aiTimer <= 0 || Math.hypot(ship.aiTargetX - ship.x, ship.aiTargetZ - ship.z) < 120) {
       ship.aiTimer = 10 + Math.random() * 10;
+      const wantedHome = ship.wantedBountyId
+        ? WANTED_BOUNTY_BY_ID[ship.wantedBountyId]
+        : undefined;
       const hx = ship.isSeaSerpent
         ? SEA_SERPENT_HOME_X
         : ship.isBoss
           ? DEMON_BOSS_HOME_X
-          : (home?.homeX ?? gridToWorldX(30));
+          : wantedHome
+            ? wantedHome.patrolX
+            : (home?.homeX ?? gridToWorldX(30));
       const hz = ship.isSeaSerpent
         ? SEA_SERPENT_HOME_Z
         : ship.isBoss
           ? DEMON_BOSS_HOME_Z
-          : (home?.homeZ ?? gridToWorldZ(25));
-      const pr = ship.isSeaSerpent ? 1100 : ship.isBoss ? 900 : (home?.patrolRadius ?? 1200);
+          : wantedHome
+            ? wantedHome.patrolZ
+            : (home?.homeZ ?? gridToWorldZ(25));
+      const pr = ship.isSeaSerpent
+        ? 1100
+        : ship.isBoss || wantedHome
+          ? 900
+          : (home?.patrolRadius ?? 1200);
       for (let t = 0; t < 32; t++) {
         const a = Math.random() * Math.PI * 2;
         const r = Math.random() * pr;
@@ -4168,6 +4315,23 @@ export function stepSimulation(
     }
   }
 
+  // Wanted Pirate Lord replacement timers (maintain MAX_ACTIVE_WANTED_LORDS active lords)
+  if (world.wantedRespawnTimers.length > 0) {
+    for (let i = world.wantedRespawnTimers.length - 1; i >= 0; i--) {
+      world.wantedRespawnTimers[i] -= clampedDt;
+      if (world.wantedRespawnTimers[i] <= 0) {
+        world.wantedRespawnTimers.splice(i, 1);
+        let activeWantedCount = 0;
+        for (const s of world.ships.values()) {
+          if (s.alive && s.wantedBountyId) activeWantedCount += 1;
+        }
+        if (activeWantedCount < MAX_ACTIVE_WANTED_LORDS) {
+          spawnWantedPirateLord(world);
+        }
+      }
+    }
+  }
+
   const weatherWindDelta =
     world.weather === 'monsoon'
       ? 0.2
@@ -4180,7 +4344,7 @@ export function stepSimulation(
   // Update ships
   for (const ship of world.ships.values()) {
     if (!ship.alive) {
-      if (ship.isBoss) continue;
+      if (ship.isBoss || ship.wantedBountyId) continue;
       ship.respawnTimer -= clampedDt;
       if (ship.respawnTimer <= 0) {
         let spawn: { x: number; z: number; heading: number };
@@ -5249,6 +5413,7 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       windMult: Math.round(s.windMult * 100) / 100,
       isBoss: !!s.isBoss,
       isSeaSerpent: !!s.isSeaSerpent,
+      ...(s.wantedBountyId ? { wantedBountyId: s.wantedBountyId } : {}),
       escorts: [...s.escorts],
       formation: s.formation,
       kingdomRep: { ...s.kingdomRep },
@@ -5261,6 +5426,28 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       treasuresFound: s.treasuresFound,
     };
   });
+
+  const wantedBounties: SerializedWantedBounty[] = [];
+  for (const s of world.ships.values()) {
+    if (!s.alive || !s.wantedBountyId) continue;
+    const def = WANTED_BOUNTY_BY_ID[s.wantedBountyId];
+    if (!def) continue;
+    wantedBounties.push({
+      bountyId: def.id,
+      shipId: s.id,
+      name: def.name,
+      title: def.title,
+      kingdom: def.kingdom,
+      x: Math.round(s.x * 100) / 100,
+      z: Math.round(s.z * 100) / 100,
+      hp: Math.round(s.hp),
+      maxHp: s.maxHp,
+      martialPower: def.martialPower,
+      rewardSilver: def.rewardSilver,
+      rewardNotoriety: def.rewardNotoriety,
+      rewardDemonCores: def.rewardDemonCores,
+    });
+  }
 
   return {
     tick: world.tick,
@@ -5303,6 +5490,7 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       occupiedByName: f.occupiedByName,
       occupyRemainingSec: Math.round(f.occupyRemainingSec * 10) / 10,
     })),
+    wantedBounties,
     events,
   };
 }

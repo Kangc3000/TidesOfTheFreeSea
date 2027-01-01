@@ -1455,6 +1455,133 @@ export class NavalAudio {
     });
   }
 
+  public playBountyClaimed(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const noiseBuf = this.ensureNoiseBuffer();
+
+    // 1. Dramatic accelerating victory drum roll leading into a heavy war-drum slam
+    const rollOffsets = [0, 0.075, 0.14, 0.195, 0.24, 0.28, 0.32];
+    rollOffsets.forEach((offset, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + offset;
+      const isFinalSlam = idx === rollOffsets.length - 1;
+      const hitScale = isFinalSlam ? 1.0 : 0.42 + idx * 0.08;
+
+      const drumOsc = this.ctx.createOscillator();
+      drumOsc.type = 'triangle';
+      drumOsc.frequency.setValueAtTime(isFinalSlam ? 148 : 130 + idx * 6, start);
+      drumOsc.frequency.exponentialRampToValueAtTime(isFinalSlam ? 46 : 64, start + (isFinalSlam ? 0.34 : 0.095));
+
+      const drumGain = this.ctx.createGain();
+      drumGain.gain.setValueAtTime(0.001, start);
+      drumGain.gain.linearRampToValueAtTime(0.28 * hitScale, start + 0.006);
+      drumGain.gain.exponentialRampToValueAtTime(0.001, start + (isFinalSlam ? 0.38 : 0.11));
+
+      drumOsc.connect(drumGain);
+      drumGain.connect(this.masterGain);
+      drumOsc.start(start);
+      drumOsc.stop(start + (isFinalSlam ? 0.4 : 0.12));
+
+      if (noiseBuf) {
+        const snare = this.ctx.createBufferSource();
+        snare.buffer = noiseBuf;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(isFinalSlam ? 920 : 1280 + idx * 70, start);
+        bp.Q.value = isFinalSlam ? 1.3 : 2.1;
+
+        const sGain = this.ctx.createGain();
+        sGain.gain.setValueAtTime(0.001, start);
+        sGain.gain.linearRampToValueAtTime((isFinalSlam ? 0.28 : 0.14) * hitScale, start + 0.004);
+        sGain.gain.exponentialRampToValueAtTime(0.001, start + (isFinalSlam ? 0.24 : 0.075));
+
+        snare.connect(bp);
+        bp.connect(sGain);
+        sGain.connect(this.masterGain);
+        snare.start(start);
+        snare.stop(start + (isFinalSlam ? 0.26 : 0.085));
+      }
+    });
+
+    // 2. Bright triumphant brass chord (D4 -> A4 -> D5 -> F#5 -> A5) with golden chime shimmer
+    const chordDelay = this.ctx.createDelay(0.5);
+    chordDelay.delayTime.value = 0.135;
+    const delayLp = this.ctx.createBiquadFilter();
+    delayLp.type = 'lowpass';
+    delayLp.frequency.value = 2600;
+    const wetGain = this.ctx.createGain();
+    wetGain.gain.value = 0.22;
+    chordDelay.connect(delayLp);
+    delayLp.connect(wetGain);
+    wetGain.connect(this.masterGain);
+
+    const fanfareStart = t + 0.31;
+    const brassChord: { freq: number; delay: number; dur: number; peak: number }[] = [
+      { freq: 293.66, delay: 0.0, dur: 1.05, peak: 0.115 },   // D4 root
+      { freq: 440.0, delay: 0.03, dur: 1.02, peak: 0.105 },   // A4 fifth
+      { freq: 587.33, delay: 0.06, dur: 1.05, peak: 0.12 },   // D5 octave
+      { freq: 739.99, delay: 0.095, dur: 1.08, peak: 0.11 },  // F#5 bright major third
+      { freq: 880.0, delay: 0.14, dur: 1.12, peak: 0.125 },   // A5 crown
+    ];
+
+    brassChord.forEach(({ freq, delay, dur, peak }) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = fanfareStart + delay;
+
+      const saw = this.ctx.createOscillator();
+      saw.type = 'sawtooth';
+      saw.frequency.setValueAtTime(freq * 0.99, start);
+      saw.frequency.linearRampToValueAtTime(freq, start + 0.028);
+
+      const tri = this.ctx.createOscillator();
+      tri.type = 'triangle';
+      tri.frequency.setValueAtTime(freq * 1.003, start);
+
+      const brassFilter = this.ctx.createBiquadFilter();
+      brassFilter.type = 'lowpass';
+      brassFilter.Q.value = 1.9;
+      brassFilter.frequency.setValueAtTime(620, start);
+      brassFilter.frequency.linearRampToValueAtTime(Math.min(3400, freq * 3.8), start + 0.075);
+      brassFilter.frequency.exponentialRampToValueAtTime(Math.max(950, freq * 1.85), start + dur);
+
+      const voiceGain = this.ctx.createGain();
+      voiceGain.gain.setValueAtTime(0.001, start);
+      voiceGain.gain.linearRampToValueAtTime(peak, start + 0.032);
+      voiceGain.gain.setValueAtTime(peak * 0.85, start + dur * 0.56);
+      voiceGain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+      saw.connect(brassFilter);
+      tri.connect(brassFilter);
+      brassFilter.connect(voiceGain);
+      voiceGain.connect(this.masterGain);
+      voiceGain.connect(chordDelay);
+
+      saw.start(start);
+      tri.start(start);
+      saw.stop(start + dur + 0.03);
+      tri.stop(start + dur + 0.03);
+    });
+
+    // High triumphant bell sparkle (D6 + A6)
+    [1174.66, 1760.0].forEach((freq, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = fanfareStart + 0.14 + i * 0.055;
+      const bell = this.ctx.createOscillator();
+      bell.type = 'sine';
+      bell.frequency.value = freq;
+      const bGain = this.ctx.createGain();
+      bGain.gain.setValueAtTime(0.001, start);
+      bGain.gain.linearRampToValueAtTime(0.065, start + 0.01);
+      bGain.gain.exponentialRampToValueAtTime(0.001, start + 0.72);
+      bell.connect(bGain);
+      bGain.connect(this.masterGain);
+      bGain.connect(chordDelay);
+      bell.start(start);
+      bell.stop(start + 0.75);
+    });
+  }
+
   public dispose(): void {
     if (this.surfGain) {
       this.surfGain.disconnect();

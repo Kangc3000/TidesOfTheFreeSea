@@ -284,6 +284,16 @@ const muteBtn = reqEl<HTMLButtonElement>('mute-btn');
 const accountBtn = reqEl<HTMLButtonElement>('account-btn');
 const hudCodexLink = reqEl<HTMLAnchorElement>('hud-codex-link');
 const calloutFeed = reqEl('callout-feed');
+const duelClashBanner = reqEl('duel-clash-banner');
+const duelLeftIcon = reqEl('duel-left-icon');
+const duelLeftName = reqEl('duel-left-name');
+const duelLeftStat = reqEl('duel-left-stat');
+const duelResultStamp = reqEl('duel-result-stamp');
+const duelRightName = reqEl('duel-right-name');
+const duelRightStat = reqEl('duel-right-stat');
+const duelArtLine = reqEl('duel-art-line');
+const duelMeleeLine = reqEl('duel-melee-line');
+let duelBannerTimer: number | null = null;
 const respawnBanner = reqEl('respawn-banner');
 const respawnTitle = reqEl('respawn-title');
 const respawnTimerEl = reqEl('respawn-timer');
@@ -377,6 +387,10 @@ const officersSection = document.createElement('section');
 officersSection.className = 'officers-section';
 crewSlotsSummary.insertAdjacentElement('beforebegin', officersSection);
 
+const portPanelQuests = reqEl('port-panel-quests');
+const bountyBoardSection = document.createElement('section');
+bountyBoardSection.className = 'bounty-board-section';
+portPanelQuests.prepend(bountyBoardSection);
 const activeQuestBox = reqEl('active-quest-box');
 const storySectionTitle = reqEl('story-section-title');
 const storyChainsList = reqEl('story-chains-list');
@@ -607,7 +621,8 @@ type AutoSailTarget =
   | { kind: 'treasure' }
   | { kind: 'boss' }
   | { kind: 'serpent' }
-  | { kind: 'encounter' };
+  | { kind: 'encounter' }
+  | { kind: 'bounty'; bountyId: string };
 let autoSailTarget: AutoSailTarget | null = null;
 let selectedChartTarget: AutoSailTarget | null = null;
 let activeBossBannerTarget: 'boss' | 'serpent' = 'boss';
@@ -633,6 +648,7 @@ function createFallbackSnapshot(): WorldSnapshot {
     projectiles: [],
     chests: [],
     portForts: [],
+    wantedBounties: [],
     events: [],
   };
 }
@@ -1843,7 +1859,11 @@ function sendInput(extra: Record<string, unknown> = {}): void {
     if (!resolved) {
       cancelAutoSail(true);
     } else {
-      if (autoSailTarget.kind === 'boss') {
+      if (
+        autoSailTarget.kind === 'boss' ||
+        autoSailTarget.kind === 'serpent' ||
+        autoSailTarget.kind === 'bounty'
+      ) {
         oceanScene.setWaypoint(resolved.x, resolved.z);
       }
       const dx = resolved.x - lastSelfShip.x;
@@ -1859,6 +1879,10 @@ function sendInput(extra: Record<string, unknown> = {}): void {
           cancelAutoSail(true);
         }
       } else if (resolved.boss && dist <= 135) {
+        rudder = 0;
+        pushCallout(t(currentLang, 'autoSailArrived', { target: resolved.name }), 'info');
+        cancelAutoSail(true);
+      } else if (autoSailTarget.kind === 'bounty' && dist <= 140) {
         rudder = 0;
         pushCallout(t(currentLang, 'autoSailArrived', { target: resolved.name }), 'info');
         cancelAutoSail(true);
@@ -2627,6 +2651,7 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     port ? (me.portAffinity?.[port.id] ?? 0) : 0,
     port ? (me.kingdomAffinity?.[port.kingdom] ?? 0) : 0,
     JSON.stringify(me.sectAffinity ?? {}),
+    (lastSnapshot?.wantedBounties ?? []).map((b) => `${b.bountyId}:${Math.round(b.hp)}`).join(','),
     lastNpcResult?.seq ?? 0,
   ].join('|');
 }
@@ -4650,9 +4675,91 @@ function renderCrewTab(me: SerializedShip, port: PortDef | null): void {
 }
 
 function renderQuestsTab(me: SerializedShip, port: PortDef | null): void {
+  bountyBoardSection.innerHTML = '';
   activeQuestBox.innerHTML = '';
   storyChainsList.innerHTML = '';
   questListEl.innerHTML = '';
+
+  // Phase 27 (v2.7): Myriad Sea Wanted Pirate Lords Bounty Board
+  const activeBounties = lastSnapshot?.wantedBounties ?? [];
+  const bountyHead = document.createElement('div');
+  bountyHead.className = 'bounty-board-head';
+  const bountyTitleRow = document.createElement('div');
+  bountyTitleRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+  const bountyTitleEl = document.createElement('h3');
+  bountyTitleEl.className = 'bounty-board-title';
+  bountyTitleEl.textContent = t(currentLang, 'bountyBoardTitle');
+  const bountyCountBadge = document.createElement('span');
+  bountyCountBadge.className = 'badge badge-outlaw';
+  bountyCountBadge.textContent = `${activeBounties.length}`;
+  bountyTitleRow.append(bountyTitleEl, bountyCountBadge);
+  const bountySubEl = document.createElement('p');
+  bountySubEl.className = 'bounty-board-subtitle';
+  bountySubEl.textContent = t(currentLang, 'bountyBoardSubtitle');
+  bountyHead.append(bountyTitleRow, bountySubEl);
+  bountyBoardSection.appendChild(bountyHead);
+
+  if (activeBounties.length === 0) {
+    const emptyEl = document.createElement('p');
+    emptyEl.className = 'muted small';
+    emptyEl.style.margin = '0';
+    emptyEl.textContent = lt(
+      '四海暫時風平浪靜，稍候將有新的懸賞大海盜現身。',
+      '四海暂时风平浪静，稍候将有新的悬赏大海盗现身。',
+      'The seas are quiet for now — new Wanted Pirate Lords will emerge shortly.',
+    );
+    bountyBoardSection.appendChild(emptyEl);
+  } else {
+    const grid = document.createElement('div');
+    grid.className = 'bounty-grid';
+    for (const b of activeBounties) {
+      const card = document.createElement('div');
+      card.className = 'bounty-card';
+
+      const hpPct = b.maxHp > 0 ? Math.max(0, Math.min(100, (b.hp / b.maxHp) * 100)) : 0;
+      const coreBadge =
+        b.rewardDemonCores > 0
+          ? `<span class="bounty-reward-badge">🔮 +${b.rewardDemonCores} ${escapeHtml(
+              lt('妖核', '妖核', 'Core'),
+            )}</span>`
+          : '';
+      card.innerHTML = `
+        <div class="bounty-card-head">
+          <div class="bounty-title-group">
+            <span class="bounty-skull">☠️</span>
+            <div class="bounty-name-stack">
+              <strong class="bounty-name">☠️ ${escapeHtml(loc(b.name, currentLang))} · ${escapeHtml(
+                loc(b.title, currentLang),
+              )}</strong>
+              <span class="bounty-ship-class">${escapeHtml(loc(KINGDOM_NAMES[b.kingdom], currentLang))}</span>
+            </div>
+          </div>
+          <span class="bounty-martial-pill">⚔️ ${escapeHtml(t(currentLang, 'bountyMartialLabel'))} ${b.martialPower}</span>
+        </div>
+        <div class="bounty-hp-wrap">
+          <div class="bounty-hp-fill" style="width:${hpPct.toFixed(1)}%"></div>
+          <span class="bounty-hp-text">${Math.ceil(b.hp)} / ${b.maxHp}</span>
+        </div>
+        <div class="bounty-rewards">
+          <span class="bounty-reward-badge">💰 +${b.rewardSilver} ${escapeHtml(t(currentLang, 'unit_tael'))}</span>
+          <span class="bounty-reward-badge">🏅 +${b.rewardNotoriety} ${escapeHtml(
+            lt('聲望', '声望', 'Renown'),
+          )}</span>
+          ${coreBadge}
+        </div>
+        <button type="button" class="btn btn-sm btn-danger bounty-hunt-btn" data-bounty-hunt="${escapeHtml(
+          b.bountyId,
+        )}">${escapeHtml(t(currentLang, 'bountyHuntBtn'))}</button>
+      `;
+      const huntBtn = card.querySelector<HTMLButtonElement>('[data-bounty-hunt]');
+      huntBtn?.addEventListener('click', () => {
+        closePortModal();
+        startAutoSail({ kind: 'bounty', bountyId: b.bountyId });
+      });
+      grid.appendChild(card);
+    }
+    bountyBoardSection.appendChild(grid);
+  }
 
   // Phase 9: Multi-Stage Canon Sect Story Chains
   storySectionTitle.textContent = t(currentLang, 'storySectionTitle');
@@ -6072,6 +6179,35 @@ function drawMinimap(snap: WorldSnapshot, me: SerializedShip | null): void {
     }
   }
 
+  // Phase 27 (v2.7): Pulsing crimson ☠️ dots for active Wanted Pirate Lords
+  for (const bounty of snap.wantedBounties ?? []) {
+    const bx = toPx(bounty.x);
+    const by = toPy(bounty.z);
+    if (bx < -12 || bx > w + 12 || by < -12 || by > h + 12) continue;
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.0085 + bounty.x * 0.002);
+    minimapCtx.save();
+    minimapCtx.translate(bx, by);
+    minimapCtx.strokeStyle = `rgba(220, 38, 38, ${(0.55 + pulse * 0.45).toFixed(2)})`;
+    minimapCtx.lineWidth = 1.6;
+    minimapCtx.beginPath();
+    minimapCtx.arc(0, 0, 5.5 + pulse * 3, 0, Math.PI * 2);
+    minimapCtx.stroke();
+
+    minimapCtx.fillStyle = '#991b1b';
+    minimapCtx.strokeStyle = '#fde047';
+    minimapCtx.lineWidth = 1.2;
+    minimapCtx.beginPath();
+    minimapCtx.arc(0, 0, 4.4, 0, Math.PI * 2);
+    minimapCtx.fill();
+    minimapCtx.stroke();
+
+    minimapCtx.font = '8px system-ui, sans-serif';
+    minimapCtx.textAlign = 'center';
+    minimapCtx.textBaseline = 'middle';
+    minimapCtx.fillText('☠️', 0, 0.5);
+    minimapCtx.restore();
+  }
+
   // Auto-Sail bearing line (works even when target is off-screen!)
   if (autoSailTarget && me && me.alive) {
     const resolved = resolveAutoSailTarget(autoSailTarget);
@@ -6450,6 +6586,9 @@ function processSnapshotEvents(events: WorldEvent[]): void {
               'gold',
             );
           }
+          if (ev.shipId === myPlayerId && ev.duelChampName) {
+            showDuelClashBanner(ev);
+          }
           if (ev.duelTextI18n || ev.duelText) {
             const duelMsg = ev.duelTextI18n
               ? loc(ev.duelTextI18n, currentLang)
@@ -6462,6 +6601,25 @@ function processSnapshotEvents(events: WorldEvent[]): void {
             ? loc(ev.textI18n, currentLang)
             : ev.text ?? `⚔️ +${amt} ${t(currentLang, 'unit_tael')}`;
           pushCallout(clashMsg, 'combat');
+        }
+        break;
+      }
+      case 'bounty_claimed': {
+        if (ev.shipId === myPlayerId) {
+          audio.playBountyClaimed();
+          triggerHaptic(28);
+          const amt = typeof ev.amount === 'number' ? Math.round(ev.amount) : 0;
+          spawnFloatingFx(
+            ev.x,
+            ev.y + 11,
+            ev.z,
+            `☠️ +${amt} ${t(currentLang, 'unit_tael')}`,
+            'gold',
+          );
+          const bountyMsg = ev.textI18n
+            ? loc(ev.textI18n, currentLang)
+            : ev.text ?? `☠️ +${amt} ${t(currentLang, 'unit_tael')}`;
+          pushCallout(bountyMsg, 'bank');
         }
         break;
       }
@@ -6486,6 +6644,52 @@ function processSnapshotEvents(events: WorldEvent[]): void {
       }
     }
   }
+}
+
+function showDuelClashBanner(ev: WorldEvent): void {
+  if (!ev.duelChampName) return;
+  if (duelBannerTimer !== null) {
+    window.clearTimeout(duelBannerTimer);
+    duelBannerTimer = null;
+  }
+
+  duelLeftIcon.textContent = ev.duelChampIcon ?? '⚔️';
+  duelLeftName.textContent = loc(ev.duelChampName, currentLang);
+  duelLeftStat.textContent = `${t(currentLang, 'officerMartialLabel')} ${ev.duelChampMartial ?? 0}`;
+  duelRightName.textContent = ev.duelEnemyName ?? lt('敵將', '敌将', 'Enemy');
+  duelRightStat.textContent = `${t(currentLang, 'officerMartialLabel')} ${ev.duelEnemyMartial ?? 0}`;
+
+  const result = ev.duelResult ?? 'draw';
+  const stampKey =
+    result === 'win'
+      ? 'duelWinStamp'
+      : result === 'loss'
+      ? 'duelLossStamp'
+      : 'duelDrawStamp';
+  const resultClass = result === 'win' ? 'is-win' : result === 'loss' ? 'is-loss' : 'is-draw';
+  duelResultStamp.textContent = t(currentLang, stampKey);
+
+  duelClashBanner.classList.remove('is-win', 'is-draw', 'is-loss');
+  duelResultStamp.classList.remove('is-win', 'is-draw', 'is-loss');
+  duelClashBanner.classList.add(resultClass);
+  duelResultStamp.classList.add(resultClass);
+
+  const artText = ev.duelArtName ? loc(ev.duelArtName, currentLang) : '';
+  duelArtLine.textContent = artText;
+  duelArtLine.classList.toggle('hidden', !artText);
+
+  const dmg = Math.round(ev.meleeDamage ?? 0);
+  const silver = Math.round(ev.amount ?? 0);
+  duelMeleeLine.textContent = `${lt('🔥 一擁而上！', '🔥 一拥而上！', '🔥 ALL-OUT MELEE! ')}-${dmg} HP · +${silver} ${t(
+    currentLang,
+    'unit_tael',
+  )}`;
+
+  duelClashBanner.classList.remove('hidden');
+  duelBannerTimer = window.setTimeout(() => {
+    duelClashBanner.classList.add('hidden');
+    duelBannerTimer = null;
+  }, 3200);
 }
 
 // Auto-Sail Autopilot
@@ -6521,6 +6725,17 @@ function resolveAutoSailTarget(
       name: t(currentLang, 'serpentName'),
       port: null,
       boss: serpent,
+    };
+  }
+  if (target.kind === 'bounty') {
+    const b = lastSnapshot?.wantedBounties?.find((w) => w.bountyId === target.bountyId) ?? null;
+    if (!b) return null;
+    return {
+      x: b.x,
+      z: b.z,
+      name: `☠️ ${loc(b.name, currentLang)}`,
+      port: null,
+      boss: null,
     };
   }
   const boss = lastSnapshot?.ships.find((s) => s.isBoss && !s.isSeaSerpent && s.alive) ?? null;
@@ -6635,6 +6850,7 @@ function renderSeaChartLegend(): void {
     { color: '#ef4444', label: t(currentLang, 'chartLegendTreasure') },
     { color: '#fbbf24', label: t(currentLang, 'chartLegendPatron') },
     { color: '#dc2626', label: t(currentLang, 'chartLegendOccupied') },
+    { color: '#b91c1c', label: t(currentLang, 'chartLegendBounty'), shape: 'ring' },
     { color: '#3b82f6', label: t(currentLang, 'seaChartLegendWhirlpool'), shape: 'ring' },
   ];
   seaChartLegend.innerHTML = items
@@ -6845,6 +7061,49 @@ function renderSeaChartInspector(): void {
     return;
   }
 
+  if (selectedChartTarget.kind === 'bounty') {
+    const bountyId = selectedChartTarget.bountyId;
+    const b = snap?.wantedBounties?.find((w) => w.bountyId === bountyId) ?? null;
+    if (!b) {
+      selectedChartTarget = null;
+      seaChartEmptyHint.textContent = t(currentLang, 'seaChartClickPort');
+      seaChartEmptyHint.classList.remove('hidden');
+      seaChartDetail.classList.add('hidden');
+      return;
+    }
+    seaChartEmptyHint.classList.add('hidden');
+    seaChartDetail.classList.remove('hidden');
+
+    chartPortName.textContent = `☠️ ${loc(b.name, currentLang)}`;
+    chartPortKingdom.textContent = loc(b.title, currentLang);
+    chartPortKingdom.className = 'badge badge-outlaw';
+    chartPortBlurb.textContent = `⚔️ ${t(currentLang, 'bountyMartialLabel')} ${b.martialPower} · HP ${Math.ceil(
+      b.hp,
+    )} / ${b.maxHp}`;
+
+    const distZhang = me ? Math.round(Math.hypot(b.x - me.x, b.z - me.z) / 12) : 0;
+    chartPortDist.textContent = `${t(currentLang, 'seaChartDistance')}：${distZhang} ${t(
+      currentLang,
+      'seaChartUnitZhang',
+    )}`;
+    chartProfitBox.innerHTML = '';
+    const corePill =
+      b.rewardDemonCores > 0
+        ? `<span class="chart-good-pill boss">🔮 +${b.rewardDemonCores} ${escapeHtml(
+            t(currentLang, 'hud_demon_cores'),
+          )}</span>`
+        : '';
+    chartGoodsSections.innerHTML = `<div class="chart-goods-group"><h4>${escapeHtml(
+      t(currentLang, 'bountyBoardTitle'),
+    )}</h4><div class="chart-goods-pills"><span class="chart-good-pill boss">💰 +${
+      b.rewardSilver
+    } ${escapeHtml(t(currentLang, 'unit_tael'))}</span><span class="chart-good-pill specialty">🏅 +${
+      b.rewardNotoriety
+    } ${escapeHtml(lt('聲望', '声望', 'Renown'))}</span>${corePill}</div></div>`;
+    seaChartSailBtn.textContent = t(currentLang, 'bountyHuntBtn');
+    return;
+  }
+
   const port = PORT_BY_ID[selectedChartTarget.portId];
   if (!port) {
     selectedChartTarget = null;
@@ -7013,6 +7272,17 @@ function handleSeaChartClick(e: MouseEvent): void {
     if (Math.hypot(cx - tx, cy - ty) <= 22) {
       selectedChartTarget = { kind: 'treasure' };
       startAutoSail({ kind: 'treasure' });
+      return;
+    }
+  }
+
+  // Phase 27 (v2.7): Check active Wanted Pirate Lords (within 22px) — immediately start Auto-Sail
+  for (const bounty of lastSnapshot?.wantedBounties ?? []) {
+    const bx = seaChartToPx(bounty.x);
+    const by = seaChartToPy(bounty.z);
+    if (Math.hypot(cx - bx, cy - by) <= 22) {
+      selectedChartTarget = { kind: 'bounty', bountyId: bounty.bountyId };
+      startAutoSail({ kind: 'bounty', bountyId: bounty.bountyId });
       return;
     }
   }
@@ -7698,6 +7968,59 @@ function drawSeaChart(snap: WorldSnapshot, me: SerializedShip | null): void {
     ctx.strokeRect(-tw / 2 - 4, 14, tw + 8, 15);
     ctx.fillStyle = '#991b1b';
     ctx.fillText(tLabel, 0, 15);
+    ctx.restore();
+  }
+
+  // 9d. Phase 27 (v2.7): Active Wanted Pirate Lords pulsing crimson-gold ☠️ markers
+  for (const bounty of snap.wantedBounties ?? []) {
+    const bx = seaChartToPx(bounty.x);
+    const by = seaChartToPy(bounty.z);
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008 + bounty.x * 0.0015);
+    ctx.save();
+    ctx.translate(bx, by);
+
+    // Dashed crimson-gold target ring
+    ctx.strokeStyle = `rgba(220, 38, 38, ${(0.6 + pulse * 0.4).toFixed(2)})`;
+    ctx.lineWidth = 2.1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 14 + pulse * 4.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(251, 191, 36, ${(0.5 + (1 - pulse) * 0.45).toFixed(2)})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 19 + pulse * 2.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Crimson emblem badge
+    ctx.fillStyle = 'rgba(153, 27, 27, 0.92)';
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('☠️', 0, 0.5);
+
+    // Parchment-backed name label
+    ctx.font = 'bold 11px "Noto Serif TC", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const bLabel = `☠️ ${loc(bounty.name, currentLang)}`;
+    const bw = ctx.measureText(bLabel).width;
+    ctx.fillStyle = 'rgba(246, 236, 212, 0.92)';
+    ctx.fillRect(-bw / 2 - 4, 13, bw + 8, 15);
+    ctx.strokeStyle = 'rgba(185, 28, 28, 0.65)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-bw / 2 - 4, 13, bw + 8, 15);
+    ctx.fillStyle = '#991b1b';
+    ctx.fillText(bLabel, 0, 14);
     ctx.restore();
   }
 

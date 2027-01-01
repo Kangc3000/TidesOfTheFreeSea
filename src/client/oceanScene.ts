@@ -55,6 +55,7 @@ interface ShipRig {
   windAuraGroup: THREE.Group;
   windRibbons: THREE.Mesh[];
   demonAuraRing: THREE.Mesh | null;
+  wantedAuraRing: THREE.Mesh | null;
   figureheadGroup: THREE.Group;
   lastFigureheadId: string | null;
   figureheadGlowMat: THREE.SpriteMaterial | null;
@@ -80,6 +81,7 @@ interface ShipRig {
   lastShipClass: ShipClassId;
   lastKind: ShipKind;
   lastIsBoss: boolean;
+  lastWantedBountyId: string | null;
   isSeaSerpent: boolean;
   serpentSegments: THREE.Object3D[];
   serpentBaseZ: number[];
@@ -2145,19 +2147,35 @@ export class OceanScene {
         this.rebuildShipFigurehead(rig, activeFigId);
       }
 
+      const wantedBountyId = s.wantedBountyId ?? null;
+      const wantedChanged = rig.lastWantedBountyId !== wantedBountyId;
+      if (wantedChanged) {
+        this.syncWantedAuraRing(rig, wantedBountyId);
+      }
+
       const ratio = s.maxHp > 0 ? s.hp / s.maxHp : 0;
       if (
         rig.lastName !== s.name ||
         Math.abs(rig.lastHpRatio - ratio) > 0.01 ||
-        rig.lastLang !== this.lang
+        rig.lastLang !== this.lang ||
+        wantedChanged
       ) {
-        this.redrawNameplate(rig, s.name, ratio, s.kind, s.shipClass, Boolean(s.isBoss));
+        this.redrawNameplate(
+          rig,
+          s.name,
+          ratio,
+          s.kind,
+          s.shipClass,
+          Boolean(s.isBoss),
+          Boolean(wantedBountyId)
+        );
       }
     }
 
     for (const [id, rig] of this.shipRigs.entries()) {
       if (!seenShips.has(id)) {
         this.rebuildShipFigurehead(rig, null);
+        this.disposeWantedAuraRing(rig);
         this.scene.remove(rig.root);
         rig.hpBarTex.dispose();
         (rig.hpSprite.material as THREE.Material).dispose();
@@ -2757,6 +2775,47 @@ export class OceanScene {
         if (isMe || dist < 380) {
           this.addTrauma(isMe ? 0.52 : 0.3);
           if (isMe) this.flashScreen('rgba(255, 216, 90, 0.32)');
+        }
+        if (msg) this.callbacks.onCallout?.(msg, 'bank');
+        break;
+      }
+      case 'bounty_claimed': {
+        // Dramatic crimson-gold victory pillar + twin expanding gold/crimson rings + fireworks sparks burst
+        this.spawnLightPillar(evt.x, evt.z, 0xffc84a, 9.5, 20, 250, 2.6, 0.86, 2.15);
+        this.spawnLightPillar(evt.x, evt.z, 0xff3b3b, 4.8, 10.5, 225, 2.15, 0.78, 1.85);
+        this.spawnTransientRing(evt.x, 3.0, evt.z, 0xffc84a, 14, 150, 1.75);
+        this.spawnTransientRing(evt.x, 4.6, evt.z, 0xff3b3b, 10, 112, 1.4);
+        this.spawnBurst(evt.x, 38, evt.z, 34, this.goldBurstMat, 40, 1.5, 0.25, 12);
+        this.spawnBurst(evt.x + 16, 48, evt.z - 14, 26, this.crimsonBurstMat, 36, 1.4, 0.22, 12);
+        this.spawnBurst(evt.x - 15, 44, evt.z + 15, 22, this.goldBurstMat, 34, 1.35, 0.22, 12);
+        for (let i = 0; i < 16; i++) {
+          const ang = (i / 16) * Math.PI * 2 + Math.random() * 0.22;
+          const spd = 11 + Math.random() * 18;
+          const color = i % 3 === 0 ? 0xffc84a : i % 3 === 1 ? 0xff3b3b : 0xfff0a8;
+          this.spawnSoftPuff(
+            evt.x + Math.cos(ang) * 4.2,
+            40 + (Math.random() - 0.5) * 12,
+            evt.z + Math.sin(ang) * 4.2,
+            Math.cos(ang) * spd,
+            9 + Math.random() * 14,
+            Math.sin(ang) * spd,
+            1.1 + Math.random() * 0.5,
+            3.4,
+            9.8,
+            0.94,
+            color,
+            6.5,
+            (Math.random() - 0.5) * 2.4,
+            0.95,
+            true
+          );
+        }
+        this.triggerCombatFlash(evt.x, 22, evt.z, 0xffc84a, 62);
+        this.audio?.playBank();
+        this.audio?.playRelicChime();
+        if (isMe || dist < 380) {
+          this.addTrauma(isMe ? 0.48 : 0.26);
+          if (isMe) this.flashScreen('rgba(255, 200, 74, 0.30)');
         }
         if (msg) this.callbacks.onCallout?.(msg, 'bank');
         break;
@@ -4995,6 +5054,7 @@ export class OceanScene {
       windAuraGroup,
       windRibbons,
       demonAuraRing: null,
+      wantedAuraRing: null,
       figureheadGroup: new THREE.Group(),
       lastFigureheadId: null,
       figureheadGlowMat: null,
@@ -5020,6 +5080,7 @@ export class OceanScene {
       lastShipClass: ship.shipClass,
       lastKind: ship.kind,
       lastIsBoss: Boolean(ship.isBoss),
+      lastWantedBountyId: null,
       isSeaSerpent: Boolean(ship.isSeaSerpent),
       serpentSegments: [],
       serpentBaseZ: [],
@@ -5044,6 +5105,7 @@ export class OceanScene {
     const initialFigId =
       (ship as SerializedShip & { activeFigureheadId?: string | null }).activeFigureheadId ?? null;
     this.rebuildShipFigurehead(rig, initialFigId);
+    this.syncWantedAuraRing(rig, ship.wantedBountyId ?? null);
     root.position.copy(rig.targetPos);
     root.rotation.y = ship.heading;
     this.redrawNameplate(
@@ -5052,9 +5114,94 @@ export class OceanScene {
       ship.maxHp > 0 ? ship.hp / ship.maxHp : 1,
       ship.kind,
       ship.shipClass,
-      Boolean(ship.isBoss)
+      Boolean(ship.isBoss),
+      Boolean(ship.wantedBountyId)
     );
     return rig;
+  }
+
+  private disposeWantedAuraRing(rig: ShipRig): void {
+    if (!rig.wantedAuraRing) return;
+    rig.root.remove(rig.wantedAuraRing);
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+    const disposedMats = new Set<THREE.Material>();
+    rig.wantedAuraRing.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+          disposedGeos.add(obj.geometry);
+          obj.geometry.dispose();
+        }
+        if (Array.isArray(obj.material)) {
+          for (const m of obj.material) {
+            if (!disposedMats.has(m)) {
+              disposedMats.add(m);
+              m.dispose();
+            }
+          }
+        } else if (obj.material && !disposedMats.has(obj.material)) {
+          disposedMats.add(obj.material);
+          obj.material.dispose();
+        }
+      }
+    });
+    rig.wantedAuraRing = null;
+  }
+
+  private syncWantedAuraRing(rig: ShipRig, wantedBountyId: string | null): void {
+    rig.lastWantedBountyId = wantedBountyId;
+    if (!wantedBountyId) {
+      this.disposeWantedAuraRing(rig);
+      return;
+    }
+    if (rig.wantedAuraRing) return;
+
+    // Crimson sea-surface bounty ring
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xff3b3b,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const ringMesh = new THREE.Mesh(new THREE.RingGeometry(15, 19.5, 32), ringMat);
+    ringMesh.rotation.x = -Math.PI / 2;
+    ringMesh.position.y = 0.65;
+
+    // Inner gold accent ring
+    const goldInnerMat = new THREE.MeshBasicMaterial({
+      color: 0xffc84a,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const goldInnerRing = new THREE.Mesh(new THREE.RingGeometry(13.4, 15.0, 32), goldInnerMat);
+    goldInnerRing.position.z = 0.04;
+    ringMesh.add(goldInnerRing);
+
+    // 8 radial crimson-gold spikes around the perimeter
+    const spikeGeo = new THREE.ConeGeometry(1.45, 4.4, 3);
+    const spikeMat = new THREE.MeshBasicMaterial({
+      color: 0xffb838,
+      transparent: true,
+      opacity: 0.82,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const spike = new THREE.Mesh(spikeGeo, spikeMat);
+      const radius = 21.2;
+      spike.position.set(Math.cos(ang) * radius, Math.sin(ang) * radius, 0.06);
+      spike.rotation.z = ang - Math.PI / 2;
+      ringMesh.add(spike);
+    }
+
+    rig.root.add(ringMesh);
+    rig.wantedAuraRing = ringMesh;
   }
 
   private rebuildShipRigGeometry(rig: ShipRig, ship: SerializedShip): void {
@@ -7434,7 +7581,8 @@ export class OceanScene {
     ratio: number,
     kind: ShipKind,
     shipClass: ShipClassId,
-    isBoss = rig.lastIsBoss
+    isBoss = rig.lastIsBoss,
+    isWanted = Boolean(rig.lastWantedBountyId)
   ): void {
     const ctx = rig.hpBarCtx;
     const w = rig.hpBarCanvas.width;
@@ -7448,9 +7596,11 @@ export class OceanScene {
       ? 'rgba(6, 36, 32, 0.92)'
       : isBoss
         ? 'rgba(12, 24, 52, 0.90)'
-        : kind === 'demon'
-          ? 'rgba(26, 11, 44, 0.82)'
-          : 'rgba(10, 24, 38, 0.76)';
+        : isWanted
+          ? 'rgba(46, 10, 14, 0.90)'
+          : kind === 'demon'
+            ? 'rgba(26, 11, 44, 0.82)'
+            : 'rgba(10, 24, 38, 0.76)';
     ctx.beginPath();
     ctx.roundRect(14, 6, w - 28, h - 14, 13);
     ctx.fill();
@@ -7463,6 +7613,10 @@ export class OceanScene {
       ctx.strokeStyle = 'rgba(92, 246, 255, 0.92)';
       ctx.lineWidth = 3;
       ctx.stroke();
+    } else if (isWanted) {
+      ctx.strokeStyle = 'rgba(255, 200, 74, 0.94)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
     } else if (kind === 'demon') {
       ctx.strokeStyle = 'rgba(138, 78, 255, 0.75)';
       ctx.lineWidth = 2;
@@ -7470,7 +7624,7 @@ export class OceanScene {
     }
 
     const badge = SHIP_CLASS_BADGE[shipClass]?.[this.lang] ?? '';
-    const prefix = isSerpent ? '🐉 ' : isBoss ? '☠ ' : badge ? `[${badge}] ` : '';
+    const prefix = isSerpent ? '🐉 ' : isBoss ? '☠ ' : isWanted ? '☠️ ' : badge ? `[${badge}] ` : '';
     const labelText = `${prefix}${name.slice(0, 16)}`;
 
     ctx.font = 'bold 20px "Noto Sans TC", system-ui, sans-serif';
@@ -7479,13 +7633,15 @@ export class OceanScene {
       ? '#6ee7b7'
       : isBoss
         ? '#7ef9ff'
-        : kind === 'demon'
-          ? '#82f7ff'
-          : kind === 'pirate'
-            ? '#ff9288'
-            : kind === 'merchant'
-              ? '#ffe082'
-              : '#f4f8fb';
+        : isWanted
+          ? '#ffd466'
+          : kind === 'demon'
+            ? '#82f7ff'
+            : kind === 'pirate'
+              ? '#ff9288'
+              : kind === 'merchant'
+                ? '#ffe082'
+                : '#f4f8fb';
     ctx.fillText(labelText, w * 0.5, 34);
 
     // HP bar track
@@ -7500,13 +7656,15 @@ export class OceanScene {
       ? '#34d399'
       : isBoss
         ? '#4ef6ff'
-        : kind === 'demon'
-          ? '#b76eff'
-          : clamped > 0.5
-            ? '#34d399'
-            : clamped > 0.25
-              ? '#f59e0b'
-              : '#ef4444';
+        : isWanted
+          ? '#ff4747'
+          : kind === 'demon'
+            ? '#b76eff'
+            : clamped > 0.5
+              ? '#34d399'
+              : clamped > 0.25
+                ? '#f59e0b'
+                : '#ef4444';
     ctx.fillRect(barX, 46, barW * clamped, 11);
 
     rig.hpBarTex.needsUpdate = true;
@@ -8259,6 +8417,16 @@ export class OceanScene {
         rig.demonAuraRing.rotation.z += dt * (isBigAura ? 1.6 : 1.2);
         const baseRingOp = isBigAura ? 0.56 : 0.4;
         (rig.demonAuraRing.material as THREE.MeshBasicMaterial).opacity = baseRingOp + Math.sin(t * 3.6) * 0.18;
+      }
+
+      // Pulsing crimson-gold bounty aura ring on Wanted Pirate Lords
+      if (rig.wantedAuraRing) {
+        rig.wantedAuraRing.rotation.z -= dt * 1.15;
+        const pulse = 0.5 + 0.5 * Math.sin(t * 4.2);
+        const nightBoost = this.currentNightFactor * 0.16;
+        (rig.wantedAuraRing.material as THREE.MeshBasicMaterial).opacity = 0.54 + pulse * 0.28 + nightBoost;
+        const ringScale = 0.96 + pulse * 0.08;
+        rig.wantedAuraRing.scale.set(ringScale, ringScale, 1);
       }
 
       // Articulated 7-segment Sea Serpent (滄海玄蛟) sinuous swimming motion & frothy emerald-white splashes (zero allocations)
@@ -9150,6 +9318,7 @@ export class OceanScene {
     this.starboardArcMesh.geometry.dispose();
     this.starboardArcMat.dispose();
     for (const rig of this.shipRigs.values()) {
+      this.disposeWantedAuraRing(rig);
       rig.hpBarTex.dispose();
       (rig.hpSprite.material as THREE.Material).dispose();
       for (const lh of rig.lanternHalos) lh.mat.dispose();
