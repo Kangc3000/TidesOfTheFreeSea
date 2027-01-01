@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {
+  BOARDING_COOLDOWN,
+  BOARDING_RANGE,
   CHAIN_SHOT_CRIPPLE_SEC,
   CHAIN_SHOT_DAMAGE_MULT,
   CHAIN_SHOT_SLOW_MULT,
@@ -7,8 +9,14 @@ import {
   FIRE_SHOT_BURN_SEC,
   FIRE_SHOT_DAMAGE_MULT,
   FIRE_SHOT_DPS,
+  LONG_SHOT_COOLDOWN,
+  LONG_SHOT_RANGE,
   MAX_OFFICER_STARS,
   OFFICER_SLOTS,
+  PORT_BATTERY_RANGE,
+  PORT_CAPTURE_NOTORIETY_REWARD,
+  PORT_CAPTURE_SILVER_REWARD,
+  PORT_OCCUPY_DURATION_SEC,
   SEA_SERPENT_ID,
   TAVERN_FEAST_COST,
   TAVERN_FEAST_DURATION_SEC,
@@ -19,15 +27,18 @@ import {
   applyPortAction,
   applyShipInput,
   applyUpgrade,
+  attemptBoarding,
   cannonDamageForShip,
   cargoUsedCount,
   checkOfficerUnlock,
   computeWindMultiplier,
   createShip,
   createWorld,
+  damagePortFort,
   findNearestDockablePort,
   findNearestWater,
   fireBroadside,
+  fireLongShot,
   getCombinedCabinBonuses,
   getCombinedOfficerBonuses,
   getFormationModifiers,
@@ -3564,6 +3575,337 @@ function testShipCabinsInstallAndStackingPerks(): void {
   ]);
 }
 
+function testLongRangeArtilleryHighArcShot(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const shooter = createShip({
+    id: 'p-longshot-shooter',
+    name: 'LongShotCaptain',
+    color: '#236ea8',
+    shipClass: 'crimson_frigate',
+    x: openSea.x,
+    z: openSea.z,
+    heading: 0,
+  });
+  const target = createShip({
+    id: 'pirate-longshot-target',
+    name: 'DistantPirate',
+    kind: 'pirate',
+    shipClass: 'brigantine',
+    color: '#c83e32',
+    x: openSea.x + 450,
+    z: openSea.z,
+    heading: 0,
+  });
+  // Keep target stationary during test flight
+  target.sailLevel = 0;
+  world.ships.set(shooter.id, shooter);
+  world.ships.set(target.id, target);
+
+  assert.strictEqual(LONG_SHOT_RANGE, 520);
+  assert.strictEqual(LONG_SHOT_COOLDOWN, 6.5);
+  assert.strictEqual(shooter.longShotCd, 0);
+
+  const fired = fireLongShot(world, shooter);
+  assert.strictEqual(fired, true, 'fireLongShot must succeed when off cooldown');
+  assert.ok(shooter.longShotCd > 0, 'fireLongShot must set longShotCd > 0');
+  assert.strictEqual(
+    fireLongShot(world, shooter),
+    false,
+    'fireLongShot must fail while on cooldown',
+  );
+
+  const highArcShells = world.projectiles.filter(
+    (p) => p.ownerId === shooter.id && p.isHighArc === true,
+  );
+  assert.strictEqual(highArcShells.length, 2, 'fireLongShot must spawn 2 high-arc shells');
+
+  // Verify serialization preserves isHighArc and longShotCd
+  const snap = serializeWorld(world, []);
+  const sShip = snap.ships.find((s) => s.id === shooter.id);
+  assert.ok(sShip && sShip.longShotCd > 0, 'Serialized ship must include longShotCd > 0');
+  assert.strictEqual(
+    snap.projectiles.filter((p) => p.isHighArc === true).length,
+    2,
+    'Serialized projectiles must preserve isHighArc',
+  );
+
+  // Step simulation until shells impact the target 450u away
+  const hpBefore = target.hp;
+  let hitCount = 0;
+  for (let i = 0; i < 60; i++) {
+    // Pin target position so AI steering does not wander away from 450u test spot
+    target.x = openSea.x + 450;
+    target.z = openSea.z;
+    target.speed = 0;
+    const evts = stepSimulation(world, 0.05);
+    for (const e of evts) {
+      if (e.type === 'hit' && e.shipId === shooter.id && e.targetId === target.id) {
+        hitCount += 1;
+      }
+    }
+  }
+  assert.ok(hitCount >= 1, `Expected at least 1 long-range hit at 450u, got ${hitCount}`);
+  assert.ok(
+    target.hp < hpBefore,
+    `Target HP (${target.hp}) must drop below ${hpBefore} after long-range artillery impact`,
+  );
+}
+
+function testCloseRangeBoardingCombatAndPlunder(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(15));
+  const boarder = createShip({
+    id: 'p-boarder',
+    name: 'BoardingCaptain',
+    color: '#c83e32',
+    shipClass: 'brigantine',
+    x: openSea.x,
+    z: openSea.z,
+    treasuryGold: 100,
+    crew: ['pcrew', 'veteran'],
+    recruitedOfficers: ['hong_shaniang'],
+    activeOfficerId: 'hong_shaniang',
+  });
+  const enemy = createShip({
+    id: 'pirate-board-target',
+    name: 'BlacktideRaider',
+    kind: 'pirate',
+    shipClass: 'ironclad',
+    color: '#2e343c',
+    x: openSea.x + 150, // beyond BOARDING_RANGE (115)
+    z: openSea.z,
+  });
+  world.ships.set(boarder.id, boarder);
+  world.ships.set(enemy.id, enemy);
+
+  assert.strictEqual(BOARDING_RANGE, 115);
+  assert.strictEqual(BOARDING_COOLDOWN, 8.0);
+
+  // Fails beyond 115u without consuming cooldown
+  const tooFar = attemptBoarding(world, boarder);
+  assert.strictEqual(tooFar, false, 'attemptBoarding must fail beyond 115u');
+  assert.strictEqual(boarder.boardingCd, 0, 'Failed boarding must not consume boardingCd');
+  assert.strictEqual(boarder.treasuryGold, 100);
+
+  // Move within 100u -> succeeds!
+  enemy.x = openSea.x + 95;
+  const enemyHpBefore = enemy.hp;
+  let stateChanged = 0;
+  const boarded = attemptBoarding(world, boarder, {
+    onCaptainStateChanged: (s) => {
+      if (s.id === boarder.id) stateChanged += 1;
+    },
+  });
+  assert.strictEqual(boarded, true, 'attemptBoarding must succeed within 100u');
+  assert.strictEqual(boarder.boardingCd, BOARDING_COOLDOWN);
+  assert.ok(enemy.hp < enemyHpBefore, 'Boarding must deal direct crew-scaled melee damage');
+  assert.ok(boarder.treasuryGold > 100, 'Boarding must steal immediate silver into treasuryGold');
+  assert.ok(
+    enemy.sailCrippleTimer >= 2.5,
+    `Boarding must apply sailCrippleTimer >= 2.5, got ${enemy.sailCrippleTimer}`,
+  );
+  assert.strictEqual(stateChanged, 1, 'onCaptainStateChanged must fire on boarding');
+
+  const clashEvt = world.pendingEvents.find(
+    (e) => e.type === 'boarding_clash' && e.shipId === boarder.id && e.targetId === enemy.id,
+  );
+  assert.ok(clashEvt, 'boarding_clash WorldEvent must be emitted');
+  assert.strictEqual(clashEvt.targetX, enemy.x);
+  assert.strictEqual(clashEvt.targetZ, enemy.z);
+  assert.ok((clashEvt.amount ?? 0) > 0, 'boarding_clash must include plundered silver amount');
+  assert.ok(
+    clashEvt.textI18n?.['zh-TW'] && clashEvt.textI18n?.['zh-CN'] && clashEvt.textI18n?.en,
+    'boarding_clash must include trilingual textI18n',
+  );
+}
+
+function testPortBombardmentHostileBatteryAndCapture(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+  world.marketEvent = null;
+
+  assert.strictEqual(world.portForts.size, 12, 'All 12 ports must have initialized PortFortState');
+  assert.strictEqual(world.portForts.get('jinding')?.maxFortHp, 520);
+  assert.strictEqual(world.portForts.get('jingbei')?.maxFortHp, 520);
+  const qingzhou = PORT_BY_ID.qingzhou;
+  assert.ok(qingzhou, 'qingzhou port must exist');
+  const qzFort = world.portForts.get('qingzhou');
+  assert.ok(qzFort && qzFort.maxFortHp === 360, 'qingzhou fort must start with 360 HP');
+
+  // Position player within 350u (inside PORT_BATTERY_RANGE 420u & LONG_SHOT_RANGE 520u)
+  const siegePos = findNearestWater(qingzhou.x + 320, qingzhou.z);
+  const player = createShip({
+    id: 'p-siege-admiral',
+    name: 'SiegeAdmiral',
+    color: '#c9962a',
+    shipClass: 'dragon_dreadnought',
+    x: siegePos.x,
+    z: siegePos.z,
+    treasuryGold: 500,
+    notoriety: 10,
+  });
+  world.ships.set(player.id, player);
+
+  // 1) Bombard via applyPortAction -> marks port hostile and damages fort
+  const bombardRes = applyPortAction(world, player, {
+    action: 'bombard_port',
+    portId: 'qingzhou',
+  });
+  assert.strictEqual(bombardRes.ok, true, `bombard_port failed: ${bombardRes.error}`);
+  assert.ok(
+    (player.hostilePorts['qingzhou'] ?? 0) > 0,
+    'Bombarding qingzhou must mark it hostile in ship.hostilePorts',
+  );
+  assert.ok(qzFort.fortHp < qzFort.maxFortHp, 'Bombardment must reduce fortHp');
+  assert.ok(
+    world.pendingEvents.some((e) => e.type === 'port_bombard' && e.portId === 'qingzhou'),
+    'port_bombard event must be emitted',
+  );
+
+  // 2) Step simulation -> hostile shore battery fires back with fromPortId === 'qingzhou'
+  const salvoEvents = stepSimulation(world, 0.05);
+  assert.ok(
+    salvoEvents.some((e) => e.type === 'fort_salvo' && e.portId === 'qingzhou'),
+    'Hostile port shore battery must emit fort_salvo',
+  );
+  const batteryShell = world.projectiles.find(
+    (p) => p.fromPortId === 'qingzhou' && p.isHighArc === true,
+  );
+  assert.ok(batteryShell, 'Hostile shore battery must spawn high-arc projectile with fromPortId');
+
+  // 3) Reduce fortHp to 0 -> captures port for 300s, awards +250 silver & +50 renown
+  const goldBeforeCapture = player.treasuryGold;
+  const renownBeforeCapture = player.notoriety;
+  let stateChanged = 0;
+  damagePortFort(world, 'qingzhou', player, 1000, {
+    onCaptainStateChanged: (s) => {
+      if (s.id === player.id) stateChanged += 1;
+    },
+  });
+  assert.strictEqual(qzFort.occupiedByShipId, player.id);
+  assert.strictEqual(qzFort.occupiedByName, player.name);
+  assert.strictEqual(qzFort.occupyRemainingSec, PORT_OCCUPY_DURATION_SEC);
+  assert.strictEqual(player.hostilePorts['qingzhou'], undefined, 'Capturing port must clear hostility');
+  assert.strictEqual(player.treasuryGold, goldBeforeCapture + PORT_CAPTURE_SILVER_REWARD);
+  assert.strictEqual(player.notoriety, renownBeforeCapture + PORT_CAPTURE_NOTORIETY_REWARD);
+  assert.ok(stateChanged >= 1, 'onCaptainStateChanged must fire on port capture');
+  assert.ok(
+    world.pendingEvents.some((e) => e.type === 'port_captured' && e.portId === 'qingzhou'),
+    'port_captured event must be emitted',
+  );
+
+  // 4) Occupation perks: free hull repair, -15% buy discount, +20% sell bonus
+  const qzDock = findNearestWater(qingzhou.x + 100, qingzhou.z);
+  player.x = qzDock.x;
+  player.z = qzDock.z;
+  player.hp = player.maxHp - 80;
+  const goldBeforeRepair = player.treasuryGold;
+  const repairRes = applyPortAction(world, player, { action: 'repair_hull' });
+  assert.strictEqual(repairRes.ok, true, `Occupied repair_hull failed: ${repairRes.error}`);
+  assert.strictEqual(player.hp, player.maxHp);
+  assert.strictEqual(
+    player.treasuryGold,
+    goldBeforeRepair,
+    'Repairing at an occupied port must be FREE (0 taels)',
+  );
+
+  // Buy discount (-15%)
+  const normalBuyUnit = getPortBuyPrice(qingzhou, 'silk_bolt', 0, 0);
+  const goldBeforeBuy = player.treasuryGold;
+  const buyRes = applyPortAction(world, player, { action: 'buy_good', goodId: 'silk_bolt', qty: 1 });
+  assert.strictEqual(buyRes.ok, true, `Occupied buy_good failed: ${buyRes.error}`);
+  assert.strictEqual(
+    goldBeforeBuy - player.treasuryGold,
+    Math.max(1, Math.round(normalBuyUnit * 0.85)),
+    'Occupied port must grant -15% buy discount',
+  );
+
+  // Sell bonus (+20%)
+  const normalSellUnit = getPortSellPrice(qingzhou, 'silk_bolt', false, null, 0, 0, 0);
+  const goldBeforeSell = player.treasuryGold;
+  const sellRes = applyPortAction(world, player, { action: 'sell_good', goodId: 'silk_bolt', qty: 1 });
+  assert.strictEqual(sellRes.ok, true, `Occupied sell_good failed: ${sellRes.error}`);
+  assert.strictEqual(
+    player.treasuryGold - goldBeforeSell,
+    Math.max(1, Math.round(normalSellUnit * 1.2)),
+    'Occupied port must grant +20% sell bonus',
+  );
+
+  // Verify serialization of portForts
+  const snap = serializeWorld(world, []);
+  const sFort = snap.portForts.find((f) => f.portId === 'qingzhou');
+  assert.ok(sFort && sFort.occupiedByShipId === player.id && sFort.occupyRemainingSec > 290);
+
+  // 5) Advance 300s -> occupation releases cleanly and fortHp restores to maxFortHp
+  for (let i = 0; i < 3005; i++) {
+    stepSimulation(world, 0.1);
+  }
+  assert.strictEqual(qzFort.occupiedByShipId, null, 'Occupation must expire after 300s');
+  assert.strictEqual(qzFort.occupiedByName, null);
+  assert.strictEqual(qzFort.occupyRemainingSec, 0);
+  assert.strictEqual(qzFort.fortHp, qzFort.maxFortHp, 'Fort HP must restore after occupation expires');
+}
+
+function testFriendlyPortShoreBatteryDefendsAgainstPirates(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+  world.seaEncounter = null;
+
+  const jinding = PORT_BY_ID.jinding;
+  assert.ok(jinding, 'jinding port must exist');
+
+  // Place a pirate ship within PORT_BATTERY_RANGE (420u) of Jinding
+  const piratePos = findNearestWater(jinding.x + 310, jinding.z);
+  const distToPort = Math.hypot(piratePos.x - jinding.x, piratePos.z - jinding.z);
+  assert.ok(
+    distToPort <= PORT_BATTERY_RANGE,
+    `Pirate must be within PORT_BATTERY_RANGE (${PORT_BATTERY_RANGE}u), got ${distToPort}`,
+  );
+
+  const pirate = createShip({
+    id: 'pirate-harbor-raider',
+    name: 'HarborRaider',
+    kind: 'pirate',
+    shipClass: 'sloop',
+    color: '#2e343c',
+    x: piratePos.x,
+    z: piratePos.z,
+  });
+  world.ships.set(pirate.id, pirate);
+
+  const events = stepSimulation(world, 0.05);
+  const salvoEvt = events.find(
+    (e) => e.type === 'fort_salvo' && e.portId === 'jinding' && e.targetId === pirate.id,
+  );
+  assert.ok(salvoEvt, 'Friendly port shore battery must emit fort_salvo against nearby pirate');
+
+  const shell = world.projectiles.find(
+    (p) => p.fromPortId === 'jinding' && p.isHighArc === true,
+  );
+  assert.ok(shell, 'Friendly shore battery must fire a high-arc shell with fromPortId');
+
+  // Step until the defense shell hits the pirate
+  const hpBefore = pirate.hp;
+  for (let i = 0; i < 45; i++) {
+    pirate.x = piratePos.x;
+    pirate.z = piratePos.z;
+    pirate.speed = 0;
+    stepSimulation(world, 0.05);
+  }
+  assert.ok(
+    pirate.hp < hpBefore,
+    `Pirate HP (${pirate.hp}) must drop below ${hpBefore} from friendly shore battery fire`,
+  );
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -3606,4 +3948,8 @@ testOfficerThreeSlotDeckStacking();
 testOfficerStarPromotionScaling();
 testTenShipClassesDefinitionsAndPurchase();
 testShipCabinsInstallAndStackingPerks();
-console.log('ALL_SIM_TESTS_PASSED (42/42)');
+testLongRangeArtilleryHighArcShot();
+testCloseRangeBoardingCombatAndPlunder();
+testPortBombardmentHostileBatteryAndCapture();
+testFriendlyPortShoreBatteryDefendsAgainstPirates();
+console.log('ALL_SIM_TESTS_PASSED (46/46)');

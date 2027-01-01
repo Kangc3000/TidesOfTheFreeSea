@@ -7,6 +7,7 @@ import type {
   PortDef,
   SeaWonderDef,
   SectSkillId,
+  SerializedPortFort,
   SerializedShip,
   ShipClassId,
   ShipKind,
@@ -104,6 +105,8 @@ interface PortBannerRecord {
   ctx: CanvasRenderingContext2D;
   tex: THREE.CanvasTexture;
   sprite: THREE.Sprite;
+  occupiedByName: string | null;
+  occupiedByColor: string | null;
 }
 
 interface AnimatedFlame {
@@ -194,6 +197,7 @@ interface ProjectileVisual {
   tail: THREE.Mesh;
   ammoType: TacticalAmmoKind;
   emberTimer: number;
+  isHighArc: boolean;
 }
 
 interface WakeRing {
@@ -712,6 +716,17 @@ export class OceanScene {
   private readonly marketBoomRingMat: THREE.MeshBasicMaterial;
   private marketBoomPortId: string | null = null;
   private marketBoomBaseRadius = 110;
+
+  // 3D Port Occupation Conquest Halo (reusable golden-crimson dual ring tracking nearest occupied port)
+  private readonly conquestRingGroup: THREE.Group;
+  private readonly conquestOuterRing: THREE.Mesh;
+  private readonly conquestOuterRingMat: THREE.MeshBasicMaterial;
+  private readonly conquestInnerRing: THREE.Mesh;
+  private readonly conquestInnerRingMat: THREE.MeshBasicMaterial;
+  private conquestPortId: string | null = null;
+  private conquestBaseRadius = 115;
+  private readonly conquestColorGold = new THREE.Color(0xffd85a);
+  private readonly conquestColorCrimson = new THREE.Color(0xff4a36);
 
   // 3D Sea Encounter Signal Flare Beacon (reusable pulsing ring + 180u sky flare pillar)
   private readonly encounterBeaconGroup: THREE.Group;
@@ -1349,6 +1364,35 @@ export class OceanScene {
     this.marketBoomRing.visible = false;
     this.scene.add(this.marketBoomRing);
 
+    // 3D Port Occupation Conquest Halo (single reusable golden-crimson dual torus, zero per-frame allocations)
+    this.conquestRingGroup = new THREE.Group();
+    this.conquestRingGroup.visible = false;
+    const conquestOuterGeo = new THREE.TorusGeometry(1, 0.036, 12, 64);
+    conquestOuterGeo.rotateX(-Math.PI / 2);
+    this.conquestOuterRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffd85a,
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.conquestOuterRing = new THREE.Mesh(conquestOuterGeo, this.conquestOuterRingMat);
+    this.conquestRingGroup.add(this.conquestOuterRing);
+
+    const conquestInnerGeo = new THREE.TorusGeometry(0.84, 0.022, 10, 56);
+    conquestInnerGeo.rotateX(-Math.PI / 2);
+    this.conquestInnerRingMat = new THREE.MeshBasicMaterial({
+      color: 0xff4a36,
+      transparent: true,
+      opacity: 0.66,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.conquestInnerRing = new THREE.Mesh(conquestInnerGeo, this.conquestInnerRingMat);
+    this.conquestInnerRing.position.y = 0.6;
+    this.conquestRingGroup.add(this.conquestInnerRing);
+    this.scene.add(this.conquestRingGroup);
+
     // 3D Sea Encounter Signal Flare Beacon (reusable crimson-gold water ring + 180u sky flare pillar)
     this.encounterBeaconGroup = new THREE.Group();
     this.encounterBeaconGroup.visible = false;
@@ -1689,6 +1733,80 @@ export class OceanScene {
     }
   }
 
+  private updatePortOccupationVisuals(snap: WorldSnapshot): void {
+    const forts = snap.portForts;
+    if (!forts || forts.length === 0) {
+      if (this.conquestRingGroup.visible) {
+        this.conquestRingGroup.visible = false;
+        this.conquestPortId = null;
+      }
+      return;
+    }
+
+    // Update 3D floating port banners when occupation status changes
+    for (let i = 0; i < this.portBanners.length; i++) {
+      const record = this.portBanners[i];
+      let fort: SerializedPortFort | undefined;
+      for (let j = 0; j < forts.length; j++) {
+        if (forts[j].portId === record.port.id) {
+          fort = forts[j];
+          break;
+        }
+      }
+      let nextName: string | null = null;
+      let nextColor: string | null = null;
+      if (fort && fort.occupiedByShipId !== null) {
+        nextName = fort.occupiedByName ?? null;
+        const occupier = snap.ships.find((s) => s.id === fort!.occupiedByShipId);
+        if (!nextName) nextName = occupier?.name ?? null;
+        nextColor = occupier?.color ?? null;
+      }
+      if (record.occupiedByName !== nextName || record.occupiedByColor !== nextColor) {
+        record.occupiedByName = nextName;
+        record.occupiedByColor = nextColor;
+        this.drawPortBanner(record);
+      }
+    }
+
+    // Track the nearest occupied port to the local ship with the reusable conquest halo (zero allocations)
+    const localRig = this.localPlayerId ? this.shipRigs.get(this.localPlayerId) : null;
+    const refX = localRig ? localRig.root.position.x : 0;
+    const refZ = localRig ? localRig.root.position.z : 0;
+
+    let bestPort: PortDef | null = null;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < forts.length; i++) {
+      const fort = forts[i];
+      if (fort.occupiedByShipId === null) continue;
+      const port = this.ports.find((p) => p.id === fort.portId);
+      if (!port) continue;
+      const dx = port.x - refX;
+      const dz = port.z - refZ;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestPort = port;
+      }
+    }
+
+    if (bestPort) {
+      if (this.conquestPortId !== bestPort.id || !this.conquestRingGroup.visible) {
+        this.conquestPortId = bestPort.id;
+        this.conquestBaseRadius = bestPort.harborRadius * 1.08;
+        this.conquestRingGroup.position.set(bestPort.x, 2.4, bestPort.z);
+        this.conquestRingGroup.scale.set(
+          this.conquestBaseRadius,
+          this.conquestBaseRadius * 0.42,
+          this.conquestBaseRadius
+        );
+        this.conquestRingGroup.visible = true;
+      }
+    } else if (this.conquestRingGroup.visible) {
+      this.conquestRingGroup.visible = false;
+      this.conquestPortId = null;
+    }
+  }
+
   private clearWorldGeography(): void {
     for (const b of this.portBanners) {
       b.tex.dispose();
@@ -1966,6 +2084,8 @@ export class OceanScene {
       this.marketBoomPortId = boomPortId;
       this.updateMarketBoomRingTarget();
     }
+
+    this.updatePortOccupationVisuals(snap);
 
     if (this.encounterBeaconGroup) {
       const enc = snap.seaEncounter;
@@ -2448,6 +2568,199 @@ export class OceanScene {
         if (msg) this.callbacks.onCallout?.(msg, 'info');
         break;
       }
+      case 'boarding_clash': {
+        const tx = evt.targetX ?? evt.x;
+        const tz = evt.targetZ ?? evt.z;
+        const mx = (evt.x + tx) * 0.5;
+        const mz = (evt.z + tz) * 0.5;
+        // Dramatic volley of steel-cyan & golden sword-clash sparks between grappling ships
+        this.spawnBurst(mx, 5.5, mz, 22, this.cyanBurstMat, 30, 0.95, 0.14, 14);
+        this.spawnBurst(mx, 6.0, mz, 20, this.goldBurstMat, 26, 0.9, 0.14, 12);
+        for (let i = 0; i < 12; i++) {
+          const ang = (i / 12) * Math.PI * 2 + Math.random() * 0.28;
+          const spd = 10 + Math.random() * 14;
+          const isSteel = i % 2 === 0;
+          this.spawnSoftPuff(
+            mx + Math.cos(ang) * 1.4,
+            5.2 + (Math.random() - 0.4) * 2.4,
+            mz + Math.sin(ang) * 1.4,
+            Math.cos(ang) * spd,
+            6 + Math.random() * 10,
+            Math.sin(ang) * spd,
+            0.42 + Math.random() * 0.24,
+            1.8,
+            4.8,
+            0.95,
+            isSteel ? 0x9ee8ff : 0xffd86b,
+            12,
+            (Math.random() - 0.5) * 4.5,
+            0.9,
+            true
+          );
+        }
+        this.spawnTransientRing(mx, 4.2, mz, 0x9ee8ff, 3.0, 26, 0.55);
+        this.triggerCombatFlash(mx, 7.0, mz, 0xffd86b, 48);
+        this.audio?.playHit(isMe || hitMe ? 1.0 : falloff);
+        if (isMe || hitMe) {
+          this.addTrauma(0.46);
+          this.flashScreen('rgba(158, 232, 255, 0.24)');
+        }
+        if (msg) this.callbacks.onCallout?.(msg, isMe || hitMe ? 'combat' : 'info');
+        break;
+      }
+      case 'port_bombard': {
+        // Big fiery explosion & dark smoke plume on port fortifications
+        this.spawnBurst(evt.x, 14, evt.z, 26, this.emberMat, 34, 1.35, 0.24, 16);
+        this.spawnBurst(evt.x, 15, evt.z, 18, this.crimsonBurstMat, 28, 1.2, 0.22, 14);
+        this.spawnBurst(evt.x, 13, evt.z, 14, this.woodMat, 26, 1.25, 0.35, 22);
+        const windDx = Math.sin(this.windAngle) * 4.0;
+        const windDz = Math.cos(this.windAngle) * 4.0;
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
+          const spd = 6 + Math.random() * 10;
+          this.spawnSoftPuff(
+            evt.x + Math.cos(ang) * 2.5,
+            14 + Math.random() * 3.5,
+            evt.z + Math.sin(ang) * 2.5,
+            Math.cos(ang) * spd,
+            8 + Math.random() * 9,
+            Math.sin(ang) * spd,
+            0.75 + Math.random() * 0.35,
+            4.2,
+            11.5,
+            0.94,
+            i % 2 === 0 ? 0xff6e2e : 0xffb84d,
+            -2.4,
+            (Math.random() - 0.5) * 2.2,
+            0.65,
+            true
+          );
+        }
+        for (let s = 0; s < 8; s++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 3.5 + Math.random() * 7.5;
+          this.spawnSoftPuff(
+            evt.x + Math.cos(ang) * 3.2,
+            16 + Math.random() * 4.0,
+            evt.z + Math.sin(ang) * 3.2,
+            Math.cos(ang) * spd + windDx,
+            7 + Math.random() * 7,
+            Math.sin(ang) * spd + windDz,
+            1.45 + Math.random() * 0.65,
+            4.6,
+            14.5,
+            0.72,
+            s % 2 === 0 ? 0x3a3e46 : 0x6b727d,
+            -2.8,
+            (Math.random() - 0.5) * 1.4,
+            0.72,
+            false
+          );
+        }
+        this.spawnTransientRing(evt.x, 12.0, evt.z, 0xff6e2e, 6, 48, 0.85);
+        this.triggerCombatFlash(evt.x, 18, evt.z, 0xff6e2e, 48);
+        this.audio?.playCannon(Math.max(falloff, 0.32));
+        if (isMe || dist < 260) {
+          this.addTrauma(isMe ? 0.42 : 0.28 * falloff);
+        }
+        if (msg) this.callbacks.onCallout?.(msg, 'combat');
+        break;
+      }
+      case 'fort_salvo': {
+        // Bright crimson-gold muzzle flash cloud at the port's shore battery
+        this.spawnBurst(evt.x, 16, evt.z, 18, this.crimsonBurstMat, 24, 0.95, 0.18, 10);
+        this.spawnBurst(evt.x, 16.5, evt.z, 14, this.goldBurstMat, 20, 0.85, 0.16, 8);
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2 + Math.random() * 0.35;
+          const spd = 5 + Math.random() * 9;
+          this.spawnSoftPuff(
+            evt.x + Math.cos(ang) * 2.0,
+            16 + (Math.random() - 0.3) * 2.5,
+            evt.z + Math.sin(ang) * 2.0,
+            Math.cos(ang) * spd,
+            4 + Math.random() * 6,
+            Math.sin(ang) * spd,
+            0.48 + Math.random() * 0.22,
+            3.2,
+            8.4,
+            0.94,
+            i % 2 === 0 ? 0xff522b : 0xffc84a,
+            -1.6,
+            (Math.random() - 0.5) * 2.4,
+            0.7,
+            true
+          );
+        }
+        for (let s = 0; s < 5; s++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 3 + Math.random() * 5;
+          this.spawnSoftPuff(
+            evt.x + Math.cos(ang) * 2.4,
+            16.5 + Math.random() * 2.0,
+            evt.z + Math.sin(ang) * 2.4,
+            Math.cos(ang) * spd,
+            5 + Math.random() * 4,
+            Math.sin(ang) * spd,
+            0.95 + Math.random() * 0.4,
+            3.4,
+            9.5,
+            0.62,
+            0xd8dde4,
+            -1.8,
+            (Math.random() - 0.5) * 1.2,
+            0.75,
+            false
+          );
+        }
+        this.spawnTransientRing(evt.x, 15.5, evt.z, 0xff7a36, 4, 34, 0.6);
+        this.triggerCombatFlash(evt.x, 16, evt.z, 0xff6b2b, 46);
+        this.audio?.playCannon(Math.max(falloff, 0.35));
+        if (hitMe || dist < 260) {
+          this.addTrauma(hitMe ? 0.36 : 0.22 * falloff);
+        }
+        break;
+      }
+      case 'port_captured': {
+        // Triumphant golden pillar of light + expanding gold shockwave ring + fireworks burst over conquered port
+        this.spawnLightPillar(evt.x, evt.z, 0xffd85a, 10, 22, 260, 2.8, 0.88, 2.2);
+        this.spawnLightPillar(evt.x, evt.z, 0xff5a36, 5, 11, 230, 2.2, 0.72, 1.85);
+        this.spawnTransientRing(evt.x, 3.0, evt.z, 0xffd85a, 14, 155, 1.85);
+        this.spawnTransientRing(evt.x, 4.5, evt.z, 0xff6b3d, 10, 115, 1.45);
+        this.spawnBurst(evt.x, 42, evt.z, 36, this.goldBurstMat, 42, 1.55, 0.26, 12);
+        this.spawnBurst(evt.x + 18, 52, evt.z - 14, 24, this.crimsonBurstMat, 36, 1.4, 0.22, 12);
+        this.spawnBurst(evt.x - 16, 48, evt.z + 16, 24, this.cyanBurstMat, 34, 1.4, 0.22, 12);
+        for (let i = 0; i < 18; i++) {
+          const ang = (i / 18) * Math.PI * 2 + Math.random() * 0.2;
+          const spd = 10 + Math.random() * 18;
+          const color = i % 3 === 0 ? 0xffd85a : i % 3 === 1 ? 0xff5a36 : 0xfff0a8;
+          this.spawnSoftPuff(
+            evt.x + Math.cos(ang) * 4.5,
+            44 + (Math.random() - 0.5) * 12,
+            evt.z + Math.sin(ang) * 4.5,
+            Math.cos(ang) * spd,
+            8 + Math.random() * 14,
+            Math.sin(ang) * spd,
+            1.15 + Math.random() * 0.55,
+            3.6,
+            10.2,
+            0.94,
+            color,
+            6.5,
+            (Math.random() - 0.5) * 2.5,
+            0.95,
+            true
+          );
+        }
+        this.triggerCombatFlash(evt.x, 28, evt.z, 0xffd85a, 65);
+        this.audio?.playBank();
+        this.audio?.playRelicChime();
+        if (isMe || dist < 380) {
+          this.addTrauma(isMe ? 0.52 : 0.3);
+          if (isMe) this.flashScreen('rgba(255, 216, 90, 0.32)');
+        }
+        if (msg) this.callbacks.onCallout?.(msg, 'bank');
+        break;
+      }
     }
   }
 
@@ -2787,7 +3100,8 @@ export class OceanScene {
     const seenProj = new Set<number>();
     for (let i = 0; i < projectiles.length; i++) {
       const p = projectiles[i];
-      const ammoType: TacticalAmmoKind = (p as { ammoType?: TacticalAmmoKind }).ammoType ?? 'round';
+      const ammoType: TacticalAmmoKind = p.ammoType ?? 'round';
+      const isHighArc = Boolean(p.isHighArc);
       seenProj.add(p.id);
       let vis = this.projectileMeshes.get(p.id);
       if (!vis) {
@@ -2803,19 +3117,57 @@ export class OceanScene {
         const tail = new THREE.Mesh(this.projTailGeo, this.projTailMat);
         group.add(tail);
 
-        vis = { group, ball, glow, tail, ammoType, emberTimer: 0 };
+        vis = { group, ball, glow, tail, ammoType, emberTimer: 0, isHighArc };
         this.applyProjectileAmmoStyle(vis, ammoType);
         this.projectileMeshes.set(p.id, vis);
         this.scene.add(group);
       } else if (vis.ammoType !== ammoType) {
         this.applyProjectileAmmoStyle(vis, ammoType);
       }
-      vis.group.position.set(p.x, p.y, p.z);
-      this.scratchVecA.set(p.vx, p.vy, p.vz);
-      const lenSq = this.scratchVecA.lengthSq();
-      if (lenSq > 0.01) {
-        this.scratchVecA.multiplyScalar(1 / Math.sqrt(lenSq));
-        vis.tail.quaternion.setFromUnitVectors(this.unitZ, this.scratchVecA);
+      vis.isHighArc = isHighArc;
+
+      if (isHighArc) {
+        const arcProgress = Math.min(1, Math.max(0, p.arcProgress ?? 0.5));
+        const arcY = 4 + Math.sin(arcProgress * Math.PI) * 58;
+        vis.group.position.set(p.x, arcY, p.z);
+        vis.glow.scale.setScalar(5.8);
+        vis.group.scale.set(1.32, 1.32, 1.48);
+
+        // Orient comet tail along the 3D parabolic tangent
+        const tangentVy = Math.cos(arcProgress * Math.PI) * 68;
+        this.scratchVecA.set(p.vx, tangentVy, p.vz);
+        const lenSq = this.scratchVecA.lengthSq();
+        if (lenSq > 0.01) {
+          this.scratchVecA.multiplyScalar(1 / Math.sqrt(lenSq));
+          vis.tail.quaternion.setFromUnitVectors(this.unitZ, this.scratchVecA);
+        }
+
+        // Leave a bright glowing amber-crimson comet trail high through the sky
+        this.spawnSoftPuff(
+          p.x + (Math.random() - 0.5) * 0.8,
+          arcY + (Math.random() - 0.5) * 0.8,
+          p.z + (Math.random() - 0.5) * 0.8,
+          -p.vx * 0.04 + (Math.random() - 0.5) * 2.2,
+          1.2 + Math.random() * 1.8,
+          -p.vz * 0.04 + (Math.random() - 0.5) * 2.2,
+          0.42 + Math.random() * 0.22,
+          2.0,
+          4.4,
+          0.92,
+          Math.random() < 0.72 ? 0xff9a3c : 0xff4d28,
+          -0.8,
+          (Math.random() - 0.5) * 2.8,
+          0.6,
+          true
+        );
+      } else {
+        vis.group.position.set(p.x, p.y, p.z);
+        this.scratchVecA.set(p.vx, p.vy, p.vz);
+        const lenSq = this.scratchVecA.lengthSq();
+        if (lenSq > 0.01) {
+          this.scratchVecA.multiplyScalar(1 / Math.sqrt(lenSq));
+          vis.tail.quaternion.setFromUnitVectors(this.unitZ, this.scratchVecA);
+        }
       }
     }
     for (const [id, vis] of this.projectileMeshes.entries()) {
@@ -2981,6 +3333,8 @@ export class OceanScene {
         ctx: bannerCtx,
         tex: bannerTex,
         sprite: bannerSprite,
+        occupiedByName: null,
+        occupiedByColor: null,
       };
       this.drawPortBanner(record);
       this.portBanners.push(record);
@@ -2990,49 +3344,52 @@ export class OceanScene {
   }
 
   private drawPortBanner(record: PortBannerRecord): void {
-    const { ctx, canvas, port, tex } = record;
+    const { ctx, canvas, port, tex, occupiedByName } = record;
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
     const isOutlaw = port.archStyle === 'outlaw' || !port.isSafeHarbor;
     const isDiscovery = Boolean(port.isDiscoveryOnly);
+    const isOccupied = Boolean(occupiedByName);
 
     // Parchment / Obsidian-Ink Plaque Backing
-    ctx.fillStyle = isDiscovery
-      ? 'rgba(10, 34, 48, 0.84)'
-      : isOutlaw
-        ? 'rgba(34, 14, 16, 0.85)'
-        : 'rgba(18, 26, 38, 0.84)';
+    ctx.fillStyle = isOccupied
+      ? 'rgba(46, 16, 14, 0.9)'
+      : isDiscovery
+        ? 'rgba(10, 34, 48, 0.84)'
+        : isOutlaw
+          ? 'rgba(34, 14, 16, 0.85)'
+          : 'rgba(18, 26, 38, 0.84)';
     ctx.beginPath();
     ctx.roundRect(24, 16, w - 48, h - 32, 16);
     ctx.fill();
 
     // Cinnabar / Sovereign Gold Seal Border
-    ctx.strokeStyle = isDiscovery ? '#5ef2ff' : isOutlaw ? '#e34c3b' : '#e2b24a';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = isOccupied ? '#ffd85a' : isDiscovery ? '#5ef2ff' : isOutlaw ? '#e34c3b' : '#e2b24a';
+    ctx.lineWidth = isOccupied ? 5 : 4;
     ctx.beginPath();
     ctx.roundRect(28, 20, w - 56, h - 40, 13);
     ctx.stroke();
 
     // Inner hairline accent
-    ctx.strokeStyle = 'rgba(200, 62, 50, 0.72)';
+    ctx.strokeStyle = isOccupied ? 'rgba(255, 92, 62, 0.9)' : 'rgba(200, 62, 50, 0.72)';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.roundRect(35, 27, w - 70, h - 54, 9);
     ctx.stroke();
 
     // Red Cinnabar Stamp Seal on Left
-    ctx.fillStyle = isDiscovery ? '#14889e' : '#b8332a';
+    ctx.fillStyle = isOccupied ? '#d43a2e' : isDiscovery ? '#14889e' : '#b8332a';
     ctx.beginPath();
     ctx.roundRect(48, 42, 36, 76, 6);
     ctx.fill();
-    ctx.fillStyle = '#fff5e4';
+    ctx.fillStyle = isOccupied ? '#ffe484' : '#fff5e4';
     ctx.font = 'bold 20px "Noto Serif TC", "Songti TC", "PMingLiU", Georgia, serif';
     ctx.textAlign = 'center';
-    const sealChar = isDiscovery ? '秘' : port.isSafeHarbor ? '港' : '險';
+    const sealChar = isOccupied ? '霸' : isDiscovery ? '秘' : port.isSafeHarbor ? '港' : '險';
     ctx.fillText(sealChar, 66, 74);
-    const sealChar2 = isDiscovery ? '境' : '印';
+    const sealChar2 = isOccupied ? '印' : isDiscovery ? '境' : '印';
     ctx.fillText(sealChar2, 66, 102);
 
     // Port Primary Name (CJK Serif Styling)
@@ -3042,11 +3399,17 @@ export class OceanScene {
     ctx.textAlign = 'center';
     ctx.fillText(portTitle, w * 0.54, 78);
 
-    // Kingdom Subtitle
-    const kingdomTitle = port.kingdomName[this.lang] || port.kingdomName['zh-TW'];
-    ctx.fillStyle = isDiscovery ? '#8cf6ff' : isOutlaw ? '#ff9d8c' : '#f3ca6b';
-    ctx.font = '600 22px "Noto Serif TC", "Songti TC", Georgia, serif';
-    ctx.fillText(`— ${kingdomTitle} —`, w * 0.54, 114);
+    // Kingdom Subtitle or Conqueror Occupation Banner
+    if (isOccupied && occupiedByName) {
+      ctx.fillStyle = '#ffd85a';
+      ctx.font = '700 22px "Noto Serif TC", "Songti TC", Georgia, serif';
+      ctx.fillText(`⚔ ${occupiedByName}`, w * 0.54, 114);
+    } else {
+      const kingdomTitle = port.kingdomName[this.lang] || port.kingdomName['zh-TW'];
+      ctx.fillStyle = isDiscovery ? '#8cf6ff' : isOutlaw ? '#ff9d8c' : '#f3ca6b';
+      ctx.font = '600 22px "Noto Serif TC", "Songti TC", Georgia, serif';
+      ctx.fillText(`— ${kingdomTitle} —`, w * 0.54, 114);
+    }
 
     tex.needsUpdate = true;
   }
@@ -7694,6 +8057,21 @@ export class OceanScene {
       this.marketBoomRingMat.opacity = 0.56 + Math.sin(t * 3.4) * 0.24;
     }
 
+    // 4c2. Animate 3D Port Occupation Conquest Halo when any port is occupied (zero allocations)
+    if (this.conquestRingGroup.visible) {
+      const conqPulse = 1 + Math.sin(t * 2.6) * 0.05;
+      const conqR = this.conquestBaseRadius * conqPulse;
+      this.conquestRingGroup.scale.set(conqR, this.conquestBaseRadius * 0.42, conqR);
+      this.conquestRingGroup.position.y = 2.4 + Math.sin(t * 2.1) * 0.55;
+      this.conquestOuterRing.rotation.y += dt * 0.32;
+      this.conquestInnerRing.rotation.y -= dt * 0.52;
+      const colorMix = 0.5 + 0.5 * Math.sin(t * 2.4);
+      this.conquestOuterRingMat.color.copy(this.conquestColorGold).lerp(this.conquestColorCrimson, colorMix * 0.55);
+      this.conquestInnerRingMat.color.copy(this.conquestColorCrimson).lerp(this.conquestColorGold, colorMix * 0.55);
+      this.conquestOuterRingMat.opacity = 0.58 + Math.sin(t * 3.2) * 0.24;
+      this.conquestInnerRingMat.opacity = 0.48 + Math.cos(t * 3.6) * 0.22;
+    }
+
     // 4d. Animate 3D Sea Encounter Signal Flare Beacon when active (zero allocations)
     if (this.encounterBeaconGroup.visible) {
       const encPulse = 1 + Math.sin(t * 3.4) * 0.06;
@@ -8416,31 +8794,38 @@ export class OceanScene {
       }
     }
 
-    // 5e. Tactical Projectile In-Flight VFX (chain shot spin + fire shot ember trails, zero allocations)
+    // 5e. Tactical Projectile In-Flight VFX (chain shot spin, fire shot embers & high-arc mortar comet trails, zero allocations)
     for (const vis of this.projectileMeshes.values()) {
       if (vis.ammoType === 'chain') {
         vis.ball.rotation.y += dt * 16;
         vis.ball.rotation.x += dt * 11;
-      } else if (vis.ammoType === 'fire') {
+      } else if (vis.ammoType === 'fire' || vis.isHighArc) {
         vis.emberTimer -= dt;
         if (vis.emberTimer <= 0) {
-          vis.emberTimer = this.graphicsQuality === 'low' ? 0.08 : 0.042 + Math.random() * 0.025;
+          vis.emberTimer = this.graphicsQuality === 'low' ? 0.08 : 0.038 + Math.random() * 0.024;
           const px = vis.group.position.x + (Math.random() - 0.5) * 0.9;
           const py = vis.group.position.y + (Math.random() - 0.5) * 0.9;
           const pz = vis.group.position.z + (Math.random() - 0.5) * 0.9;
+          const puffColor = vis.isHighArc
+            ? Math.random() < 0.65
+              ? 0xff9a3c
+              : 0xff4d28
+            : Math.random() < 0.55
+              ? 0xff4d1a
+              : 0xffb84d;
           this.spawnSoftPuff(
             px,
             py,
             pz,
             (Math.random() - 0.5) * 2.6,
-            1.8 + Math.random() * 2.4,
+            1.6 + Math.random() * 2.2,
             (Math.random() - 0.5) * 2.6,
-            0.34 + Math.random() * 0.18,
-            1.4,
-            3.1,
+            vis.isHighArc ? 0.42 + Math.random() * 0.2 : 0.34 + Math.random() * 0.18,
+            vis.isHighArc ? 1.8 : 1.4,
+            vis.isHighArc ? 4.0 : 3.1,
             0.92,
-            Math.random() < 0.55 ? 0xff4d1a : 0xffb84d,
-            -1.4,
+            puffColor,
+            -1.2,
             (Math.random() - 0.5) * 3.0,
             0.65,
             true
@@ -8723,6 +9108,11 @@ export class OceanScene {
     this.terrainMeshes.length = 0;
     this.marketBoomRing.geometry.dispose();
     this.marketBoomRingMat.dispose();
+    this.scene.remove(this.conquestRingGroup);
+    this.conquestOuterRing.geometry.dispose();
+    this.conquestOuterRingMat.dispose();
+    this.conquestInnerRing.geometry.dispose();
+    this.conquestInnerRingMat.dispose();
     this.scene.remove(this.encounterBeaconGroup);
     this.encounterRing.geometry.dispose();
     this.encounterRingMat.dispose();

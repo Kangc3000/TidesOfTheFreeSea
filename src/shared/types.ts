@@ -269,6 +269,7 @@ export interface PortDef {
   archStyle: ArchStyle;
   isDiscoveryOnly?: boolean;
   isSafeHarbor: boolean;
+  isCapital?: boolean;
   tagline: LocalizedText;
   discoveryText?: LocalizedText;
   discoveryRenown?: number;
@@ -363,6 +364,8 @@ export interface ShipInput {
   brace: boolean;
   useSkill: boolean;
   ammoType?: AmmoType;
+  fireLongShot?: boolean;
+  boardNearest?: boolean;
 }
 
 export interface ShipState {
@@ -407,6 +410,9 @@ export interface ShipState {
   sailUpgrade: number; // 1..5
   portCooldown: number;
   starboardCooldown: number;
+  longShotCd: number;
+  boardingCd: number;
+  hostilePorts: Record<string, number>;
   braceCooldown: number;
   braceTimer: number;
   ammoType: AmmoType;
@@ -454,7 +460,12 @@ export interface ProjectileState {
   vz: number;
   damage: number;
   life: number;
+  maxLife?: number;
   ammoType?: AmmoType;
+  isHighArc?: boolean;
+  fromPortId?: string;
+  targetPortId?: string;
+  arcProgress?: number;
 }
 
 export interface ChestState {
@@ -490,7 +501,11 @@ export type WorldEventKind =
   | 'encounter_clear'
   | 'wonder_discovered'
   | 'dividend_payout'
-  | 'treasure_found';
+  | 'treasure_found'
+  | 'boarding_clash'
+  | 'port_bombard'
+  | 'port_captured'
+  | 'fort_salvo';
 
 export interface WorldEvent {
   type: WorldEventKind;
@@ -499,6 +514,8 @@ export interface WorldEvent {
   z: number;
   shipId?: string;
   targetId?: string;
+  targetX?: number;
+  targetZ?: number;
   side?: BroadsideSide;
   skillId?: SectSkillId;
   portId?: string;
@@ -506,6 +523,25 @@ export interface WorldEvent {
   amount?: number;
   text?: string;
   textI18n?: LocalizedText;
+}
+
+export interface PortFortState {
+  portId: string;
+  fortHp: number;
+  maxFortHp: number;
+  occupiedByShipId: string | null;
+  occupiedByName: string | null;
+  occupyRemainingSec: number;
+  batteryCd: number;
+}
+
+export interface SerializedPortFort {
+  portId: string;
+  fortHp: number;
+  maxFortHp: number;
+  occupiedByShipId: string | null;
+  occupiedByName: string | null;
+  occupyRemainingSec: number;
 }
 
 export interface WorldState {
@@ -525,6 +561,7 @@ export interface WorldState {
   seaEncounter: SeaEncounterState | null;
   seaEncounterTimer: number;
   ports: PortDef[];
+  portForts: Map<string, PortFortState>;
   whirlpools: WhirlpoolDef[];
   ships: Map<string, ShipState>;
   projectiles: ProjectileState[];
@@ -576,6 +613,9 @@ export interface SerializedShip {
   sailUpgrade: number;
   portCooldown: number;
   starboardCooldown: number;
+  longShotCd: number;
+  boardingCd: number;
+  hostilePorts: Record<string, number>;
   braceCooldown: number;
   braceTimer: number;
   ammoType: AmmoType;
@@ -612,6 +652,10 @@ export interface SerializedProjectile {
   vy: number;
   vz: number;
   ammoType?: AmmoType;
+  isHighArc?: boolean;
+  fromPortId?: string;
+  targetPortId?: string;
+  arcProgress?: number;
 }
 
 export interface WorldSnapshot {
@@ -627,6 +671,7 @@ export interface WorldSnapshot {
   ships: SerializedShip[];
   projectiles: SerializedProjectile[];
   chests: ChestState[];
+  portForts: SerializedPortFort[];
   events: WorldEvent[];
 }
 
@@ -699,7 +744,9 @@ export interface PortActionPayload {
     | 'buy_treasure_map'
     | 'buy_figurehead'
     | 'equip_figurehead'
-    | 'install_cabin';
+    | 'install_cabin'
+    | 'bombard_port';
+  portId?: string;
   goodId?: string;
   qty?: number;
   shipClass?: ShipClassId;

@@ -1201,6 +1201,260 @@ export class NavalAudio {
     });
   }
 
+  public playBoardingClash(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const noiseBuf = this.ensureNoiseBuffer();
+
+    // 1. Metallic crossed-swords clangs (staggered pair of ringing steel impacts)
+    const clashes = [
+      {
+        offset: 0,
+        partials: [1380, 2140, 3190, 4420],
+        scrapeFreq: 2700,
+        peak: 0.14,
+        dur: 0.36,
+      },
+      {
+        offset: 0.085,
+        partials: [1540, 2390, 3520, 4880],
+        scrapeFreq: 3100,
+        peak: 0.155,
+        dur: 0.44,
+      },
+    ];
+
+    clashes.forEach(({ offset, partials, scrapeFreq, peak, dur }) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + offset;
+
+      // Steel-on-steel scrape transient
+      if (noiseBuf) {
+        const scrape = this.ctx.createBufferSource();
+        scrape.buffer = noiseBuf;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(scrapeFreq, start);
+        bp.frequency.exponentialRampToValueAtTime(scrapeFreq * 0.62, start + 0.09);
+        bp.Q.value = 4.2;
+
+        const sGain = this.ctx.createGain();
+        sGain.gain.setValueAtTime(0.001, start);
+        sGain.gain.linearRampToValueAtTime(0.2, start + 0.004);
+        sGain.gain.exponentialRampToValueAtTime(0.001, start + 0.11);
+
+        scrape.connect(bp);
+        bp.connect(sGain);
+        sGain.connect(this.masterGain);
+        scrape.start(start);
+        scrape.stop(start + 0.12);
+      }
+
+      // Inharmonic ringing steel blade partials
+      partials.forEach((freq, idx) => {
+        if (!this.ctx || !this.masterGain) return;
+        const osc = this.ctx.createOscillator();
+        osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq * 1.02, start);
+        osc.frequency.exponentialRampToValueAtTime(freq, start + 0.035);
+
+        const g = this.ctx.createGain();
+        const partialPeak = peak / (1 + idx * 0.65);
+        const partialDur = dur * (1 - idx * 0.14);
+        g.gain.setValueAtTime(0.001, start);
+        g.gain.linearRampToValueAtTime(partialPeak, start + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.001, start + partialDur);
+
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(start);
+        osc.stop(start + partialDur + 0.02);
+      });
+    });
+
+    // 2. Commanding naval war-horn blast (D3 + A3 fifth brass swell)
+    const hornStart = t + 0.09;
+    const hornDur = 0.88;
+    const hornDelay = this.ctx.createDelay(0.4);
+    hornDelay.delayTime.value = 0.12;
+    const hornDelayLp = this.ctx.createBiquadFilter();
+    hornDelayLp.type = 'lowpass';
+    hornDelayLp.frequency.value = 1450;
+    const hornWet = this.ctx.createGain();
+    hornWet.gain.value = 0.2;
+    hornDelay.connect(hornDelayLp);
+    hornDelayLp.connect(hornWet);
+    hornWet.connect(this.masterGain);
+
+    const hornFilter = this.ctx.createBiquadFilter();
+    hornFilter.type = 'lowpass';
+    hornFilter.Q.value = 2.4;
+    hornFilter.frequency.setValueAtTime(280, hornStart);
+    hornFilter.frequency.linearRampToValueAtTime(1180, hornStart + 0.14);
+    hornFilter.frequency.exponentialRampToValueAtTime(360, hornStart + hornDur);
+
+    const hornBus = this.ctx.createGain();
+    hornBus.gain.setValueAtTime(0.001, hornStart);
+    hornBus.gain.linearRampToValueAtTime(0.24, hornStart + 0.075);
+    hornBus.gain.setValueAtTime(0.22, hornStart + hornDur * 0.55);
+    hornBus.gain.exponentialRampToValueAtTime(0.001, hornStart + hornDur);
+
+    hornFilter.connect(hornBus);
+    hornBus.connect(this.masterGain);
+    hornBus.connect(hornDelay);
+
+    const hornVoices: { freq: number; type: OscillatorType; gain: number }[] = [
+      { freq: 146.83, type: 'sawtooth', gain: 0.52 }, // D3
+      { freq: 147.6, type: 'triangle', gain: 0.42 },  // D3 detuned body
+      { freq: 220.0, type: 'sawtooth', gain: 0.34 },  // A3 fifth power
+    ];
+
+    hornVoices.forEach(({ freq, type, gain }) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq * 0.93, hornStart);
+      osc.frequency.linearRampToValueAtTime(freq, hornStart + 0.065);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.985, hornStart + hornDur);
+
+      const vGain = this.ctx.createGain();
+      vGain.gain.value = gain;
+      osc.connect(vGain);
+      vGain.connect(hornFilter);
+      osc.start(hornStart);
+      osc.stop(hornStart + hornDur + 0.03);
+    });
+  }
+
+  public playPortCapture(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const noiseBuf = this.ensureNoiseBuffer();
+
+    // 1. Triumphant booming twin cannon salute
+    const saluteOffsets = [0, 0.21];
+    saluteOffsets.forEach((offset, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + offset;
+      const scale = idx === 0 ? 0.78 : 0.92;
+
+      const boom = this.ctx.createOscillator();
+      boom.type = 'triangle';
+      boom.frequency.setValueAtTime(114 - idx * 8, start);
+      boom.frequency.exponentialRampToValueAtTime(32, start + 0.4);
+
+      const bGain = this.ctx.createGain();
+      bGain.gain.setValueAtTime(0.001, start);
+      bGain.gain.linearRampToValueAtTime(0.38 * scale, start + 0.008);
+      bGain.gain.exponentialRampToValueAtTime(0.001, start + 0.44);
+
+      boom.connect(bGain);
+      bGain.connect(this.masterGain);
+      boom.start(start);
+      boom.stop(start + 0.46);
+
+      if (noiseBuf) {
+        const roar = this.ctx.createBufferSource();
+        roar.buffer = noiseBuf;
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(980, start);
+        lp.frequency.exponentialRampToValueAtTime(140, start + 0.56);
+
+        const rGain = this.ctx.createGain();
+        rGain.gain.setValueAtTime(0.001, start);
+        rGain.gain.linearRampToValueAtTime(0.34 * scale, start + 0.012);
+        rGain.gain.exponentialRampToValueAtTime(0.001, start + 0.6);
+
+        roar.connect(lp);
+        lp.connect(rGain);
+        rGain.connect(this.masterGain);
+        roar.start(start);
+        roar.stop(start + 0.63);
+      }
+    });
+
+    // 2. Royal brass fanfare (G4 -> C5 -> E5 -> G5 with victorious C-major crown)
+    const fanfareDelay = this.ctx.createDelay(0.5);
+    fanfareDelay.delayTime.value = 0.145;
+    const fanfareDelayLp = this.ctx.createBiquadFilter();
+    fanfareDelayLp.type = 'lowpass';
+    fanfareDelayLp.frequency.value = 2300;
+    const fanfareWet = this.ctx.createGain();
+    fanfareWet.gain.value = 0.22;
+    fanfareDelay.connect(fanfareDelayLp);
+    fanfareDelayLp.connect(fanfareWet);
+    fanfareWet.connect(this.masterGain);
+
+    const fanfareNotes = [
+      { freq: 392.0, offset: 0.28, dur: 0.22, peak: 0.13 },   // G4
+      { freq: 523.25, offset: 0.45, dur: 0.22, peak: 0.14 },  // C5
+      { freq: 659.25, offset: 0.62, dur: 0.26, peak: 0.15 },  // E5
+      { freq: 783.99, offset: 0.82, dur: 1.08, peak: 0.165 }, // G5 crown
+    ];
+
+    fanfareNotes.forEach(({ freq, offset, dur, peak }) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + offset;
+
+      const saw = this.ctx.createOscillator();
+      saw.type = 'sawtooth';
+      saw.frequency.setValueAtTime(freq * 0.985, start);
+      saw.frequency.linearRampToValueAtTime(freq, start + 0.03);
+
+      const tri = this.ctx.createOscillator();
+      tri.type = 'triangle';
+      tri.frequency.setValueAtTime(freq * 1.003, start);
+
+      const brassLp = this.ctx.createBiquadFilter();
+      brassLp.type = 'lowpass';
+      brassLp.Q.value = 1.8;
+      brassLp.frequency.setValueAtTime(480, start);
+      brassLp.frequency.linearRampToValueAtTime(Math.min(2800, freq * 3.5), start + 0.065);
+      brassLp.frequency.exponentialRampToValueAtTime(Math.max(820, freq * 1.7), start + dur);
+
+      const nGain = this.ctx.createGain();
+      nGain.gain.setValueAtTime(0.001, start);
+      nGain.gain.linearRampToValueAtTime(peak, start + 0.032);
+      nGain.gain.setValueAtTime(peak * 0.86, start + dur * 0.58);
+      nGain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+      saw.connect(brassLp);
+      tri.connect(brassLp);
+      brassLp.connect(nGain);
+      nGain.connect(this.masterGain);
+      nGain.connect(fanfareDelay);
+
+      saw.start(start);
+      tri.start(start);
+      saw.stop(start + dur + 0.03);
+      tri.stop(start + dur + 0.03);
+    });
+
+    // Supporting royal chord harmony on the final crown (C5 + E5 + bright G6 bell shimmer)
+    const crownStart = t + 0.82;
+    const crownHarmonies = [
+      { freq: 523.25, type: 'triangle' as OscillatorType, peak: 0.095, dur: 1.04 },
+      { freq: 659.25, type: 'triangle' as OscillatorType, peak: 0.085, dur: 1.04 },
+      { freq: 1567.98, type: 'sine' as OscillatorType, peak: 0.055, dur: 0.72 },
+    ];
+    crownHarmonies.forEach(({ freq, type, peak, dur }) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.value = freq;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, crownStart);
+      g.gain.linearRampToValueAtTime(peak, crownStart + 0.035);
+      g.gain.exponentialRampToValueAtTime(0.001, crownStart + dur);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      g.connect(fanfareDelay);
+      osc.start(crownStart);
+      osc.stop(crownStart + dur + 0.03);
+    });
+  }
+
   public dispose(): void {
     if (this.surfGain) {
       this.surfGain.disconnect();

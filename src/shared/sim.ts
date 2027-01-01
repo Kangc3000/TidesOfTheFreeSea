@@ -18,8 +18,10 @@ import type {
   OfficerSlotId,
   PortActionPayload,
   PortDef,
+  PortFortState,
   SeaEncounterState,
   SectSkillId,
+  SerializedPortFort,
   SerializedShip,
   ShipClassId,
   ShipInput,
@@ -109,6 +111,15 @@ export const CHAIN_SHOT_SLOW_MULT = 0.6;
 export const FIRE_SHOT_DAMAGE_MULT = 0.88;
 export const FIRE_SHOT_BURN_SEC = 5.0;
 export const FIRE_SHOT_DPS = 8;
+
+export const LONG_SHOT_RANGE = 520;
+export const LONG_SHOT_COOLDOWN = 6.5;
+export const BOARDING_RANGE = 115;
+export const BOARDING_COOLDOWN = 8.0;
+export const PORT_OCCUPY_DURATION_SEC = 300;
+export const PORT_CAPTURE_SILVER_REWARD = 250;
+export const PORT_CAPTURE_NOTORIETY_REWARD = 50;
+export const PORT_BATTERY_RANGE = 420;
 
 export const BRACE_COOLDOWN = 10.0;
 export const BRACE_DURATION = 2.5;
@@ -347,6 +358,8 @@ export function createEmptyInput(): ShipInput {
     fireAuto: false,
     brace: false,
     useSkill: false,
+    fireLongShot: false,
+    boardNearest: false,
   };
 }
 
@@ -363,6 +376,8 @@ export function applyShipInput(ship: ShipState, input: Partial<ShipInput>): void
   if (input.firePort === true) ship.input.firePort = true;
   if (input.fireStarboard === true) ship.input.fireStarboard = true;
   if (input.fireAuto === true) ship.input.fireAuto = true;
+  if (input.fireLongShot === true) ship.input.fireLongShot = true;
+  if (input.boardNearest === true) ship.input.boardNearest = true;
   if (input.brace === true) ship.input.brace = true;
   if (input.useSkill === true) ship.input.useSkill = true;
   if (input.ammoType === 'round' || input.ammoType === 'chain' || input.ammoType === 'fire') {
@@ -1102,6 +1117,9 @@ export function createShip(opts: CreateShipOptions): ShipState {
     sailUpgrade,
     portCooldown: 0,
     starboardCooldown: 0,
+    longShotCd: 0,
+    boardingCd: 0,
+    hostilePorts: {},
     braceCooldown: 0,
     braceTimer: 0,
     ammoType: 'round',
@@ -1418,6 +1436,20 @@ export function spawnSeaEncounter(world: WorldState): SeaEncounterState {
 
 export function createWorld(seedWindAngle = Math.PI * 0.28): WorldState {
   const initialBoom = MARKET_EVENT_POOL[0];
+  const portForts = new Map<string, PortFortState>();
+  for (const port of PORTS) {
+    const maxFortHp =
+      port.isCapital || port.id === 'jingbei' || port.id === 'jinding' ? 520 : 360;
+    portForts.set(port.id, {
+      portId: port.id,
+      fortHp: maxFortHp,
+      maxFortHp,
+      occupiedByShipId: null,
+      occupiedByName: null,
+      occupyRemainingSec: 0,
+      batteryCd: 0,
+    });
+  }
   const world: WorldState = {
     tick: 0,
     time: 0,
@@ -1441,6 +1473,7 @@ export function createWorld(seedWindAngle = Math.PI * 0.28): WorldState {
     seaEncounter: null,
     seaEncounterTimer: 85,
     ports: PORTS.map((p) => ({ ...p })),
+    portForts,
     whirlpools: WHIRLPOOLS.map((w) => ({ ...w })),
     ships: new Map(),
     projectiles: [],
@@ -1830,6 +1863,266 @@ export function fireBroadside(world: WorldState, ship: ShipState, side: Broadsid
   return true;
 }
 
+export function damagePortFort(
+  world: WorldState,
+  portId: string,
+  attacker: ShipState,
+  damage: number,
+  callbacks: SimCallbacks = {},
+): boolean {
+  const port = world.ports.find((p) => p.id === portId);
+  const fort = world.portForts.get(portId);
+  if (!port || !fort || !attacker.alive) return false;
+  if (fort.occupiedByShipId === attacker.id) return false;
+
+  attacker.hostilePorts[portId] = 180;
+  const dmg = Math.max(1, Math.round(damage));
+  fort.fortHp = Math.max(0, fort.fortHp - dmg);
+
+  const bombardText = trilingual(
+    `💥 ${attacker.name} 砲轟【${port.name['zh-TW']}】要塞！（防禦值 ${Math.round(fort.fortHp)}/${fort.maxFortHp}）`,
+    `💥 ${attacker.name} 炮轰【${port.name['zh-CN']}】要塞！（防御值 ${Math.round(fort.fortHp)}/${fort.maxFortHp}）`,
+    `💥 ${attacker.name} bombarded ${port.name.en} fort! (HP ${Math.round(fort.fortHp)}/${fort.maxFortHp})`,
+  );
+  world.pendingEvents.push({
+    type: 'port_bombard',
+    x: port.x,
+    y: 6,
+    z: port.z,
+    shipId: attacker.id,
+    portId: port.id,
+    targetX: port.x,
+    targetZ: port.z,
+    amount: dmg,
+    text: bombardText.en,
+    textI18n: bombardText,
+  });
+
+  if (fort.fortHp <= 0) {
+    fort.occupiedByShipId = attacker.id;
+    fort.occupiedByName = attacker.name;
+    fort.occupyRemainingSec = PORT_OCCUPY_DURATION_SEC;
+    fort.fortHp = Math.round(fort.maxFortHp * 0.5);
+    delete attacker.hostilePorts[portId];
+    attacker.treasuryGold += PORT_CAPTURE_SILVER_REWARD;
+    attacker.notoriety += PORT_CAPTURE_NOTORIETY_REWARD;
+
+    const captureText = trilingual(
+      `🏴 ${attacker.name} 攻克【${port.name['zh-TW']}】！限時佔領 5 分鐘（賞銀 +${PORT_CAPTURE_SILVER_REWARD} 兩、聲望 +${PORT_CAPTURE_NOTORIETY_REWARD}、免費修船、買貨 -15%／賣貨 +20%）！`,
+      `🏴 ${attacker.name} 攻克【${port.name['zh-CN']}】！限时占领 5 分钟（赏银 +${PORT_CAPTURE_SILVER_REWARD} 两、声望 +${PORT_CAPTURE_NOTORIETY_REWARD}、免费修船、买货 -15%／卖货 +20%）！`,
+      `🏴 ${attacker.name} captured ${port.name.en} for 5 min! (+${PORT_CAPTURE_SILVER_REWARD} taels, +${PORT_CAPTURE_NOTORIETY_REWARD} Renown, Free Repair, -15% Buy / +20% Sell!)`,
+    );
+    world.pendingEvents.push({
+      type: 'port_captured',
+      x: port.x,
+      y: 8,
+      z: port.z,
+      shipId: attacker.id,
+      portId: port.id,
+      amount: PORT_CAPTURE_SILVER_REWARD,
+      text: captureText.en,
+      textI18n: captureText,
+    });
+    callbacks.onCaptainStateChanged?.(attacker);
+  }
+
+  return true;
+}
+
+export function fireLongShot(
+  world: WorldState,
+  ship: ShipState,
+  _callbacks: SimCallbacks = {},
+): boolean {
+  if (!ship.alive || ship.longShotCd > 0) return false;
+
+  const officerBonuses = getCombinedOfficerBonuses(ship);
+  const figurehead = getActiveFigurehead(ship);
+  const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins);
+  const reloadBonus =
+    officerBonuses.reloadBonus +
+    (figurehead?.reloadBonus ?? 0) +
+    cabinBonuses.reloadBonus +
+    (ship.crewFeastTimer > 0 ? 0.15 : 0);
+  ship.longShotCd = LONG_SHOT_COOLDOWN / (1 + reloadBonus);
+
+  const rangeSq = LONG_SHOT_RANGE * LONG_SHOT_RANGE;
+
+  // 1) Nearest alive hostile ship within LONG_SHOT_RANGE
+  let targetShip: ShipState | null = null;
+  let bestShipDistSq = rangeSq;
+  for (const s of world.ships.values()) {
+    if (s.id === ship.id || !s.alive || s.inSafeHarbor) continue;
+    const dx = s.x - ship.x;
+    const dz = s.z - ship.z;
+    const dSq = dx * dx + dz * dz;
+    if (dSq <= bestShipDistSq) {
+      bestShipDistSq = dSq;
+      targetShip = s;
+    }
+  }
+
+  // 2) Otherwise nearest port fort within LONG_SHOT_RANGE not occupied by ship.id
+  let targetPort: PortDef | null = null;
+  if (!targetShip) {
+    let bestPortDistSq = rangeSq;
+    for (const port of world.ports) {
+      const fort = world.portForts.get(port.id);
+      if (!fort || fort.occupiedByShipId === ship.id) continue;
+      const dx = port.x - ship.x;
+      const dz = port.z - ship.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq <= bestPortDistSq) {
+        bestPortDistSq = dSq;
+        targetPort = port;
+      }
+    }
+  }
+
+  const fwd = forwardVector(ship.heading);
+  let aimX = fwd.x;
+  let aimZ = fwd.z;
+  let dist = 460;
+  let targetPortId: string | undefined;
+
+  if (targetShip) {
+    const dx = targetShip.x - ship.x;
+    const dz = targetShip.z - ship.z;
+    dist = Math.max(1, Math.hypot(dx, dz));
+    aimX = dx / dist;
+    aimZ = dz / dist;
+  } else if (targetPort) {
+    const dx = targetPort.x - ship.x;
+    const dz = targetPort.z - ship.z;
+    dist = Math.max(1, Math.hypot(dx, dz));
+    aimX = dx / dist;
+    aimZ = dz / dist;
+    targetPortId = targetPort.id;
+  }
+
+  const shellSpeed = 310;
+  const ttl = 2.2;
+  const startY = 4.5;
+  const tFlight = clampNumber(dist / shellSpeed, 0.25, 2.05);
+  const vy = (3.0 - startY + 0.5 * BALL_GRAVITY * tFlight * tFlight) / tFlight;
+
+  const ammo: AmmoType = ship.ammoType ?? 'round';
+  const ammoDmgMult =
+    ammo === 'chain'
+      ? CHAIN_SHOT_DAMAGE_MULT
+      : ammo === 'fire'
+        ? FIRE_SHOT_DAMAGE_MULT
+        : 1;
+  const dmg = Math.max(
+    1,
+    Math.round(
+      cannonDamageForShip(ship) * 1.15 * getFormationModifiers(ship.formation).dmgMult * ammoDmgMult,
+    ),
+  );
+
+  const perpX = -aimZ;
+  const perpZ = aimX;
+
+  for (let i = 0; i < 2; i++) {
+    const sideOffset = i === 0 ? -2.2 : 2.2;
+    const spread = i === 0 ? -0.006 : 0.006;
+    const cosS = Math.cos(spread);
+    const sinS = Math.sin(spread);
+    const dx = aimX * cosS - aimZ * sinS;
+    const dz = aimX * sinS + aimZ * cosS;
+
+    world.projectiles.push({
+      id: world.nextProjectileId++,
+      ownerId: ship.id,
+      x: ship.x + aimX * 7 + perpX * sideOffset,
+      y: startY,
+      z: ship.z + aimZ * 7 + perpZ * sideOffset,
+      vx: dx * shellSpeed,
+      vy,
+      vz: dz * shellSpeed,
+      damage: dmg,
+      life: ttl,
+      maxLife: ttl,
+      ammoType: ammo,
+      isHighArc: true,
+      ...(targetPortId ? { targetPortId } : {}),
+      arcProgress: 0,
+    });
+  }
+
+  world.pendingEvents.push({
+    type: 'fire',
+    x: ship.x + aimX * 7,
+    y: startY,
+    z: ship.z + aimZ * 7,
+    shipId: ship.id,
+    ...(targetPortId ? { portId: targetPortId } : {}),
+  });
+  return true;
+}
+
+export function attemptBoarding(
+  world: WorldState,
+  ship: ShipState,
+  callbacks: SimCallbacks = {},
+): boolean {
+  if (!ship.alive || ship.inSafeHarbor || ship.boardingCd > 0) return false;
+
+  let target: ShipState | null = null;
+  let bestDistSq = BOARDING_RANGE * BOARDING_RANGE;
+  for (const other of world.ships.values()) {
+    if (other.id === ship.id || !other.alive || other.inSafeHarbor) continue;
+    const dx = other.x - ship.x;
+    const dz = other.z - ship.z;
+    const dSq = dx * dx + dz * dz;
+    if (dSq <= bestDistSq) {
+      bestDistSq = dSq;
+      target = other;
+    }
+  }
+  if (!target) return false;
+
+  let activeOfficerCount = OFFICER_SLOTS.filter((slot) => ship.officerDeck[slot] !== null).length;
+  if (activeOfficerCount === 0 && ship.activeOfficerId) {
+    activeOfficerCount = 1;
+  }
+
+  const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins);
+  const officerBonuses = getCombinedOfficerBonuses(ship);
+  const base = 34 + ship.crew.length * 10 + activeOfficerCount * 8;
+  const boardingDmg = Math.round(
+    base * (1 + cabinBonuses.plunderBonus + officerBonuses.cannonDmgBonus),
+  );
+
+  const stolen = Math.round((20 + Math.min(45, target.maxHp * 0.12)) * plunderMultiplier(ship));
+  ship.treasuryGold += stolen;
+  target.sailCrippleTimer = Math.max(target.sailCrippleTimer, 2.5);
+  ship.boardingCd = BOARDING_COOLDOWN;
+
+  applyDirectDamage(world, ship, target, boardingDmg, callbacks);
+
+  const clashText = trilingual(
+    `⚔️ ${ship.name} 發動接舷白刃戰！重創 ${target.name} 並劫掠 ${stolen} 兩白銀！`,
+    `⚔️ ${ship.name} 发动接舷白刃战！重创 ${target.name} 并劫掠 ${stolen} 两白银！`,
+    `⚔️ ${ship.name} boarded ${target.name}! Heavy melee damage & plundered ${stolen} taels!`,
+  );
+  world.pendingEvents.push({
+    type: 'boarding_clash',
+    x: ship.x,
+    y: 3.5,
+    z: ship.z,
+    shipId: ship.id,
+    targetId: target.id,
+    targetX: target.x,
+    targetZ: target.z,
+    amount: stolen,
+    text: clashText.en,
+    textI18n: clashText,
+  });
+  callbacks.onCaptainStateChanged?.(ship);
+  return true;
+}
+
 export function activateSectSkill(
   world: WorldState,
   ship: ShipState,
@@ -2039,7 +2332,10 @@ export function applyPortAction(
       }
       const portRep = ship.kingdomRep[port.kingdom] ?? 0;
       const portInvestLv = ship.portInvestments[port.id] ?? 0;
-      const total = getPortBuyPrice(port, goodId, portRep, portInvestLv) * qty;
+      const isOccupier = world.portForts.get(port.id)?.occupiedByShipId === ship.id;
+      const baseBuyUnit = getPortBuyPrice(port, goodId, portRep, portInvestLv);
+      const unitBuyPrice = isOccupier ? Math.max(1, Math.round(baseBuyUnit * 0.85)) : baseBuyUnit;
+      const total = unitBuyPrice * qty;
       if (ship.treasuryGold < total) {
         return { ok: false, error: `Need ${total} taels silver.` };
       }
@@ -2072,16 +2368,18 @@ export function applyPortAction(
       const figureheadSellBonus = getActiveFigurehead(ship)?.tradeSellBonus ?? 0;
       const totalSellBonus = officerSellBonus + figureheadSellBonus;
       const portInvestLv = ship.portInvestments[port.id] ?? 0;
-      const total =
-        getPortSellPrice(
-          port,
-          goodId,
-          hasWealthAura,
-          world.marketEvent,
-          portRep,
-          totalSellBonus,
-          portInvestLv,
-        ) * sellQty;
+      const isOccupier = world.portForts.get(port.id)?.occupiedByShipId === ship.id;
+      const baseSellUnit = getPortSellPrice(
+        port,
+        goodId,
+        hasWealthAura,
+        world.marketEvent,
+        portRep,
+        totalSellBonus,
+        portInvestLv,
+      );
+      const unitSellPrice = isOccupier ? Math.max(1, Math.round(baseSellUnit * 1.2)) : baseSellUnit;
+      const total = unitSellPrice * sellQty;
       const renownGain = Math.floor(total / 25);
       const repGain = Math.max(1, Math.min(8, sellQty));
 
@@ -2214,7 +2512,9 @@ export function applyPortAction(
       if (ship.hp >= ship.maxHp) {
         return { ok: false, error: 'Hull is already at full integrity.' };
       }
+      const isOccupier = world.portForts.get(port.id)?.occupiedByShipId === ship.id;
       const freeRepair =
+        isOccupier ||
         getKingdomRank(ship.kingdomRep[port.kingdom] ?? 0).freeRepair ||
         (ship.portInvestments[port.id] ?? 0) >= MAX_PORT_INVEST_LEVEL;
       const cost = repairHullCost(ship, freeRepair);
@@ -3022,6 +3322,81 @@ export function applyPortAction(
       };
     }
 
+    case 'bombard_port': {
+      if (!ship.alive) return { ok: false, error: 'Ship is sunk.' };
+      let targetPort: PortDef | null = null;
+      if (payload.portId) {
+        targetPort = world.ports.find((p) => p.id === payload.portId) ?? null;
+      } else {
+        let bestDistSq = LONG_SHOT_RANGE * LONG_SHOT_RANGE;
+        for (const p of world.ports) {
+          const dx = p.x - ship.x;
+          const dz = p.z - ship.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq <= bestDistSq) {
+            bestDistSq = dSq;
+            targetPort = p;
+          }
+        }
+      }
+      if (!targetPort) {
+        return { ok: false, error: 'No port within bombardment range (520u).' };
+      }
+      const dist = Math.hypot(ship.x - targetPort.x, ship.z - targetPort.z);
+      if (dist > LONG_SHOT_RANGE) {
+        return { ok: false, error: 'Target port is out of artillery range (520u).' };
+      }
+      const fort = world.portForts.get(targetPort.id);
+      if (!fort) {
+        return { ok: false, error: 'Target port fort not found.' };
+      }
+      if (fort.occupiedByShipId === ship.id) {
+        return { ok: false, error: 'You already occupy this port.' };
+      }
+      if (ship.longShotCd > 0) {
+        return { ok: false, error: 'Long-range artillery is reloading.' };
+      }
+
+      const officerBonuses = getCombinedOfficerBonuses(ship);
+      const figurehead = getActiveFigurehead(ship);
+      const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins);
+      const reloadBonus =
+        officerBonuses.reloadBonus +
+        (figurehead?.reloadBonus ?? 0) +
+        cabinBonuses.reloadBonus +
+        (ship.crewFeastTimer > 0 ? 0.15 : 0);
+      ship.longShotCd = LONG_SHOT_COOLDOWN / (1 + reloadBonus);
+
+      const siegeDmg = Math.max(
+        1,
+        Math.round(cannonDamageForShip(ship) * 2.2 * getFormationModifiers(ship.formation).dmgMult),
+      );
+      world.pendingEvents.push({
+        type: 'fire',
+        x: ship.x,
+        y: 4.5,
+        z: ship.z,
+        shipId: ship.id,
+        portId: targetPort.id,
+      });
+      damagePortFort(world, targetPort.id, ship, siegeDmg, callbacks);
+      const occupiedNow = fort.occupiedByShipId === ship.id;
+      return {
+        ok: true,
+        messageI18n: occupiedNow
+          ? trilingual(
+              `🏴 已攻克【${targetPort.name['zh-TW']}】並展開 5 分鐘限時佔領！`,
+              `🏴 已攻克【${targetPort.name['zh-CN']}】并展开 5 分钟限时占领！`,
+              `🏴 Captured ${targetPort.name.en} for 5 minutes!`,
+            )
+          : trilingual(
+              `⚔️ 砲擊【${targetPort.name['zh-TW']}】要塞造成 ${siegeDmg} 傷害！（剩餘防禦 ${Math.round(fort.fortHp)}/${fort.maxFortHp}）`,
+              `⚔️ 炮击【${targetPort.name['zh-CN']}】要塞造成 ${siegeDmg} 伤害！（剩余防御 ${Math.round(fort.fortHp)}/${fort.maxFortHp}）`,
+              `⚔️ Bombarded ${targetPort.name.en} fort for ${siegeDmg} DMG! (Fort HP ${Math.round(fort.fortHp)}/${fort.maxFortHp})`,
+            ),
+      };
+    }
+
     default:
       return { ok: false, error: 'Unknown port action.' };
   }
@@ -3310,6 +3685,8 @@ export function stepSimulation(
         ship.lastAttackerId = null;
         ship.portCooldown = 0;
         ship.starboardCooldown = 0;
+        ship.longShotCd = 0;
+        ship.boardingCd = 0;
         ship.braceCooldown = 0;
         ship.braceTimer = 0;
         ship.skillCooldown = 0;
@@ -3326,6 +3703,13 @@ export function stepSimulation(
 
     ship.portCooldown = Math.max(0, ship.portCooldown - clampedDt);
     ship.starboardCooldown = Math.max(0, ship.starboardCooldown - clampedDt);
+    ship.longShotCd = Math.max(0, ship.longShotCd - clampedDt);
+    ship.boardingCd = Math.max(0, ship.boardingCd - clampedDt);
+    for (const pid of Object.keys(ship.hostilePorts)) {
+      const rem = ship.hostilePorts[pid] - clampedDt;
+      if (rem <= 0) delete ship.hostilePorts[pid];
+      else ship.hostilePorts[pid] = rem;
+    }
     ship.braceCooldown = Math.max(0, ship.braceCooldown - clampedDt);
     ship.braceTimer = Math.max(0, ship.braceTimer - clampedDt);
     ship.skillCooldown = Math.max(0, ship.skillCooldown - clampedDt);
@@ -3496,6 +3880,14 @@ export function stepSimulation(
       const side = chooseAutoSide(world, ship);
       fireBroadside(world, ship, side);
       input.fireAuto = false;
+    }
+    if (input.fireLongShot) {
+      fireLongShot(world, ship, callbacks);
+      input.fireLongShot = false;
+    }
+    if (input.boardNearest) {
+      attemptBoarding(world, ship, callbacks);
+      input.boardNearest = false;
     }
 
     // Sail + wind + weather + crew + Qimen buff physics
@@ -3748,12 +4140,14 @@ export function stepSimulation(
 
     if (ship.inSafeHarbor) {
       ship.burnTimer = 0;
-      if (ship.hp < ship.maxHp) {
+      const hostileToDock = Boolean(dockPort && (ship.hostilePorts[dockPort.id] ?? 0) > 0);
+      if (ship.hp < ship.maxHp && !hostileToDock) {
         if (
           ship.kind === 'player' &&
           dockPort &&
           dockPort.isSafeHarbor &&
-          (getKingdomRank(ship.kingdomRep[dockPort.kingdom] ?? 0).freeRepair ||
+          (world.portForts.get(dockPort.id)?.occupiedByShipId === ship.id ||
+            getKingdomRank(ship.kingdomRep[dockPort.kingdom] ?? 0).freeRepair ||
             (ship.portInvestments[dockPort.id] ?? 0) >= MAX_PORT_INVEST_LEVEL)
         ) {
           ship.hp = ship.maxHp;
@@ -4013,12 +4407,117 @@ export function stepSimulation(
     }
   }
 
+  // Port Fort occupation timers, passive repair & harbor shore-battery defense
+  for (const fort of world.portForts.values()) {
+    const port = world.ports.find((p) => p.id === fort.portId);
+    if (!port) continue;
+
+    if (fort.occupyRemainingSec > 0) {
+      fort.occupyRemainingSec = Math.max(0, fort.occupyRemainingSec - clampedDt);
+      if (fort.occupyRemainingSec <= 0) {
+        fort.occupiedByShipId = null;
+        fort.occupiedByName = null;
+        fort.fortHp = fort.maxFortHp;
+      }
+    } else if (fort.fortHp < fort.maxFortHp) {
+      fort.fortHp = Math.min(fort.maxFortHp, fort.fortHp + 4 * clampedDt);
+    }
+
+    fort.batteryCd = Math.max(0, fort.batteryCd - clampedDt);
+    if (fort.batteryCd <= 0) {
+      let batteryTarget: ShipState | null = null;
+      let bestDistSq = PORT_BATTERY_RANGE * PORT_BATTERY_RANGE;
+
+      // 1) Hostile Shore Fire: fire at any alive ship hostile to this port within PORT_BATTERY_RANGE
+      for (const s of world.ships.values()) {
+        if (!s.alive) continue;
+        if ((s.hostilePorts[port.id] ?? 0) <= 0) continue;
+        const dx = s.x - port.x;
+        const dz = s.z - port.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq <= bestDistSq) {
+          bestDistSq = dSq;
+          batteryTarget = s;
+        }
+      }
+
+      // 2) Friendly Shore Cover: defend harbor against nearby pirate or demon AI ships
+      if (!batteryTarget) {
+        bestDistSq = PORT_BATTERY_RANGE * PORT_BATTERY_RANGE;
+        for (const s of world.ships.values()) {
+          if (!s.alive) continue;
+          if (s.kind !== 'pirate' && s.kind !== 'demon') continue;
+          const dx = s.x - port.x;
+          const dz = s.z - port.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq <= bestDistSq) {
+            bestDistSq = dSq;
+            batteryTarget = s;
+          }
+        }
+      }
+
+      if (batteryTarget) {
+        fort.batteryCd = 3.2;
+        const dx = batteryTarget.x - port.x;
+        const dz = batteryTarget.z - port.z;
+        const dist = Math.max(1, Math.hypot(dx, dz));
+        const shellSpeed = 280;
+        const tFlight = clampNumber(dist / shellSpeed, 0.25, 2.0);
+        const startY = Math.max(8, port.height * 0.65);
+        const vy = (3.0 - startY + 0.5 * BALL_GRAVITY * tFlight * tFlight) / tFlight;
+        const ttl = 2.2;
+
+        world.projectiles.push({
+          id: world.nextProjectileId++,
+          ownerId: `port:${port.id}`,
+          x: port.x + (dx / dist) * Math.min(port.radius * 0.5, dist * 0.25),
+          y: startY,
+          z: port.z + (dz / dist) * Math.min(port.radius * 0.5, dist * 0.25),
+          vx: (dx / dist) * shellSpeed,
+          vy,
+          vz: (dz / dist) * shellSpeed,
+          damage: 22,
+          life: ttl,
+          maxLife: ttl,
+          ammoType: 'fire',
+          isHighArc: true,
+          fromPortId: port.id,
+          arcProgress: 0,
+        });
+
+        const salvoText = trilingual(
+          `🔥 【${port.name['zh-TW']}】岸防要塞砲台開火迎擊 ${batteryTarget.name}！`,
+          `🔥 【${port.name['zh-CN']}】岸防要塞炮台开火迎击 ${batteryTarget.name}！`,
+          `🔥 ${port.name.en} shore battery fires a defense salvo at ${batteryTarget.name}!`,
+        );
+        world.pendingEvents.push({
+          type: 'fort_salvo',
+          x: port.x,
+          y: startY,
+          z: port.z,
+          portId: port.id,
+          targetId: batteryTarget.id,
+          targetX: batteryTarget.x,
+          targetZ: batteryTarget.z,
+          amount: 22,
+          text: salvoText.en,
+          textI18n: salvoText,
+        });
+      }
+    }
+  }
+
   // Update projectiles (with segment-to-circle anti-tunnelling check)
   for (let i = world.projectiles.length - 1; i >= 0; i--) {
     const p = world.projectiles[i];
     const prevX = p.x;
     const prevZ = p.z;
     p.life -= clampedDt;
+    if (p.isHighArc) {
+      const maxLife = p.maxLife ?? 2.2;
+      p.arcProgress = clampNumber(1 - p.life / maxLife, 0, 1);
+    }
     p.vy -= BALL_GRAVITY * clampedDt;
     p.x += p.vx * clampedDt;
     p.y += p.vy * clampedDt;
@@ -4026,14 +4525,32 @@ export function stepSimulation(
 
     let hitSomething = false;
 
-    // Port island rock impact
-    for (const port of world.ports) {
-      const dx = p.x - port.x;
-      const dz = p.z - port.z;
-      if (dx * dx + dz * dz < port.radius * port.radius && p.y < port.height) {
+    // High-arc artillery targeting a port fort
+    if (p.targetPortId) {
+      const targetPort = world.ports.find((pt) => pt.id === p.targetPortId);
+      if (
+        targetPort &&
+        distSqPointToSegment2D(targetPort.x, targetPort.z, prevX, prevZ, p.x, p.z) <= 85 * 85
+      ) {
         hitSomething = true;
-        world.pendingEvents.push({ type: 'splash', x: p.x, y: Math.max(0.5, p.y), z: p.z });
-        break;
+        const attacker = world.ships.get(p.ownerId) ?? null;
+        if (attacker) {
+          damagePortFort(world, p.targetPortId, attacker, p.damage * 1.4, callbacks);
+        }
+      }
+    }
+
+    // Port island rock impact
+    if (!hitSomething) {
+      for (const port of world.ports) {
+        if (p.fromPortId === port.id || p.targetPortId === port.id) continue;
+        const dx = p.x - port.x;
+        const dz = p.z - port.z;
+        if (dx * dx + dz * dz < port.radius * port.radius && p.y < port.height) {
+          hitSomething = true;
+          world.pendingEvents.push({ type: 'splash', x: p.x, y: Math.max(0.5, p.y), z: p.z });
+          break;
+        }
       }
     }
 
@@ -4044,7 +4561,13 @@ export function stepSimulation(
         if (!ship.alive || ship.id === p.ownerId) continue;
         if (distSqPointToSegment2D(ship.x, ship.z, prevX, prevZ, p.x, p.z) <= hitRadiusSq) {
           hitSomething = true;
-          if (ship.inSafeHarbor) {
+          const bypassSafeHarbor = Boolean(
+            p.fromPortId &&
+              ((ship.hostilePorts[p.fromPortId] ?? 0) > 0 ||
+                ship.kind === 'pirate' ||
+                ship.kind === 'demon'),
+          );
+          if (ship.inSafeHarbor && !bypassSafeHarbor) {
             world.pendingEvents.push({ type: 'splash', x: p.x, y: Math.max(0.8, p.y), z: p.z });
             break;
           }
@@ -4154,6 +4677,11 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       sailUpgrade: s.sailUpgrade,
       portCooldown: Math.round(s.portCooldown * 100) / 100,
       starboardCooldown: Math.round(s.starboardCooldown * 100) / 100,
+      longShotCd: Math.round(s.longShotCd * 100) / 100,
+      boardingCd: Math.round(s.boardingCd * 100) / 100,
+      hostilePorts: Object.fromEntries(
+        Object.entries(s.hostilePorts).map(([pid, sec]) => [pid, Math.round(sec * 10) / 10]),
+      ),
       braceCooldown: Math.round(s.braceCooldown * 100) / 100,
       braceTimer: Math.round(s.braceTimer * 100) / 100,
       ammoType: s.ammoType,
@@ -4207,8 +4735,22 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       vy: Math.round(p.vy * 10) / 10,
       vz: Math.round(p.vz * 10) / 10,
       ammoType: p.ammoType ?? 'round',
+      ...(p.isHighArc ? { isHighArc: true } : {}),
+      ...(p.fromPortId ? { fromPortId: p.fromPortId } : {}),
+      ...(p.targetPortId ? { targetPortId: p.targetPortId } : {}),
+      ...(p.arcProgress !== undefined
+        ? { arcProgress: Math.round(p.arcProgress * 1000) / 1000 }
+        : {}),
     })),
     chests: world.chests.map((c) => ({ ...c })),
+    portForts: Array.from(world.portForts.values()).map((f): SerializedPortFort => ({
+      portId: f.portId,
+      fortHp: Math.round(f.fortHp),
+      maxFortHp: f.maxFortHp,
+      occupiedByShipId: f.occupiedByShipId,
+      occupiedByName: f.occupiedByName,
+      occupyRemainingSec: Math.round(f.occupyRemainingSec * 10) / 10,
+    })),
     events,
   };
 }

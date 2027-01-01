@@ -1676,6 +1676,60 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '改装',
     en: 'Install',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 23 + Phase 24 (v2.4): Long-Range Artillery, Boarding & Port Siege
+  // -------------------------------------------------------------------------
+  btnLongShot: {
+    'zh-TW': '遠距砲擊',
+    'zh-CN': '远距炮击',
+    en: 'Long Shot',
+  },
+  btnBoarding: {
+    'zh-TW': '接舷肉搏',
+    'zh-CN': '接舷肉搏',
+    en: 'Boarding',
+  },
+  touchLongShot: {
+    'zh-TW': '🎯 遠砲',
+    'zh-CN': '🎯 远炮',
+    en: '🎯 Long',
+  },
+  touchBoard: {
+    'zh-TW': '⚔️ 接舷',
+    'zh-CN': '⚔️ 接舷',
+    en: '⚔️ Board',
+  },
+  portSiegeTitle: {
+    'zh-TW': '🏰 港埠要塞防務',
+    'zh-CN': '🏰 港埠要塞防务',
+    en: '🏰 Harbor Fortifications',
+  },
+  portSiegeBombardBtn: {
+    'zh-TW': '💥 砲擊攻港（敵對開戰）',
+    'zh-CN': '💥 炮击攻港（敌对开战）',
+    en: '💥 Bombard Port (Siege)',
+  },
+  portSiegeOccupiedBy: {
+    'zh-TW': '🚩 暫時佔領中：',
+    'zh-CN': '🚩 暂时占领中：',
+    en: '🚩 Occupied by: ',
+  },
+  portSiegePerks: {
+    'zh-TW': '佔領紅利：買貨 -15% · 賣貨 +20% · 免費修船 · 友軍岸砲',
+    'zh-CN': '占领红利：买货 -15% · 卖货 +20% · 免费修船 · 友军岸炮',
+    en: 'Occupation Perks: -15% Buy · +20% Sell · Free Repair · Friendly Batteries',
+  },
+  portSiegePeaceful: {
+    'zh-TW': '和平防務完好',
+    'zh-CN': '和平防务完好',
+    en: 'Peaceful Garrison',
+  },
+  chartLegendOccupied: {
+    'zh-TW': '🚩 佔領港埠',
+    'zh-CN': '🚩 占领港埠',
+    en: '🚩 Occupied Port',
+  },
 };
 
 export function t(

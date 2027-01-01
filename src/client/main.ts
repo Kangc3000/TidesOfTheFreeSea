@@ -5,7 +5,10 @@ import {
   t,
 } from '../shared/i18n';
 import {
+  BOARDING_COOLDOWN,
+  BOARDING_RANGE,
   BRACE_COOLDOWN,
+  LONG_SHOT_COOLDOWN,
   MAX_OFFICER_STARS,
   OFFICER_SLOTS,
   RELOAD_BASE,
@@ -298,6 +301,12 @@ const cdBraceFill = reqEl('cd-brace-fill');
 const btnSkill = reqEl<HTMLButtonElement>('btn-skill');
 const lblBtnSkill = reqEl('lbl-btn-skill');
 const cdSkillFill = reqEl('cd-skill-fill');
+const btnLongShot = reqEl<HTMLButtonElement>('btn-long-shot');
+const lblBtnLong = reqEl('lbl-btn-long');
+const cdLongFill = reqEl('cd-long-fill');
+const btnBoarding = reqEl<HTMLButtonElement>('btn-boarding');
+const lblBtnBoard = reqEl('lbl-btn-board');
+const cdBoardFill = reqEl('cd-board-fill');
 const btnStarboard = reqEl<HTMLButtonElement>('btn-starboard');
 const lblBtnStarboard = reqEl('lbl-btn-starboard');
 const cdStarboardFill = reqEl('cd-starboard-fill');
@@ -311,6 +320,12 @@ const touchCdBraceFill = reqEl('touch-cd-brace-fill');
 const touchSkill = reqEl<HTMLButtonElement>('touch-skill');
 const lblTouchSkill = reqEl('lbl-touch-skill');
 const touchCdSkillFill = reqEl('touch-cd-skill-fill');
+const touchLongShot = reqEl<HTMLButtonElement>('touch-long-shot');
+const lblTouchLong = reqEl('lbl-touch-long');
+const touchCdLongFill = reqEl('touch-cd-long-fill');
+const touchBoard = reqEl<HTMLButtonElement>('touch-board');
+const lblTouchBoard = reqEl('lbl-touch-board');
+const touchCdBoardFill = reqEl('touch-cd-board-fill');
 const touchAmmoBtn = reqEl<HTMLButtonElement>('touch-ammo-btn');
 const touchChart = reqEl<HTMLButtonElement>('touch-chart');
 const touchFire = reqEl<HTMLButtonElement>('touch-fire');
@@ -465,6 +480,11 @@ const portInvestCard = document.createElement('div');
 portInvestCard.className = 'invest-card hidden';
 townPanel.insertBefore(portInvestCard, townPanel.firstChild);
 
+// Phase 24 (v2.4): Port Fortifications & Siege Card right below .invest-card
+const portSiegeCard = document.createElement('div');
+portSiegeCard.className = 'port-siege-card hidden';
+portInvestCard.insertAdjacentElement('afterend', portSiegeCard);
+
 // ---------------------------------------------------------------------------
 // Utility Helpers
 // ---------------------------------------------------------------------------
@@ -597,6 +617,7 @@ function createFallbackSnapshot(): WorldSnapshot {
     ships: [],
     projectiles: [],
     chests: [],
+    portForts: [],
     events: [],
   };
 }
@@ -1034,6 +1055,12 @@ function applyLanguage(): void {
   touchChart.textContent = `🗺️ ${t(currentLang, 'touchChart')}`;
   lblTouchFire.textContent = `💥 ${lt('齊射', '齐射', 'Fire')}`;
   lblTouchSkill.textContent = `⚡ ${lt('絕學', '绝学', 'Skill')}`;
+  lblBtnLong.textContent = t(currentLang, 'btnLongShot');
+  lblBtnBoard.textContent = t(currentLang, 'btnBoarding');
+  btnLongShot.title = `${t(currentLang, 'btnLongShot')} (G)`;
+  btnBoarding.title = `${t(currentLang, 'btnBoarding')} (B)`;
+  lblTouchLong.textContent = t(currentLang, 'touchLongShot');
+  lblTouchBoard.textContent = t(currentLang, 'touchBoard');
   syncAmmoButtons();
 
   // Port modal tabs & headers
@@ -2036,7 +2063,13 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'Space') sendInput({ fireAuto: true });
     else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') sendInput({ brace: true });
     else if (e.code === 'KeyF') triggerSectSkillInput();
-    else if (e.code === 'Digit1') {
+    else if (e.code === 'KeyG') {
+      audio.unlock();
+      sendInput({ fireLongShot: true });
+    } else if (e.code === 'KeyB') {
+      audio.unlock();
+      sendInput({ boardNearest: true });
+    } else if (e.code === 'Digit1') {
       audio.unlock();
       setAmmoType('round');
     } else if (e.code === 'Digit2') {
@@ -2076,6 +2109,14 @@ btnBrace.addEventListener('click', () => {
   sendInput({ brace: true });
 });
 btnSkill.addEventListener('click', () => triggerSectSkillInput());
+btnLongShot.addEventListener('click', () => {
+  audio.unlock();
+  sendInput({ fireLongShot: true });
+});
+btnBoarding.addEventListener('click', () => {
+  audio.unlock();
+  sendInput({ boardNearest: true });
+});
 btnSailUp.addEventListener('click', () => {
   audio.unlock();
   if (autoSailTarget) cancelAutoSail(false);
@@ -2094,6 +2135,16 @@ touchFire.addEventListener('click', () => {
 touchSkill.addEventListener('click', () => {
   triggerHaptic(16);
   triggerSectSkillInput();
+});
+touchLongShot.addEventListener('click', () => {
+  audio.unlock();
+  triggerHaptic(14);
+  sendInput({ fireLongShot: true });
+});
+touchBoard.addEventListener('click', () => {
+  audio.unlock();
+  triggerHaptic(18);
+  sendInput({ boardNearest: true });
 });
 touchSailUp.addEventListener('click', () => btnSailUp.click());
 touchSailDown.addEventListener('click', () => btnSailDown.click());
@@ -2550,6 +2601,13 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     me.activeTreasureMap?.id ?? '',
     me.treasuresFound ?? 0,
     Math.ceil(me.crewFeastTimer ?? 0),
+    (() => {
+      const pf = port ? lastSnapshot?.portForts?.find((f) => f.portId === port.id) : undefined;
+      return pf
+        ? `${Math.ceil(pf.fortHp)}:${pf.occupiedByShipId ?? ''}:${Math.ceil(pf.occupyRemainingSec)}`
+        : '';
+    })(),
+    port ? Math.ceil(me.hostilePorts?.[port.id] ?? 0) : 0,
     lastNpcResult?.seq ?? 0,
   ].join('|');
 }
@@ -2778,6 +2836,67 @@ function renderTownTab(me: SerializedShip, port: PortDef | null): void {
     portInvestCard.classList.add('hidden');
     portInvestCard.classList.remove('is-patron');
     portInvestCard.innerHTML = '';
+  }
+
+  // Phase 24 (v2.4): Port Fortifications & Siege Card right below .invest-card
+  const fort =
+    port && !port.isDiscoveryOnly
+      ? lastSnapshot?.portForts?.find((f) => f.portId === port.id) ?? null
+      : null;
+  if (port && fort) {
+    const fortHp = Math.max(0, Math.ceil(fort.fortHp));
+    const maxFortHp = Math.max(1, fort.maxFortHp);
+    const hpPct = Math.max(0, Math.min(100, (fort.fortHp / maxFortHp) * 100));
+    const isOccupied = Boolean(fort.occupiedByShipId);
+    const isOccupiedByMe = fort.occupiedByShipId === me.id;
+    const hostileSec = Math.max(0, Math.ceil(me.hostilePorts?.[port.id] ?? 0));
+    const isHostile = !isOccupied && hostileSec > 0;
+
+    portSiegeCard.classList.remove('hidden');
+    portSiegeCard.classList.toggle('is-occupied', isOccupied);
+    portSiegeCard.classList.toggle('is-hostile', isHostile);
+
+    let statusBadgeText: string;
+    if (isOccupied) {
+      const rem = Math.max(0, Math.ceil(fort.occupyRemainingSec));
+      const mins = Math.floor(rem / 60);
+      const secs = String(rem % 60).padStart(2, '0');
+      statusBadgeText = `${t(currentLang, 'portSiegeOccupiedBy')}${fort.occupiedByName ?? ''} (${mins}:${secs})`;
+    } else if (isHostile) {
+      statusBadgeText = `🔥 ${lt('港口敵對交戰中', '港口敌对交战中', 'Hostile Siege')} (${hostileSec}s)`;
+    } else {
+      statusBadgeText = t(currentLang, 'portSiegePeaceful');
+    }
+
+    const bodyHtml = isOccupiedByMe
+      ? `<p class="port-siege-perks">${escapeHtml(t(currentLang, 'portSiegePerks'))}</p>`
+      : `<div class="port-siege-actions"><button id="btn-bombard-port" class="btn btn-sm btn-danger port-siege-bombard-btn" type="button">${escapeHtml(
+          t(currentLang, 'portSiegeBombardBtn'),
+        )}</button></div>`;
+
+    portSiegeCard.innerHTML = `
+      <div class="port-siege-head">
+        <h4 class="port-siege-title">${escapeHtml(t(currentLang, 'portSiegeTitle'))}</h4>
+        <span class="port-siege-badge">${escapeHtml(statusBadgeText)}</span>
+      </div>
+      <div class="port-siege-hp-bar">
+        <div class="port-siege-hp-fill" style="width:${hpPct.toFixed(1)}%"></div>
+        <span class="port-siege-hp-text">${fortHp} / ${maxFortHp}</span>
+      </div>
+      ${bodyHtml}
+    `;
+
+    const bombardBtn = portSiegeCard.querySelector<HTMLButtonElement>('#btn-bombard-port');
+    bombardBtn?.addEventListener('click', () => {
+      audio.unlock();
+      audio.playCannon(1.0, 'fire');
+      triggerHaptic(22);
+      void sendPortAction({ action: 'bombard_port', portId: port.id });
+    });
+  } else {
+    portSiegeCard.classList.add('hidden');
+    portSiegeCard.classList.remove('is-occupied', 'is-hostile');
+    portSiegeCard.innerHTML = '';
   }
 
   if (lastNpcResult) {
@@ -4890,11 +5009,30 @@ function updateHud(snap: WorldSnapshot): void {
     const portPct = Math.max(0, Math.min(100, (1 - me.portCooldown / safeReload) * 100));
     const starboardPct = Math.max(0, Math.min(100, (1 - me.starboardCooldown / safeReload) * 100));
     const bracePct = Math.max(0, Math.min(100, (1 - me.braceCooldown / BRACE_COOLDOWN) * 100));
+    const longPct = Math.max(0, Math.min(100, (1 - (me.longShotCd ?? 0) / LONG_SHOT_COOLDOWN) * 100));
+    const boardPct = Math.max(0, Math.min(100, (1 - (me.boardingCd ?? 0) / BOARDING_COOLDOWN) * 100));
     cdPortFill.style.width = `${portPct}%`;
     cdStarboardFill.style.width = `${starboardPct}%`;
     cdBraceFill.style.width = `${bracePct}%`;
+    cdLongFill.style.width = `${longPct}%`;
+    cdBoardFill.style.width = `${boardPct}%`;
     touchCdBraceFill.style.width = `${bracePct}%`;
+    touchCdLongFill.style.width = `${longPct}%`;
+    touchCdBoardFill.style.width = `${boardPct}%`;
     touchCdFireFill.style.width = `${Math.max(portPct, starboardPct)}%`;
+
+    const hasBoardingTarget =
+      me.alive &&
+      !me.inSafeHarbor &&
+      (me.boardingCd ?? 0) <= 0 &&
+      snap.ships.some((s) => {
+        if (s.id === me.id || !s.alive || s.inSafeHarbor) return false;
+        const dx = s.x - me.x;
+        const dz = s.z - me.z;
+        return dx * dx + dz * dz <= BOARDING_RANGE * BOARDING_RANGE;
+      });
+    btnBoarding.classList.toggle('is-ready-target', hasBoardingTarget);
+    touchBoard.classList.toggle('is-ready-target', hasBoardingTarget);
 
     // Active sect skill button label & cooldown
     const equippedDef = me.sectSkill ? SECT_SKILLS[me.sectSkill] : null;
@@ -4984,6 +5122,8 @@ function updateHud(snap: WorldSnapshot): void {
     hudMoralePill.classList.add('hidden');
     hudOfficerChip.classList.add('hidden');
     hudTreasurePill.classList.add('hidden');
+    btnBoarding.classList.remove('is-ready-target');
+    touchBoard.classList.remove('is-ready-target');
   }
 
   hudCompactSilver.textContent = formatTael(me?.treasuryGold ?? 0);
@@ -6044,6 +6184,46 @@ function processSnapshotEvents(events: WorldEvent[]): void {
         }
         break;
       }
+      case 'boarding_clash': {
+        if (ev.shipId === myPlayerId || ev.targetId === myPlayerId) {
+          audio.playBoardingClash();
+          triggerHaptic(22);
+          const amt = typeof ev.amount === 'number' ? Math.round(ev.amount) : 0;
+          if (amt > 0 && ev.shipId === myPlayerId) {
+            spawnFloatingFx(
+              ev.x,
+              ev.y + 9,
+              ev.z,
+              `⚔️ +${amt} ${t(currentLang, 'unit_tael')}`,
+              'gold',
+            );
+          }
+          const clashMsg = ev.textI18n
+            ? loc(ev.textI18n, currentLang)
+            : ev.text ?? `⚔️ +${amt} ${t(currentLang, 'unit_tael')}`;
+          pushCallout(clashMsg, 'combat');
+        }
+        break;
+      }
+      case 'port_captured': {
+        audio.playPortCapture();
+        const amt = typeof ev.amount === 'number' ? Math.round(ev.amount) : 250;
+        if (ev.shipId === myPlayerId) {
+          triggerHaptic(30);
+          spawnFloatingFx(
+            ev.x,
+            ev.y + 12,
+            ev.z,
+            `🚩 +${amt} ${t(currentLang, 'unit_tael')}`,
+            'gold',
+          );
+        }
+        const captureMsg = ev.textI18n
+          ? loc(ev.textI18n, currentLang)
+          : ev.text ?? `🚩 +${amt} ${t(currentLang, 'unit_tael')}`;
+        pushCallout(captureMsg, 'bank');
+        break;
+      }
     }
   }
 }
@@ -6194,6 +6374,7 @@ function renderSeaChartLegend(): void {
     { color: '#5ef2ff', label: t(currentLang, 'chartLegendWonder'), shape: 'diamond' },
     { color: '#ef4444', label: t(currentLang, 'chartLegendTreasure') },
     { color: '#fbbf24', label: t(currentLang, 'chartLegendPatron') },
+    { color: '#dc2626', label: t(currentLang, 'chartLegendOccupied') },
     { color: '#3b82f6', label: t(currentLang, 'seaChartLegendWhirlpool'), shape: 'ring' },
   ];
   seaChartLegend.innerHTML = items
@@ -6903,6 +7084,19 @@ function drawSeaChart(snap: WorldSnapshot, me: SerializedShip | null): void {
       ctx.shadowBlur = 6;
       ctx.fillStyle = '#fde047';
       ctx.fillText('👑', px, py - coreR - 8);
+      ctx.restore();
+    }
+
+    // Phase 24 (v2.4): Occupied port 🚩 banner right beside the port
+    const fort = snap.portForts?.find((f) => f.portId === port.id);
+    if (fort && fort.occupiedByShipId !== null) {
+      ctx.save();
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(220, 38, 38, 0.85)';
+      ctx.shadowBlur = 6;
+      ctx.fillText('🚩', px - coreR - 8, py - coreR - 4);
       ctx.restore();
     }
 

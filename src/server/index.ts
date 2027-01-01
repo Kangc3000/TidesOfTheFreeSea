@@ -1076,23 +1076,7 @@ wss.on('connection', (ws) => {
     if (!ship) return;
 
     if (type === 'input') {
-      if (typeof msg.rudder === 'number') {
-        ship.input.rudder = clampNumber(msg.rudder, -1, 1);
-      }
-      if (typeof msg.sailStepDelta === 'number' && msg.sailStepDelta !== 0) {
-        ship.input.sailStepDelta = msg.sailStepDelta > 0 ? 1 : -1;
-      }
-      if (msg.sailLevelTarget === 0 || msg.sailLevelTarget === 1 || msg.sailLevelTarget === 2) {
-        ship.input.sailLevelTarget = msg.sailLevelTarget;
-      }
-      if (msg.firePort === true) ship.input.firePort = true;
-      if (msg.fireStarboard === true) ship.input.fireStarboard = true;
-      if (msg.fireAuto === true) ship.input.fireAuto = true;
-      if (msg.brace === true) ship.input.brace = true;
-      if (msg.useSkill === true) ship.input.useSkill = true;
-      if (msg.ammoType === 'round' || msg.ammoType === 'chain' || msg.ammoType === 'fire') {
-        ship.input.ammoType = msg.ammoType;
-      }
+      applyShipInputMessage(ship, msg);
     } else if (type === 'update_look') {
       ship.name = sanitizeName(msg.name);
       ship.color = sanitizeColor(msg.color);
@@ -1106,79 +1090,17 @@ wss.on('connection', (ws) => {
         sendJson(ws, { type: 'upgrade_result', kind, ...result });
       }
     } else if (type === 'port_action') {
-      const payload = msg.payload as PortActionPayload | undefined;
-      if (!payload || typeof payload !== 'object' || typeof payload.action !== 'string') {
-        sendJson(ws, { type: 'port_action_result', ok: false, error: 'Invalid port action.' });
-        return;
-      }
-      if (
-        (payload.action === 'recruit_officer' ||
-          payload.action === 'assign_officer' ||
-          payload.action === 'promote_officer') &&
-        payload.officerId !== undefined &&
-        payload.officerId !== null &&
-        !isOfficerId(payload.officerId)
-      ) {
+      const sanitized = sanitizePortActionPayload(ship, msg.payload);
+      if (!sanitized.ok) {
         sendJson(ws, {
           type: 'port_action_result',
-          action: payload.action,
+          ...(sanitized.action ? { action: sanitized.action } : {}),
           ok: false,
-          error: 'Unknown naval officer.',
+          error: sanitized.error,
         });
         return;
       }
-      if (
-        payload.action === 'assign_officer' &&
-        payload.officerSlot !== undefined &&
-        !isOfficerSlot(payload.officerSlot)
-      ) {
-        sendJson(ws, {
-          type: 'port_action_result',
-          action: payload.action,
-          ok: false,
-          error: 'Invalid officer deck slot.',
-        });
-        return;
-      }
-      if (
-        (payload.action === 'buy_figurehead' || payload.action === 'equip_figurehead') &&
-        payload.figureheadId !== undefined &&
-        payload.figureheadId !== null &&
-        !isFigureheadId(payload.figureheadId)
-      ) {
-        sendJson(ws, {
-          type: 'port_action_result',
-          action: payload.action,
-          ok: false,
-          error: 'Unknown ship figurehead.',
-        });
-        return;
-      }
-      if (payload.action === 'install_cabin') {
-        if (!isCabinId(payload.cabinId)) {
-          sendJson(ws, {
-            type: 'port_action_result',
-            action: payload.action,
-            ok: false,
-            error: 'Unknown ship cabin module.',
-          });
-          return;
-        }
-        if (payload.cabinSlotIndex !== undefined) {
-          const slotIdx = Number(payload.cabinSlotIndex);
-          const maxSlots = SHIP_CLASSES[ship.shipClass]?.cabinSlots ?? 0;
-          if (!Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= maxSlots) {
-            sendJson(ws, {
-              type: 'port_action_result',
-              action: payload.action,
-              ok: false,
-              error: 'Invalid cabin slot index.',
-            });
-            return;
-          }
-          payload.cabinSlotIndex = slotIdx;
-        }
-      }
+      const payload = sanitized.payload;
       const result = applyPortAction(world, ship, payload);
       if (result.event) {
         world.pendingEvents.push(result.event);
@@ -1471,6 +1393,83 @@ async function createOrRefreshPlayer(opts: {
   return ship;
 }
 
+function sanitizePortActionPayload(
+  ship: ShipState,
+  raw: unknown,
+):
+  | { ok: true; payload: PortActionPayload }
+  | { ok: false; action?: string; error: string } {
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    typeof (raw as Record<string, unknown>).action !== 'string'
+  ) {
+    return { ok: false, error: 'Invalid port action.' };
+  }
+  const src = raw as Record<string, unknown>;
+  const actionStr = src.action as string;
+  const payload = { ...src } as unknown as PortActionPayload;
+
+  if (
+    (actionStr === 'recruit_officer' ||
+      actionStr === 'assign_officer' ||
+      actionStr === 'promote_officer') &&
+    payload.officerId !== undefined &&
+    payload.officerId !== null &&
+    !isOfficerId(payload.officerId)
+  ) {
+    return { ok: false, action: actionStr, error: 'Unknown naval officer.' };
+  }
+  if (
+    actionStr === 'assign_officer' &&
+    payload.officerSlot !== undefined &&
+    !isOfficerSlot(payload.officerSlot)
+  ) {
+    return { ok: false, action: actionStr, error: 'Invalid officer deck slot.' };
+  }
+  if (
+    (actionStr === 'buy_figurehead' || actionStr === 'equip_figurehead') &&
+    payload.figureheadId !== undefined &&
+    payload.figureheadId !== null &&
+    !isFigureheadId(payload.figureheadId)
+  ) {
+    return { ok: false, action: actionStr, error: 'Unknown ship figurehead.' };
+  }
+  if (actionStr === 'install_cabin') {
+    if (!isCabinId(payload.cabinId)) {
+      return { ok: false, action: actionStr, error: 'Unknown ship cabin module.' };
+    }
+    if (payload.cabinSlotIndex !== undefined) {
+      const slotIdx = Number(payload.cabinSlotIndex);
+      const maxSlots = SHIP_CLASSES[ship.shipClass]?.cabinSlots ?? 0;
+      if (!Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= maxSlots) {
+        return { ok: false, action: actionStr, error: 'Invalid cabin slot index.' };
+      }
+      payload.cabinSlotIndex = slotIdx;
+    }
+  }
+  if (actionStr === 'bombard_port') {
+    const rawPortId = src.portId;
+    if (rawPortId !== undefined && rawPortId !== null) {
+      if (typeof rawPortId !== 'string') {
+        return { ok: false, action: actionStr, error: 'Invalid port id.' };
+      }
+      const trimmedPortId = rawPortId.trim();
+      if (trimmedPortId.length > 0) {
+        if (!Object.prototype.hasOwnProperty.call(PORT_BY_ID, trimmedPortId)) {
+          return { ok: false, action: actionStr, error: 'Unknown port.' };
+        }
+        payload.portId = trimmedPortId;
+      } else {
+        delete payload.portId;
+      }
+    } else {
+      delete payload.portId;
+    }
+  }
+  return { ok: true, payload };
+}
+
 function applyShipInputMessage(ship: ShipState, msg: Record<string, unknown>): void {
   if (typeof msg.rudder === 'number') {
     ship.input.rudder = clampNumber(msg.rudder, -1, 1);
@@ -1486,6 +1485,8 @@ function applyShipInputMessage(ship: ShipState, msg: Record<string, unknown>): v
   if (msg.fireAuto === true) ship.input.fireAuto = true;
   if (msg.brace === true) ship.input.brace = true;
   if (msg.useSkill === true) ship.input.useSkill = true;
+  if (Boolean(msg.fireLongShot)) ship.input.fireLongShot = true;
+  if (Boolean(msg.boardNearest)) ship.input.boardNearest = true;
   if (msg.ammoType === 'round' || msg.ammoType === 'chain' || msg.ammoType === 'fire') {
     ship.input.ammoType = msg.ammoType;
   }
@@ -1577,54 +1578,12 @@ app.post('/api/mp/action', (req, res) => {
     res.status(404).json({ ok: false, error: 'Unknown captain.' });
     return;
   }
-  const payload = req.body?.payload as PortActionPayload | undefined;
-  if (!payload || typeof payload !== 'object' || typeof payload.action !== 'string') {
-    res.status(400).json({ ok: false, error: 'Invalid port action.' });
+  const sanitized = sanitizePortActionPayload(ship, req.body?.payload);
+  if (!sanitized.ok) {
+    res.status(400).json({ ok: false, error: sanitized.error });
     return;
   }
-  if (
-    (payload.action === 'recruit_officer' ||
-      payload.action === 'assign_officer' ||
-      payload.action === 'promote_officer') &&
-    payload.officerId !== undefined &&
-    payload.officerId !== null &&
-    !isOfficerId(payload.officerId)
-  ) {
-    res.status(400).json({ ok: false, error: 'Unknown naval officer.' });
-    return;
-  }
-  if (
-    payload.action === 'assign_officer' &&
-    payload.officerSlot !== undefined &&
-    !isOfficerSlot(payload.officerSlot)
-  ) {
-    res.status(400).json({ ok: false, error: 'Invalid officer deck slot.' });
-    return;
-  }
-  if (
-    (payload.action === 'buy_figurehead' || payload.action === 'equip_figurehead') &&
-    payload.figureheadId !== undefined &&
-    payload.figureheadId !== null &&
-    !isFigureheadId(payload.figureheadId)
-  ) {
-    res.status(400).json({ ok: false, error: 'Unknown ship figurehead.' });
-    return;
-  }
-  if (payload.action === 'install_cabin') {
-    if (!isCabinId(payload.cabinId)) {
-      res.status(400).json({ ok: false, error: 'Unknown ship cabin module.' });
-      return;
-    }
-    if (payload.cabinSlotIndex !== undefined) {
-      const slotIdx = Number(payload.cabinSlotIndex);
-      const maxSlots = SHIP_CLASSES[ship.shipClass]?.cabinSlots ?? 0;
-      if (!Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= maxSlots) {
-        res.status(400).json({ ok: false, error: 'Invalid cabin slot index.' });
-        return;
-      }
-      payload.cabinSlotIndex = slotIdx;
-    }
-  }
+  const payload = sanitized.payload;
   httpLastSeen.set(playerId, Date.now());
   const result = applyPortAction(world, ship, payload);
   if (result.event) {
