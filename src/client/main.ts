@@ -1358,10 +1358,10 @@ function applyLanguage(): void {
   lblSettingsTitle.textContent = t(currentLang, 'settings_title');
   lblQuality.textContent = t(currentLang, 'setting_quality');
   qualitySelect.setAttribute('aria-label', t(currentLang, 'setting_quality'));
-  optQualityLow.textContent = t(currentLang, 'quality_low');
-  optQualityMedium.textContent = t(currentLang, 'quality_medium');
-  optQualityHigh.textContent = t(currentLang, 'quality_high');
-  optQualityUltra.textContent = t(currentLang, 'quality_ultra');
+  optQualityLow.textContent = lt('省電 (1.25×)', '省电 (1.25×)', 'Low (1.25×)');
+  optQualityMedium.textContent = lt('標準 (1.75×)', '标准 (1.75×)', 'Medium (1.75×)');
+  optQualityHigh.textContent = lt('高畫質 (2.5× 高清)', '高画质 (2.5× 高清)', 'High (2.5× HD)');
+  optQualityUltra.textContent = lt('極致 (原生 3× Ultra)', '极致 (原生 3× Ultra)', 'Ultra (3× Ultra)');
   lblShake.textContent = t(currentLang, 'setting_camera_shake');
   lblReduceFlash.textContent = t(currentLang, 'setting_reduce_flash');
   lblVolume.textContent = t(currentLang, 'setting_audio_volume');
@@ -2544,6 +2544,10 @@ hudTlToggle.addEventListener('click', () => {
   applyHudTlCollapsed();
 });
 window.addEventListener('resize', () => {
+  drawMinimap(lastSnapshot ?? createFallbackSnapshot(), lastSelfShip);
+  if (isSeaChartOpen()) {
+    drawSeaChart(lastSnapshot ?? createFallbackSnapshot(), lastSelfShip);
+  }
   if (hudTlUserToggled) return;
   const shouldCollapse = window.innerWidth <= 1024 || window.innerHeight <= 500;
   if (shouldCollapse !== hudTlCollapsed) {
@@ -6578,12 +6582,38 @@ function updateHud(snap: WorldSnapshot): void {
 const FANTATOPIA_BASE_CELL_PX = 10;
 const FANTATOPIA_BASE_W = MAP_COLS * FANTATOPIA_BASE_CELL_PX; // 600
 const FANTATOPIA_BASE_H = MAP_ROWS * FANTATOPIA_BASE_CELL_PX; // 500
+const FANTATOPIA_BASE_SCALE = 2.5;
+
+const MINIMAP_LOGICAL_W = 172;
+const MINIMAP_LOGICAL_H = 152;
+const SEA_CHART_LOGICAL_W = 640;
+const SEA_CHART_LOGICAL_H = 560;
+
+function ensureCanvasRetinaBacking(
+  el: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+  logicalW: number,
+  logicalH: number,
+): number {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const targetW = Math.max(1, Math.round(logicalW * dpr));
+  const targetH = Math.max(1, Math.round(logicalH * dpr));
+  if (el.width !== targetW || el.height !== targetH) {
+    el.width = targetW;
+    el.height = targetH;
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  return dpr;
+}
 
 function buildFantatopiaBaseCanvas(): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = FANTATOPIA_BASE_W;
-  c.height = FANTATOPIA_BASE_H;
+  c.width = Math.round(FANTATOPIA_BASE_W * FANTATOPIA_BASE_SCALE);
+  c.height = Math.round(FANTATOPIA_BASE_H * FANTATOPIA_BASE_SCALE);
   const ctx = c.getContext('2d')!;
+  ctx.setTransform(FANTATOPIA_BASE_SCALE, 0, 0, FANTATOPIA_BASE_SCALE, 0, 0);
   const cellPx = FANTATOPIA_BASE_CELL_PX;
 
   // 1. Warm aged-parchment ocean background
@@ -6710,8 +6740,9 @@ const MINIMAP_VIEW_HALF_X = 3200;
 const MINIMAP_VIEW_HALF_Z = 2800;
 
 function drawMinimap(snap: WorldSnapshot, me: SerializedShip | null): void {
-  const w = minimapCanvas.width;
-  const h = minimapCanvas.height;
+  ensureCanvasRetinaBacking(minimapCanvas, minimapCtx, MINIMAP_LOGICAL_W, MINIMAP_LOGICAL_H);
+  const w = MINIMAP_LOGICAL_W;
+  const h = MINIMAP_LOGICAL_H;
   const centerX = me ? me.x : 0;
   const centerZ = me ? me.z : 0;
 
@@ -6737,10 +6768,10 @@ function drawMinimap(snap: WorldSnapshot, me: SerializedShip | null): void {
   const clipMaxZ = Math.min(MAP_HALF_Z, viewMaxZ);
 
   if (clipMaxX > clipMinX && clipMaxZ > clipMinZ) {
-    const sx = ((clipMinX + MAP_HALF_X) / (MAP_HALF_X * 2)) * FANTATOPIA_BASE_W;
-    const sy = ((clipMinZ + MAP_HALF_Z) / (MAP_HALF_Z * 2)) * FANTATOPIA_BASE_H;
-    const sw = ((clipMaxX - clipMinX) / (MAP_HALF_X * 2)) * FANTATOPIA_BASE_W;
-    const sh = ((clipMaxZ - clipMinZ) / (MAP_HALF_Z * 2)) * FANTATOPIA_BASE_H;
+    const sx = ((clipMinX + MAP_HALF_X) / (MAP_HALF_X * 2)) * fantatopiaBaseCanvas.width;
+    const sy = ((clipMinZ + MAP_HALF_Z) / (MAP_HALF_Z * 2)) * fantatopiaBaseCanvas.height;
+    const sw = ((clipMaxX - clipMinX) / (MAP_HALF_X * 2)) * fantatopiaBaseCanvas.width;
+    const sh = ((clipMaxZ - clipMinZ) / (MAP_HALF_Z * 2)) * fantatopiaBaseCanvas.height;
     const dx = toPx(clipMinX);
     const dy = toPy(clipMinZ);
     const dw = toPx(clipMaxX) - dx;
@@ -8325,8 +8356,8 @@ function renderSeaChartInspector(): void {
 function handleSeaChartClick(e: MouseEvent): void {
   const rect = seaChartCanvas.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
-  const cx = ((e.clientX - rect.left) / rect.width) * seaChartCanvas.width;
-  const cy = ((e.clientY - rect.top) / rect.height) * seaChartCanvas.height;
+  const cx = ((e.clientX - rect.left) / rect.width) * SEA_CHART_LOGICAL_W;
+  const cy = ((e.clientY - rect.top) / rect.height) * SEA_CHART_LOGICAL_H;
 
   // Check active Treasure Map ✖ mark first (within 22px) — immediately plot Auto-Sail
   const activeTreasure = lastSelfShip?.activeTreasureMap ?? null;
@@ -8424,9 +8455,10 @@ function handleSeaChartClick(e: MouseEvent): void {
 
 function drawSeaChart(snap: WorldSnapshot, me: SerializedShip | null): void {
   lastSeaChartDrawAt = performance.now();
+  ensureCanvasRetinaBacking(seaChartCanvas, seaChartCtx, SEA_CHART_LOGICAL_W, SEA_CHART_LOGICAL_H);
   const ctx = seaChartCtx;
-  const w = seaChartCanvas.width;
-  const h = seaChartCanvas.height;
+  const w = SEA_CHART_LOGICAL_W;
+  const h = SEA_CHART_LOGICAL_H;
   const scaleR = CHART_W / (MAP_HALF_X * 2);
 
   ctx.clearRect(0, 0, w, h);

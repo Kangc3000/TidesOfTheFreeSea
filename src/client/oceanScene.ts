@@ -497,7 +497,7 @@ function createVortexCanvasTexture(primaryHex: string, secondaryHex: string): TH
  * Generates a 100% seamless tileable tangent-space normal map from 8 periodic directional
  * wave octaves (integer spatial frequencies guarantee zero tiling seams).
  */
-function createWaterNormalTexture(size = 256): THREE.DataTexture {
+function createWaterNormalTexture(size = 512): THREE.DataTexture {
   const heights = new Float32Array(size * size);
   // [kx, ky, amplitude, phase] - integer frequencies ensure exact periodic wrapping
   const waves: readonly [number, number, number, number][] = [
@@ -509,6 +509,8 @@ function createWaterNormalTexture(size = 256): THREE.DataTexture {
     [3, 6, 0.11, 5.2],
     [-6, -5, 0.085, 2.1],
     [8, -7, 0.065, 3.6],
+    [13, 11, 0.032, 1.4],
+    [-15, 9, 0.026, 4.1],
   ];
   const twoPi = Math.PI * 2;
   const invSize = 1 / size;
@@ -528,7 +530,7 @@ function createWaterNormalTexture(size = 256): THREE.DataTexture {
   }
 
   const data = new Uint8Array(size * size * 4);
-  const strength = 13.5;
+  const strength = 13.5 * (size / 256);
   for (let y = 0; y < size; y++) {
     const yPrev = (y - 1 + size) % size;
     const yNext = (y + 1) % size;
@@ -564,7 +566,7 @@ function createWaterNormalTexture(size = 256): THREE.DataTexture {
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = true;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
 }
@@ -573,7 +575,7 @@ function createWaterNormalTexture(size = 256): THREE.DataTexture {
  * Generates a seamless tileable subtle luminance micro-grain texture (225..255)
  * so close-up beaches, hills, and cliffs look richly textured while preserving vertex color vibrancy.
  */
-function createTerrainDetailTexture(size = 256): THREE.DataTexture {
+function createTerrainDetailTexture(size = 512): THREE.DataTexture {
   const data = new Uint8Array(size * size * 4);
   const twoPi = Math.PI * 2;
   const invSize = 1 / size;
@@ -914,7 +916,7 @@ export class OceanScene {
     this.flashOverlayEl = document.getElementById('flash-overlay');
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.getDprCap(this.graphicsQuality)));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
@@ -947,8 +949,8 @@ export class OceanScene {
     sun.shadow.camera.right = 190;
     sun.shadow.camera.top = 190;
     sun.shadow.camera.bottom = -190;
-    sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.05;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.035;
     this.scene.add(sun);
     this.scene.add(sun.target);
     this.sunLight = sun;
@@ -1144,7 +1146,7 @@ export class OceanScene {
     this.oceanColorAttr = new THREE.BufferAttribute(colorArr, 3);
     this.oceanGeo.setAttribute('color', this.oceanColorAttr);
 
-    this.oceanNormalTex = createWaterNormalTexture(256);
+    this.oceanNormalTex = createWaterNormalTexture(512);
     this.oceanNormalTex.repeat.set(36, 36); // 7200 / 36 = 200 world units per normal tile
 
     this.oceanMat = new THREE.MeshPhysicalMaterial({
@@ -1155,10 +1157,10 @@ export class OceanScene {
       normalScale: new THREE.Vector2(0.55, 0.55),
       roughness: 0.14,
       metalness: 0.06,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.1,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.14,
       reflectivity: 0.92,
-      envMapIntensity: 1.35,
+      envMapIntensity: 1.25,
       flatShading: false,
     });
     this.oceanMesh = new THREE.Mesh(this.oceanGeo, this.oceanMat);
@@ -1191,7 +1193,7 @@ export class OceanScene {
     this.shimmerTex.wrapT = THREE.RepeatWrapping;
     this.shimmerTex.repeat.set(54, 54);
 
-    this.oceanNormalTex2 = createWaterNormalTexture(256);
+    this.oceanNormalTex2 = createWaterNormalTexture(512);
     this.oceanNormalTex2.repeat.set(54, 54);
 
     const shimmerGeo = new THREE.PlaneGeometry(7200, 7200);
@@ -1925,14 +1927,14 @@ export class OceanScene {
   private getDprCap(quality: GraphicsQuality): number {
     switch (quality) {
       case 'low':
-        return 1.0;
+        return 1.25;
       case 'medium':
-        return 1.5;
+        return 1.75;
       case 'ultra':
-        return 2.5;
+        return 3.0;
       case 'high':
       default:
-        return 2.0;
+        return 2.5;
     }
   }
 
@@ -1942,39 +1944,57 @@ export class OceanScene {
       const envScene = new THREE.Scene();
 
       const envCanvas = document.createElement('canvas');
-      envCanvas.width = 4;
-      envCanvas.height = 128;
+      envCanvas.width = 16;
+      envCanvas.height = 512;
       const ectx = envCanvas.getContext('2d')!;
-      const envGrad = ectx.createLinearGradient(0, 0, 0, 128);
-      envGrad.addColorStop(0.0, '#5aa9e6');
-      envGrad.addColorStop(0.42, '#9fd4f2');
-      envGrad.addColorStop(0.5, '#fcecd2');
-      envGrad.addColorStop(0.56, '#4b92b5');
-      envGrad.addColorStop(1.0, '#114b68');
+      const envGrad = ectx.createLinearGradient(0, 0, 0, 512);
+      envGrad.addColorStop(0.0, '#2b7ed4');
+      envGrad.addColorStop(0.24, '#58b4ec');
+      envGrad.addColorStop(0.42, '#9ce2ee');
+      envGrad.addColorStop(0.485, '#ffe0b6');
+      envGrad.addColorStop(0.515, '#fff0d2');
+      envGrad.addColorStop(0.56, '#2f8ba8');
+      envGrad.addColorStop(0.78, '#145c7a');
+      envGrad.addColorStop(1.0, '#09344a');
       ectx.fillStyle = envGrad;
-      ectx.fillRect(0, 0, 4, 128);
+      ectx.fillRect(0, 0, 16, 512);
 
       const envTex = new THREE.CanvasTexture(envCanvas);
       envTex.colorSpace = THREE.SRGBColorSpace;
-      const envSphereGeo = new THREE.SphereGeometry(20, 24, 16);
+      const envSphereGeo = new THREE.SphereGeometry(20, 32, 24);
       const envSphereMat = new THREE.MeshBasicMaterial({ map: envTex, side: THREE.BackSide });
       envScene.add(new THREE.Mesh(envSphereGeo, envSphereMat));
 
-      const envSunGeo = new THREE.SphereGeometry(2.4, 16, 12);
-      const envSunMat = new THREE.MeshBasicMaterial({ color: 0xfff8e2 });
+      const sunPos = new THREE.Vector3(9.5, 11.5, 7.5);
+      const envSunGeo = new THREE.SphereGeometry(2.1, 20, 16);
+      const envSunMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
       const envSunMesh = new THREE.Mesh(envSunGeo, envSunMat);
-      envSunMesh.position.set(9.5, 11.5, 7.5);
+      envSunMesh.position.copy(sunPos);
       envScene.add(envSunMesh);
 
-      this.envRenderTarget = this.pmremGenerator.fromScene(envScene, 0.04);
+      const envSunHaloGeo = new THREE.SphereGeometry(4.4, 20, 16);
+      const envSunHaloMat = new THREE.MeshBasicMaterial({
+        color: 0xffd592,
+        transparent: true,
+        opacity: 0.36,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const envSunHaloMesh = new THREE.Mesh(envSunHaloGeo, envSunHaloMat);
+      envSunHaloMesh.position.copy(sunPos);
+      envScene.add(envSunHaloMesh);
+
+      this.envRenderTarget = this.pmremGenerator.fromScene(envScene, 0.035);
       this.scene.environment = this.envRenderTarget.texture;
-      this.scene.environmentIntensity = 0.68;
+      this.scene.environmentIntensity = 0.72;
 
       envSphereGeo.dispose();
       envSphereMat.dispose();
       envTex.dispose();
       envSunGeo.dispose();
       envSunMat.dispose();
+      envSunHaloGeo.dispose();
+      envSunHaloMat.dispose();
     } catch {
       this.envRenderTarget?.dispose();
       this.envRenderTarget = null;
@@ -1984,11 +2004,37 @@ export class OceanScene {
     }
   }
 
+  private applyTextureAnisotropy(aniso: number): void {
+    const textures: (THREE.Texture | null | undefined)[] = [
+      this.oceanNormalTex,
+      this.oceanNormalTex2,
+      this.terrainDetailTex,
+      this.texPack.woodPlankMap,
+      this.texPack.woodPlankBump,
+      this.texPack.ironPlateMap,
+      this.texPack.ironPlateBump,
+      this.texPack.junkSailMap,
+      this.texPack.canvasSailMap,
+      this.texPack.shoreFoamMap,
+      this.texPack.softGlowMap,
+      this.texPack.softPuffMap,
+    ];
+    for (const tex of textures) {
+      if (!tex) continue;
+      if (tex.anisotropy !== aniso) {
+        tex.anisotropy = aniso;
+        tex.needsUpdate = true;
+      }
+    }
+  }
+
   private applyGraphicsQuality(quality: GraphicsQuality): void {
     this.graphicsQuality = quality;
     const dprCap = this.getDprCap(quality);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+
+    const maxAniso = Math.max(1, this.renderer.capabilities.getMaxAnisotropy() || 1);
 
     if (quality === 'low') {
       this.sunLight.castShadow = false;
@@ -1996,20 +2042,23 @@ export class OceanScene {
       this.scene.environment = null;
       this.weatherGeo.setDrawRange(0, 180);
       this.oceanMat.clearcoat = 0.3;
+      this.oceanMat.clearcoatRoughness = 0.18;
+      this.oceanMat.envMapIntensity = 0.85;
       this.oceanMat.normalScale.set(0.35, 0.35);
-      this.oceanNormalTex.anisotropy = 1;
-      this.oceanNormalTex2.anisotropy = 1;
-      this.oceanNormalTex.needsUpdate = true;
-      this.oceanNormalTex2.needsUpdate = true;
-      if (this.terrainDetailTex) {
-        this.terrainDetailTex.anisotropy = 1;
-        this.terrainDetailTex.needsUpdate = true;
-      }
+      this.applyTextureAnisotropy(1);
       this.shimmerGrid.visible = false;
     } else {
-      const targetShadowSize = quality === 'medium' ? 1024 : 2048;
+      const maxTexSize = this.renderer.capabilities.maxTextureSize || 4096;
+      const targetShadowSize =
+        quality === 'medium'
+          ? 1024
+          : quality === 'ultra'
+            ? Math.min(4096, maxTexSize)
+            : Math.min(2048, maxTexSize);
       this.sunLight.castShadow = true;
       this.renderer.shadowMap.enabled = true;
+      this.sunLight.shadow.bias = -0.0004;
+      this.sunLight.shadow.normalBias = 0.035;
       if (
         this.sunLight.shadow.mapSize.x !== targetShadowSize ||
         this.sunLight.shadow.mapSize.y !== targetShadowSize
@@ -2021,16 +2070,24 @@ export class OceanScene {
       this.sunLight.shadow.needsUpdate = true;
       this.scene.environment = this.envRenderTarget?.texture ?? null;
       this.weatherGeo.setDrawRange(0, quality === 'medium' ? 320 : 500);
-      const aniso = quality === 'ultra' ? 8 : 4;
-      this.oceanMat.clearcoat = 0.85;
-      this.oceanNormalTex.anisotropy = aniso;
-      this.oceanNormalTex2.anisotropy = aniso;
-      this.oceanNormalTex.needsUpdate = true;
-      this.oceanNormalTex2.needsUpdate = true;
-      if (this.terrainDetailTex) {
-        this.terrainDetailTex.anisotropy = aniso;
-        this.terrainDetailTex.needsUpdate = true;
+      const aniso =
+        quality === 'medium'
+          ? Math.min(maxAniso, 4)
+          : quality === 'ultra'
+            ? Math.min(maxAniso, 16)
+            : Math.min(maxAniso, 8);
+      if (quality === 'high' || quality === 'ultra') {
+        this.oceanMat.clearcoat = 0.92;
+        this.oceanMat.clearcoatRoughness = 0.14;
+        this.oceanMat.envMapIntensity = 1.25;
+        this.oceanMat.normalScale.set(0.55, 0.55);
+      } else {
+        this.oceanMat.clearcoat = 0.85;
+        this.oceanMat.clearcoatRoughness = 0.14;
+        this.oceanMat.envMapIntensity = 1.1;
+        this.oceanMat.normalScale.set(0.5, 0.5);
       }
+      this.applyTextureAnisotropy(aniso);
       this.shimmerGrid.visible = true;
     }
   }
@@ -4559,7 +4616,15 @@ export class OceanScene {
     continentGeo.setAttribute('color', new THREE.BufferAttribute(colorArr, 3));
     continentGeo.computeVertexNormals();
 
-    this.terrainDetailTex = createTerrainDetailTexture(256);
+    this.terrainDetailTex = createTerrainDetailTexture(512);
+    this.terrainDetailTex.anisotropy =
+      this.graphicsQuality === 'low'
+        ? 1
+        : this.graphicsQuality === 'medium'
+          ? Math.min(this.renderer.capabilities.getMaxAnisotropy() || 1, 4)
+          : this.graphicsQuality === 'ultra'
+            ? Math.min(this.renderer.capabilities.getMaxAnisotropy() || 1, 16)
+            : Math.min(this.renderer.capabilities.getMaxAnisotropy() || 1, 8);
     const continentMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       map: this.terrainDetailTex,
@@ -5044,13 +5109,17 @@ export class OceanScene {
     }
     root.add(windAuraGroup);
 
-    // Nameplate + HP bar sprite
+    // Nameplate + HP bar sprite (2x supersampled internal canvas for crisp CJK/title legibility)
     const hpBarCanvas = document.createElement('canvas');
-    hpBarCanvas.width = 320;
-    hpBarCanvas.height = 76;
+    hpBarCanvas.width = 640;
+    hpBarCanvas.height = 152;
     const hpBarCtx = hpBarCanvas.getContext('2d')!;
     const hpBarTex = new THREE.CanvasTexture(hpBarCanvas);
     hpBarTex.colorSpace = THREE.SRGBColorSpace;
+    hpBarTex.minFilter = THREE.LinearMipmapLinearFilter;
+    hpBarTex.magFilter = THREE.LinearFilter;
+    hpBarTex.generateMipmaps = true;
+    hpBarTex.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy() || 1, 8);
     const hpSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: hpBarTex, transparent: true, depthTest: false })
     );
@@ -8044,8 +8113,12 @@ export class OceanScene {
     activeTitleId: string | null = rig.lastActiveTitleId
   ): void {
     const ctx = rig.hpBarCtx;
-    const w = rig.hpBarCanvas.width;
-    const h = rig.hpBarCanvas.height;
+    const w = 320;
+    const h = 76;
+    const scaleX = rig.hpBarCanvas.width / w;
+    const scaleY = rig.hpBarCanvas.height / h;
+    ctx.save();
+    ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
     const isSerpent = rig.isSeaSerpent;
@@ -8097,6 +8170,10 @@ export class OceanScene {
 
     ctx.font = 'bold 20px "Noto Sans TC", system-ui, sans-serif';
     ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.82)';
+    ctx.shadowBlur = 3;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 1.5;
     ctx.fillStyle = isSerpent
       ? '#6ee7b7'
       : isBoss
@@ -8113,6 +8190,10 @@ export class OceanScene {
                   ? '#fef08a'
                   : '#f4f8fb';
     ctx.fillText(labelText, w * 0.5, 34, w - 34);
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
 
     // HP bar track
     const barX = 42;
@@ -8136,6 +8217,7 @@ export class OceanScene {
                 ? '#f59e0b'
                 : '#ef4444';
     ctx.fillRect(barX, 46, barW * clamped, 11);
+    ctx.restore();
 
     rig.hpBarTex.needsUpdate = true;
     rig.lastName = name;

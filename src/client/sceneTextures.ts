@@ -13,7 +13,8 @@ export interface SceneTexturePack {
   dispose: () => void;
 }
 
-const TEX_SIZE = 256;
+const TEX_SIZE = 512;
+const S = TEX_SIZE / 256;
 const TWO_PI = Math.PI * 2;
 
 function createRng(seed: number): () => number {
@@ -120,9 +121,9 @@ function buildWoodPlankTextures(anisotropy: number): {
   // Staggered vertical butt-joints (2 per plank row, offset across rows)
   const buttJoints: { row: number; x: number }[] = [];
   for (let r = 0; r < plankCount; r++) {
-    const baseOffset = ((r * 97) % TEX_SIZE) + (rng() - 0.5) * 14;
+    const baseOffset = ((r * 97 * S) % TEX_SIZE) + (rng() - 0.5) * 14 * S;
     const x1 = ((baseOffset % TEX_SIZE) + TEX_SIZE) % TEX_SIZE;
-    const x2 = (x1 + TEX_SIZE * 0.5 + (rng() - 0.5) * 20 + TEX_SIZE) % TEX_SIZE;
+    const x2 = (x1 + TEX_SIZE * 0.5 + (rng() - 0.5) * 20 * S + TEX_SIZE) % TEX_SIZE;
     buttJoints.push({ row: r, x: x1 }, { row: r, x: x2 });
   }
 
@@ -133,9 +134,12 @@ function buildWoodPlankTextures(anisotropy: number): {
 
   const plankRgb = plankPalette.map(hexToRgb);
 
+  const endWeatherDist = 14 * S;
+
   for (let y = 0; y < TEX_SIZE; y++) {
     const row = Math.floor(y / plankH);
     const localY = y - row * plankH;
+    const localYRef = localY / S;
     const vNorm = localY / plankH; // 0..1 within plank
     // Subtle convex plank crown so plank edges bevel slightly toward caulked seams
     const crown = Math.sin(vNorm * Math.PI);
@@ -150,11 +154,11 @@ function buildWoodPlankTextures(anisotropy: number): {
       const wave =
         Math.sin(TWO_PI * (u * freq) + phase + vNorm * 1.4) * 1.9 +
         Math.cos(TWO_PI * (u * (freq + 2)) - phase * 0.7) * 0.9;
-      const grainCoord = localY * 0.95 + wave + offset;
+      const grainCoord = localYRef * 0.95 + wave + offset;
       const fineGrain =
         Math.sin(grainCoord * 1.55 + Math.sin(TWO_PI * u * 3 + phase) * 1.1) * 0.55 +
         Math.sin(grainCoord * 3.8 + TWO_PI * u * 5) * 0.28 +
-        Math.cos(TWO_PI * u * 11 + localY * 0.6) * 0.17;
+        Math.cos(TWO_PI * u * 11 + localYRef * 0.6) * 0.17;
 
       // Fine deterministic fiber speckle (periodic in x via sin/cos)
       const fiber = Math.sin(TWO_PI * (u * 29 + vNorm * 3.7) + row * 2.1) * 0.35;
@@ -165,8 +169,8 @@ function buildWoodPlankTextures(anisotropy: number): {
         if (j.row !== row) continue;
         let dx = Math.abs(x - j.x);
         if (dx > TEX_SIZE * 0.5) dx = TEX_SIZE - dx;
-        if (dx < 14) {
-          endWeather -= (1 - dx / 14) * 10;
+        if (dx < endWeatherDist) {
+          endWeather -= (1 - dx / endWeatherDist) * 10;
         }
       }
 
@@ -193,9 +197,9 @@ function buildWoodPlankTextures(anisotropy: number): {
   for (let r = 0; r < plankCount; r++) {
     const yBase = r * plankH;
     for (let s = 0; s < 7; s++) {
-      const sy = yBase + 3 + rng() * (plankH - 6);
+      const sy = yBase + 3 * S + rng() * (plankH - 6 * S);
       const sx = rng() * TEX_SIZE;
-      const len = 24 + rng() * 58;
+      const len = (24 + rng() * 58) * S;
       const isLight = rng() > 0.55;
       const colorAlpha = 0.08 + rng() * 0.1;
       const colorStr = isLight
@@ -203,18 +207,18 @@ function buildWoodPlankTextures(anisotropy: number): {
         : `rgba(110, 68, 32, ${colorAlpha})`;
       const bumpStr = isLight ? 'rgba(205, 205, 205, 0.18)' : 'rgba(95, 95, 95, 0.2)';
 
-      const dy = (rng() - 0.5) * 1.4;
+      const dy = (rng() - 0.5) * 1.4 * S;
       for (const ox of [0, -TEX_SIZE, TEX_SIZE]) {
         if (sx + ox > TEX_SIZE || sx + len + ox < 0) continue;
         cCtx.strokeStyle = colorStr;
-        cCtx.lineWidth = 0.9;
+        cCtx.lineWidth = 0.9 * S;
         cCtx.beginPath();
         cCtx.moveTo(sx + ox, sy);
         cCtx.lineTo(sx + len + ox, sy + dy);
         cCtx.stroke();
 
         bCtx.strokeStyle = bumpStr;
-        bCtx.lineWidth = 0.9;
+        bCtx.lineWidth = 0.9 * S;
         bCtx.beginPath();
         bCtx.moveTo(sx + ox, sy);
         bCtx.lineTo(sx + len + ox, sy + dy);
@@ -227,67 +231,67 @@ function buildWoodPlankTextures(anisotropy: number): {
   for (let r = 0; r < plankCount; r++) {
     const ySeam = r * plankH;
     // Lower edge highlight on plank above seam
-    const yAbove = (ySeam - 1.5 + TEX_SIZE) % TEX_SIZE;
+    const yAbove = (ySeam - 1.5 * S + TEX_SIZE) % TEX_SIZE;
     cCtx.fillStyle = 'rgba(72, 46, 22, 0.35)';
-    cCtx.fillRect(0, yAbove, TEX_SIZE, 1.2);
+    cCtx.fillRect(0, yAbove, TEX_SIZE, 1.2 * S);
     // Upper bevel catchlight on plank below seam
     cCtx.fillStyle = 'rgba(235, 198, 152, 0.22)';
-    cCtx.fillRect(0, ySeam + 1.5, TEX_SIZE, 1.1);
+    cCtx.fillRect(0, ySeam + 1.5 * S, TEX_SIZE, 1.1 * S);
 
-    // Caulked seam line (wrapped at y=0 / y=256)
+    // Caulked seam line (wrapped at y=0 / y=TEX_SIZE)
     for (const oy of [ySeam, ySeam === 0 ? TEX_SIZE : -999]) {
       if (oy < -10) continue;
       cCtx.fillStyle = '#3d2513';
-      cCtx.fillRect(0, oy - 1, TEX_SIZE, 2);
+      cCtx.fillRect(0, oy - 1 * S, TEX_SIZE, 2 * S);
 
       bCtx.fillStyle = 'rgb(28, 28, 28)';
-      bCtx.fillRect(0, oy - 1, TEX_SIZE, 2);
+      bCtx.fillRect(0, oy - 1 * S, TEX_SIZE, 2 * S);
       bCtx.fillStyle = 'rgb(186, 186, 186)';
-      bCtx.fillRect(0, (oy + 1.5) % TEX_SIZE, TEX_SIZE, 1);
+      bCtx.fillRect(0, (oy + 1.5 * S) % TEX_SIZE, TEX_SIZE, 1 * S);
     }
   }
 
   // Vertical plank butt-joints & paired iron treenail/nail dots
   for (const j of buttJoints) {
     const yTop = j.row * plankH;
-    drawWrapped(j.x, yTop + plankH * 0.5, 14, (wx) => {
+    drawWrapped(j.x, yTop + plankH * 0.5, 14 * S, (wx) => {
       // Butt-joint caulk seam
       cCtx.fillStyle = '#3b2412';
-      cCtx.fillRect(wx - 0.8, yTop + 1, 1.6, plankH - 2);
+      cCtx.fillRect(wx - 0.8 * S, yTop + 1 * S, 1.6 * S, plankH - 2 * S);
       bCtx.fillStyle = 'rgb(36, 36, 36)';
-      bCtx.fillRect(wx - 0.9, yTop + 1, 1.8, plankH - 2);
+      bCtx.fillRect(wx - 0.9 * S, yTop + 1 * S, 1.8 * S, plankH - 2 * S);
 
       // Two pairs of treenails flanking the butt-joint
       const nailOffsets: [number, number][] = [
-        [-5.5, yTop + 8.5],
-        [-5.5, yTop + plankH - 8.5],
-        [5.5, yTop + 8.5],
-        [5.5, yTop + plankH - 8.5],
+        [-5.5 * S, yTop + 8.5 * S],
+        [-5.5 * S, yTop + plankH - 8.5 * S],
+        [5.5 * S, yTop + 8.5 * S],
+        [5.5 * S, yTop + plankH - 8.5 * S],
       ];
       for (const [dx, ny] of nailOffsets) {
         const nx = wx + dx;
         // Subtle dark iron/wood halo
         cCtx.fillStyle = 'rgba(56, 35, 18, 0.45)';
         cCtx.beginPath();
-        cCtx.arc(nx, ny, 2.1, 0, TWO_PI);
+        cCtx.arc(nx, ny, 2.1 * S, 0, TWO_PI);
         cCtx.fill();
 
         // Iron treenail head
         cCtx.fillStyle = '#3a342f';
         cCtx.beginPath();
-        cCtx.arc(nx, ny, 1.45, 0, TWO_PI);
+        cCtx.arc(nx, ny, 1.45 * S, 0, TWO_PI);
         cCtx.fill();
 
         // Tiny weathered glint on upper-left of nail
         cCtx.fillStyle = 'rgba(145, 134, 122, 0.55)';
         cCtx.beginPath();
-        cCtx.arc(nx - 0.4, ny - 0.4, 0.55, 0, TWO_PI);
+        cCtx.arc(nx - 0.4 * S, ny - 0.4 * S, 0.55 * S, 0, TWO_PI);
         cCtx.fill();
 
         // Recessed nail pit in bump map
         bCtx.fillStyle = 'rgb(52, 52, 52)';
         bCtx.beginPath();
-        bCtx.arc(nx, ny, 1.7, 0, TWO_PI);
+        bCtx.arc(nx, ny, 1.7 * S, 0, TWO_PI);
         bCtx.fill();
       }
     });
@@ -296,17 +300,17 @@ function buildWoodPlankTextures(anisotropy: number): {
   // Mid-plank frame treenail pairs so long runs also have authentic hull fastening
   for (let r = 0; r < plankCount; r++) {
     const yTop = r * plankH;
-    const midX = ((r * 97 + 64) % TEX_SIZE + TEX_SIZE) % TEX_SIZE;
-    for (const ny of [yTop + 9, yTop + plankH - 9]) {
-      drawWrapped(midX, ny, 6, (wx, wy) => {
+    const midX = ((r * 97 * S + 64 * S) % TEX_SIZE + TEX_SIZE) % TEX_SIZE;
+    for (const ny of [yTop + 9 * S, yTop + plankH - 9 * S]) {
+      drawWrapped(midX, ny, 6 * S, (wx, wy) => {
         cCtx.fillStyle = '#403832';
         cCtx.beginPath();
-        cCtx.arc(wx, wy, 1.3, 0, TWO_PI);
+        cCtx.arc(wx, wy, 1.3 * S, 0, TWO_PI);
         cCtx.fill();
 
         bCtx.fillStyle = 'rgb(58, 58, 58)';
         bCtx.beginPath();
-        bCtx.arc(wx, wy, 1.5, 0, TWO_PI);
+        bCtx.arc(wx, wy, 1.5 * S, 0, TWO_PI);
         bCtx.fill();
       });
     }
@@ -342,7 +346,7 @@ function buildIronPlateTextures(anisotropy: number): {
     for (let col = 0; col < grid; col++) {
       const x = col * cell;
       const y = row * cell;
-      const inset = 1.5;
+      const inset = 1.5 * S;
       const px = x + inset;
       const py = y + inset;
       const pw = cell - inset * 2;
@@ -372,67 +376,67 @@ function buildIronPlateTextures(anisotropy: number): {
 
       // Subtle horizontal brushed-steel micro-scratches within plate
       for (let s = 0; s < 14; s++) {
-        const sx = px + 3 + rng() * (pw - 18);
-        const sy = py + 4 + rng() * (ph - 8);
-        const slen = 8 + rng() * 18;
+        const sx = px + 3 * S + rng() * (pw - 18 * S);
+        const sy = py + 4 * S + rng() * (ph - 8 * S);
+        const slen = (8 + rng() * 18) * S;
         const bright = rng() > 0.45;
         cCtx.strokeStyle = bright ? 'rgba(215, 226, 238, 0.12)' : 'rgba(35, 42, 50, 0.16)';
-        cCtx.lineWidth = 0.8;
+        cCtx.lineWidth = 0.8 * S;
         cCtx.beginPath();
         cCtx.moveTo(sx, sy);
-        cCtx.lineTo(Math.min(px + pw - 3, sx + slen), sy);
+        cCtx.lineTo(Math.min(px + pw - 3 * S, sx + slen), sy);
         cCtx.stroke();
 
         bCtx.strokeStyle = bright ? 'rgba(182, 182, 182, 0.18)' : 'rgba(112, 112, 112, 0.18)';
-        bCtx.lineWidth = 0.8;
+        bCtx.lineWidth = 0.8 * S;
         bCtx.beginPath();
         bCtx.moveTo(sx, sy);
-        bCtx.lineTo(Math.min(px + pw - 3, sx + slen), sy);
+        bCtx.lineTo(Math.min(px + pw - 3 * S, sx + slen), sy);
         bCtx.stroke();
       }
 
       // Bronze-trimmed outer frame inset & beveled steel edges
       cCtx.strokeStyle = 'rgba(176, 138, 76, 0.72)';
-      cCtx.lineWidth = 1.4;
-      cCtx.strokeRect(px + 1.2, py + 1.2, pw - 2.4, ph - 2.4);
+      cCtx.lineWidth = 1.4 * S;
+      cCtx.strokeRect(px + 1.2 * S, py + 1.2 * S, pw - 2.4 * S, ph - 2.4 * S);
 
       // Crisp top/left specular chamfer highlight
       cCtx.strokeStyle = 'rgba(220, 228, 238, 0.65)';
-      cCtx.lineWidth = 1.2;
+      cCtx.lineWidth = 1.2 * S;
       cCtx.beginPath();
-      cCtx.moveTo(px + 2.5, py + ph - 2.5);
-      cCtx.lineTo(px + 2.5, py + 2.5);
-      cCtx.lineTo(px + pw - 2.5, py + 2.5);
+      cCtx.moveTo(px + 2.5 * S, py + ph - 2.5 * S);
+      cCtx.lineTo(px + 2.5 * S, py + 2.5 * S);
+      cCtx.lineTo(px + pw - 2.5 * S, py + 2.5 * S);
       cCtx.stroke();
 
       // Bottom/right shadow bevel
       cCtx.strokeStyle = 'rgba(28, 33, 38, 0.75)';
-      cCtx.lineWidth = 1.5;
+      cCtx.lineWidth = 1.5 * S;
       cCtx.beginPath();
-      cCtx.moveTo(px + pw - 2, py + 2.5);
-      cCtx.lineTo(px + pw - 2, py + ph - 2);
-      cCtx.lineTo(px + 2.5, py + ph - 2);
+      cCtx.moveTo(px + pw - 2 * S, py + 2.5 * S);
+      cCtx.lineTo(px + pw - 2 * S, py + ph - 2 * S);
+      cCtx.lineTo(px + 2.5 * S, py + ph - 2 * S);
       cCtx.stroke();
 
       // Matching bump chamfer bevel
       bCtx.strokeStyle = 'rgb(198, 198, 198)';
-      bCtx.lineWidth = 2;
+      bCtx.lineWidth = 2 * S;
       bCtx.beginPath();
-      bCtx.moveTo(px + 2, py + ph - 2);
-      bCtx.lineTo(px + 2, py + 2);
-      bCtx.lineTo(px + pw - 2, py + 2);
+      bCtx.moveTo(px + 2 * S, py + ph - 2 * S);
+      bCtx.lineTo(px + 2 * S, py + 2 * S);
+      bCtx.lineTo(px + pw - 2 * S, py + 2 * S);
       bCtx.stroke();
 
       bCtx.strokeStyle = 'rgb(96, 96, 96)';
-      bCtx.lineWidth = 2;
+      bCtx.lineWidth = 2 * S;
       bCtx.beginPath();
-      bCtx.moveTo(px + pw - 1.5, py + 2);
-      bCtx.lineTo(px + pw - 1.5, py + ph - 1.5);
-      bCtx.lineTo(px + 2, py + ph - 1.5);
+      bCtx.moveTo(px + pw - 1.5 * S, py + 2 * S);
+      bCtx.lineTo(px + pw - 1.5 * S, py + ph - 1.5 * S);
+      bCtx.lineTo(px + 2 * S, py + ph - 1.5 * S);
       bCtx.stroke();
 
       // Corner rivet studs (bronze-capped steel rivets)
-      const rivetInset = 7.5;
+      const rivetInset = 7.5 * S;
       const rivetCoords: [number, number][] = [
         [px + rivetInset, py + rivetInset],
         [px + pw - rivetInset, py + rivetInset],
@@ -444,32 +448,46 @@ function buildIronPlateTextures(anisotropy: number): {
         // Recessed shadow collar
         cCtx.fillStyle = 'rgba(22, 26, 30, 0.72)';
         cCtx.beginPath();
-        cCtx.arc(rx + 0.5, ry + 0.6, 3.3, 0, TWO_PI);
+        cCtx.arc(rx + 0.5 * S, ry + 0.6 * S, 3.3 * S, 0, TWO_PI);
         cCtx.fill();
 
         // Domed bronze/steel rivet head
-        const rGrad = cCtx.createRadialGradient(rx - 0.9, ry - 0.9, 0.4, rx, ry, 2.8);
+        const rGrad = cCtx.createRadialGradient(
+          rx - 0.9 * S,
+          ry - 0.9 * S,
+          0.4 * S,
+          rx,
+          ry,
+          2.8 * S
+        );
         rGrad.addColorStop(0, '#f0d8a8');
         rGrad.addColorStop(0.5, '#b89252');
         rGrad.addColorStop(1, '#584426');
         cCtx.fillStyle = rGrad;
         cCtx.beginPath();
-        cCtx.arc(rx, ry, 2.7, 0, TWO_PI);
+        cCtx.arc(rx, ry, 2.7 * S, 0, TWO_PI);
         cCtx.fill();
 
         // Bump map raised hemispherical rivet
         bCtx.fillStyle = 'rgb(92, 92, 92)';
         bCtx.beginPath();
-        bCtx.arc(rx, ry, 3.4, 0, TWO_PI);
+        bCtx.arc(rx, ry, 3.4 * S, 0, TWO_PI);
         bCtx.fill();
 
-        const bRivetGrad = bCtx.createRadialGradient(rx - 0.5, ry - 0.5, 0.3, rx, ry, 2.8);
+        const bRivetGrad = bCtx.createRadialGradient(
+          rx - 0.5 * S,
+          ry - 0.5 * S,
+          0.3 * S,
+          rx,
+          ry,
+          2.8 * S
+        );
         bRivetGrad.addColorStop(0, 'rgb(252, 252, 252)');
         bRivetGrad.addColorStop(0.65, 'rgb(214, 214, 214)');
         bRivetGrad.addColorStop(1, 'rgb(142, 142, 142)');
         bCtx.fillStyle = bRivetGrad;
         bCtx.beginPath();
-        bCtx.arc(rx, ry, 2.75, 0, TWO_PI);
+        bCtx.arc(rx, ry, 2.75 * S, 0, TWO_PI);
         bCtx.fill();
       }
     }
@@ -521,37 +539,38 @@ function buildJunkSailTexture(anisotropy: number): THREE.CanvasTexture {
   ctx.putImageData(img, 0, 0);
 
   // Subtle weathered edge shading
-  const edgeTop = ctx.createLinearGradient(0, 0, 0, 22);
+  const edgeSpan = 22 * S;
+  const edgeTop = ctx.createLinearGradient(0, 0, 0, edgeSpan);
   edgeTop.addColorStop(0, 'rgba(130, 102, 64, 0.16)');
   edgeTop.addColorStop(1, 'rgba(130, 102, 64, 0)');
   ctx.fillStyle = edgeTop;
-  ctx.fillRect(0, 0, TEX_SIZE, 22);
+  ctx.fillRect(0, 0, TEX_SIZE, edgeSpan);
 
-  const edgeBot = ctx.createLinearGradient(0, TEX_SIZE - 22, 0, TEX_SIZE);
+  const edgeBot = ctx.createLinearGradient(0, TEX_SIZE - edgeSpan, 0, TEX_SIZE);
   edgeBot.addColorStop(0, 'rgba(130, 102, 64, 0)');
   edgeBot.addColorStop(1, 'rgba(130, 102, 64, 0.16)');
   ctx.fillStyle = edgeBot;
-  ctx.fillRect(0, TEX_SIZE - 22, TEX_SIZE, 22);
+  ctx.fillRect(0, TEX_SIZE - edgeSpan, TEX_SIZE, edgeSpan);
 
-  // Vertical stitched cloth panel seams (4 panels, wraps at x=0 / x=256)
+  // Vertical stitched cloth panel seams (4 panels, wraps at x=0 / x=TEX_SIZE)
   for (let p = 0; p < panelCount; p++) {
     const sx = p * panelWidth;
     for (const wx of sx === 0 ? [0, TEX_SIZE] : [sx]) {
       // Overlap shadow & fold
       ctx.fillStyle = 'rgba(136, 106, 66, 0.18)';
-      ctx.fillRect(wx - 2.5, 0, 5, TEX_SIZE);
+      ctx.fillRect(wx - 2.5 * S, 0, 5 * S, TEX_SIZE);
       ctx.fillStyle = 'rgba(255, 250, 238, 0.25)';
-      ctx.fillRect(wx + 0.5, 0, 1.4, TEX_SIZE);
+      ctx.fillRect(wx + 0.5 * S, 0, 1.4 * S, TEX_SIZE);
 
       // Twin rows of fine seam stitches
       ctx.strokeStyle = 'rgba(116, 86, 48, 0.48)';
-      ctx.lineWidth = 0.9;
-      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 0.9 * S;
+      ctx.setLineDash([3 * S, 3 * S]);
       ctx.beginPath();
-      ctx.moveTo(wx - 1.4, 0);
-      ctx.lineTo(wx - 1.4, TEX_SIZE);
-      ctx.moveTo(wx + 1.4, 0);
-      ctx.lineTo(wx + 1.4, TEX_SIZE);
+      ctx.moveTo(wx - 1.4 * S, 0);
+      ctx.lineTo(wx - 1.4 * S, TEX_SIZE);
+      ctx.moveTo(wx + 1.4 * S, 0);
+      ctx.lineTo(wx + 1.4 * S, TEX_SIZE);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -560,14 +579,14 @@ function buildJunkSailTexture(anisotropy: number): THREE.CanvasTexture {
   // 6 crisp horizontal bamboo batten ribs with node rings & lashing ties
   for (let b = 0; b < battenCount; b++) {
     const by = (b + 0.5) * battenSpacing;
-    const ribHalf = 3.1;
+    const ribHalf = 3.1 * S;
 
     // Contact shadow cast onto sailcloth below the bamboo batten
-    const shadowGrad = ctx.createLinearGradient(0, by + ribHalf, 0, by + ribHalf + 6);
+    const shadowGrad = ctx.createLinearGradient(0, by + ribHalf, 0, by + ribHalf + 6 * S);
     shadowGrad.addColorStop(0, 'rgba(84, 58, 28, 0.28)');
     shadowGrad.addColorStop(1, 'rgba(84, 58, 28, 0)');
     ctx.fillStyle = shadowGrad;
-    ctx.fillRect(0, by + ribHalf, TEX_SIZE, 6);
+    ctx.fillRect(0, by + ribHalf, TEX_SIZE, 6 * S);
 
     // Cylindrical bamboo rib gradient
     const bambooGrad = ctx.createLinearGradient(0, by - ribHalf, 0, by + ribHalf);
@@ -580,37 +599,37 @@ function buildJunkSailTexture(anisotropy: number): THREE.CanvasTexture {
 
     // Crisp bamboo top edge catchlight
     ctx.fillStyle = 'rgba(248, 226, 178, 0.55)';
-    ctx.fillRect(0, by - ribHalf, TEX_SIZE, 1);
+    ctx.fillRect(0, by - ribHalf, TEX_SIZE, 1 * S);
 
     // Bamboo node rings staggered per batten
     for (let n = 0; n < 4; n++) {
-      const nx = ((n * 64 + b * 29 + 18) % TEX_SIZE + TEX_SIZE) % TEX_SIZE;
-      drawWrapped(nx, by, 4, (wx, wy) => {
+      const nx = ((n * 64 * S + b * 29 * S + 18 * S) % TEX_SIZE + TEX_SIZE) % TEX_SIZE;
+      drawWrapped(nx, by, 4 * S, (wx, wy) => {
         ctx.fillStyle = '#573915';
-        ctx.fillRect(wx - 0.8, wy - ribHalf, 1.6, ribHalf * 2);
+        ctx.fillRect(wx - 0.8 * S, wy - ribHalf, 1.6 * S, ribHalf * 2);
         ctx.fillStyle = 'rgba(232, 198, 138, 0.55)';
-        ctx.fillRect(wx + 0.8, wy - ribHalf, 1, ribHalf * 2);
+        ctx.fillRect(wx + 0.8 * S, wy - ribHalf, 1 * S, ribHalf * 2);
       });
     }
 
     // Crossed hemp lashing ties binding bamboo battens at each panel seam
     for (let p = 0; p < panelCount; p++) {
       const lx = p * panelWidth;
-      drawWrapped(lx, by, 8, (wx, wy) => {
+      drawWrapped(lx, by, 8 * S, (wx, wy) => {
         ctx.strokeStyle = '#3f2a14';
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.4 * S;
         ctx.beginPath();
-        ctx.moveTo(wx - 3.2, wy - ribHalf - 1.2);
-        ctx.lineTo(wx + 3.2, wy + ribHalf + 1.2);
-        ctx.moveTo(wx + 3.2, wy - ribHalf - 1.2);
-        ctx.lineTo(wx - 3.2, wy + ribHalf + 1.2);
+        ctx.moveTo(wx - 3.2 * S, wy - ribHalf - 1.2 * S);
+        ctx.lineTo(wx + 3.2 * S, wy + ribHalf + 1.2 * S);
+        ctx.moveTo(wx + 3.2 * S, wy - ribHalf - 1.2 * S);
+        ctx.lineTo(wx - 3.2 * S, wy + ribHalf + 1.2 * S);
         ctx.stroke();
 
         ctx.strokeStyle = 'rgba(186, 146, 92, 0.55)';
-        ctx.lineWidth = 0.7;
+        ctx.lineWidth = 0.7 * S;
         ctx.beginPath();
-        ctx.moveTo(wx - 2.6, wy - ribHalf - 0.8);
-        ctx.lineTo(wx + 2.6, wy + ribHalf + 0.8);
+        ctx.moveTo(wx - 2.6 * S, wy - ribHalf - 0.8 * S);
+        ctx.lineTo(wx + 2.6 * S, wy + ribHalf + 0.8 * S);
         ctx.stroke();
       });
     }
@@ -658,19 +677,19 @@ function buildCanvasSailTexture(anisotropy: number): THREE.CanvasTexture {
     for (const wx of sx === 0 ? [0, TEX_SIZE] : [sx]) {
       // Stitched overlap band
       ctx.fillStyle = 'rgba(168, 148, 114, 0.16)';
-      ctx.fillRect(wx - 2.5, 0, 5, TEX_SIZE);
+      ctx.fillRect(wx - 2.5 * S, 0, 5 * S, TEX_SIZE);
       ctx.fillStyle = 'rgba(255, 253, 246, 0.35)';
-      ctx.fillRect(wx + 0.6, 0, 1.4, TEX_SIZE);
+      ctx.fillRect(wx + 0.6 * S, 0, 1.4 * S, TEX_SIZE);
 
       // Fine double stitch lines
       ctx.strokeStyle = 'rgba(138, 118, 84, 0.42)';
-      ctx.lineWidth = 0.85;
-      ctx.setLineDash([2.5, 2.5]);
+      ctx.lineWidth = 0.85 * S;
+      ctx.setLineDash([2.5 * S, 2.5 * S]);
       ctx.beginPath();
-      ctx.moveTo(wx - 1.5, 0);
-      ctx.lineTo(wx - 1.5, TEX_SIZE);
-      ctx.moveTo(wx + 1.5, 0);
-      ctx.lineTo(wx + 1.5, TEX_SIZE);
+      ctx.moveTo(wx - 1.5 * S, 0);
+      ctx.lineTo(wx - 1.5 * S, TEX_SIZE);
+      ctx.moveTo(wx + 1.5 * S, 0);
+      ctx.lineTo(wx + 1.5 * S, TEX_SIZE);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -679,10 +698,10 @@ function buildCanvasSailTexture(anisotropy: number): THREE.CanvasTexture {
   // Horizontal reef-band reinforcement strips
   for (const ry of [TEX_SIZE * 0.33, TEX_SIZE * 0.68]) {
     ctx.fillStyle = 'rgba(168, 148, 114, 0.11)';
-    ctx.fillRect(0, ry - 2.5, TEX_SIZE, 5);
+    ctx.fillRect(0, ry - 2.5 * S, TEX_SIZE, 5 * S);
     ctx.strokeStyle = 'rgba(132, 112, 80, 0.3)';
-    ctx.lineWidth = 0.8;
-    ctx.setLineDash([3, 4]);
+    ctx.lineWidth = 0.8 * S;
+    ctx.setLineDash([3 * S, 4 * S]);
     ctx.beginPath();
     ctx.moveTo(0, ry);
     ctx.lineTo(TEX_SIZE, ry);
@@ -694,13 +713,13 @@ function buildCanvasSailTexture(anisotropy: number): THREE.CanvasTexture {
       const ex = (p + 0.5) * panelW;
       ctx.fillStyle = 'rgba(128, 106, 74, 0.42)';
       ctx.beginPath();
-      ctx.arc(ex, ry, 1.4, 0, TWO_PI);
+      ctx.arc(ex, ry, 1.4 * S, 0, TWO_PI);
       ctx.fill();
     }
   }
 
   // Subtle wind-weathered salt/sun edge shading around perimeter
-  const borderWidth = 28;
+  const borderWidth = 28 * S;
   const topGrad = ctx.createLinearGradient(0, 0, 0, borderWidth);
   topGrad.addColorStop(0, 'rgba(156, 134, 98, 0.18)');
   topGrad.addColorStop(1, 'rgba(156, 134, 98, 0)');
@@ -740,12 +759,12 @@ function buildShoreFoamTexture(anisotropy: number): THREE.CanvasTexture {
   const ribbonCenters = [0.18, 0.48, 0.78];
   for (let r = 0; r < ribbonCenters.length; r++) {
     const baseY = ribbonCenters[r] * TEX_SIZE;
-    const amp1 = 8 + r * 2.5;
-    const amp2 = 4.5;
+    const amp1 = (8 + r * 2.5) * S;
+    const amp2 = 4.5 * S;
     const phase = r * 2.1;
 
     for (const widthScale of [1, 0.55]) {
-      const bandThickness = (18 + r * 3) * widthScale;
+      const bandThickness = (18 + r * 3) * widthScale * S;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.strokeStyle =
@@ -754,8 +773,8 @@ function buildShoreFoamTexture(anisotropy: number): THREE.CanvasTexture {
 
       for (const oy of [-TEX_SIZE, 0, TEX_SIZE]) {
         ctx.beginPath();
-        for (let i = 0; i <= 64; i++) {
-          const u = i / 64;
+        for (let i = 0; i <= 96; i++) {
+          const u = i / 96;
           const x = u * TEX_SIZE;
           const y =
             baseY +
@@ -777,11 +796,11 @@ function buildShoreFoamTexture(anisotropy: number): THREE.CanvasTexture {
     const jitterY = (rng() - 0.5) * 0.24;
     const cx = u * TEX_SIZE;
     const cy = (((band + jitterY) % 1) + 1) % 1 * TEX_SIZE;
-    const rad = 7 + rng() * 16;
+    const rad = (7 + rng() * 16) * S;
     const alpha = 0.16 + rng() * 0.28;
     const isAqua = rng() > 0.65;
 
-    drawWrapped(cx, cy, rad + 2, (wx, wy) => {
+    drawWrapped(cx, cy, rad + 2 * S, (wx, wy) => {
       const grad = ctx.createRadialGradient(wx, wy, 0, wx, wy, rad);
       grad.addColorStop(
         0,
@@ -805,13 +824,13 @@ function buildShoreFoamTexture(anisotropy: number): THREE.CanvasTexture {
     const band = ribbonCenters[Math.floor(rng() * ribbonCenters.length)];
     const cx = u * TEX_SIZE;
     const cy = (((band + (rng() - 0.5) * 0.34) % 1) + 1) % 1 * TEX_SIZE;
-    const rad = 3.2 + rng() * 8.5;
+    const rad = (3.2 + rng() * 8.5) * S;
     const alpha = 0.25 + rng() * 0.42;
     const strokeColor =
       rng() > 0.3 ? `rgba(255, 255, 255, ${alpha})` : `rgba(208, 246, 255, ${alpha})`;
-    const lineWidth = 0.8 + rng() * 1.1;
+    const lineWidth = (0.8 + rng() * 1.1) * S;
 
-    drawWrapped(cx, cy, rad + 3, (wx, wy) => {
+    drawWrapped(cx, cy, rad + 3 * S, (wx, wy) => {
       ctx.strokeStyle = strokeColor;
       ctx.lineWidth = lineWidth;
       ctx.beginPath();
@@ -826,10 +845,10 @@ function buildShoreFoamTexture(anisotropy: number): THREE.CanvasTexture {
     const band = ribbonCenters[Math.floor(rng() * ribbonCenters.length)];
     const cx = u * TEX_SIZE;
     const cy = (((band + (rng() - 0.5) * 0.28) % 1) + 1) % 1 * TEX_SIZE;
-    const rad = 1.1 + rng() * 2.8;
+    const rad = (1.1 + rng() * 2.8) * S;
     const alpha = 0.42 + rng() * 0.5;
 
-    drawWrapped(cx, cy, rad + 2, (wx, wy) => {
+    drawWrapped(cx, cy, rad + 2 * S, (wx, wy) => {
       const g = ctx.createRadialGradient(wx, wy, 0, wx, wy, rad);
       g.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
       g.addColorStop(0.65, `rgba(245, 253, 255, ${alpha * 0.7})`);
@@ -845,10 +864,10 @@ function buildShoreFoamTexture(anisotropy: number): THREE.CanvasTexture {
 }
 
 /**
- * 6. 128x128 smooth radial candlelight / sun / moon halo glow texture.
+ * 6. 256x256 smooth radial candlelight / sun / moon halo glow texture.
  */
 function buildSoftGlowTexture(anisotropy: number): THREE.CanvasTexture {
-  const size = 128;
+  const size = 128 * S;
   const half = size * 0.5;
   const { canvas, ctx } = createCanvas(size);
   ctx.clearRect(0, 0, size, size);
@@ -866,15 +885,15 @@ function buildSoftGlowTexture(anisotropy: number): THREE.CanvasTexture {
 }
 
 /**
- * 7. 128x128 soft multi-lobed cloud / cannon-smoke / water-spray puff alpha mask.
+ * 7. 256x256 soft multi-lobed cloud / cannon-smoke / water-spray puff alpha mask.
  */
 function buildSoftPuffTexture(anisotropy: number): THREE.CanvasTexture {
-  const size = 128;
+  const size = 128 * S;
   const half = size * 0.5;
   const { canvas, ctx } = createCanvas(size);
   ctx.clearRect(0, 0, size, size);
 
-  // Soft overlapping radial lobes near center, strictly bounded inside the 128x128 canvas
+  // Soft overlapping radial lobes near center, strictly bounded inside the 256x256 canvas
   const lobes: readonly [number, number, number, number][] = [
     [0, 0, 54, 0.72],
     [0, -17, 36, 0.46],
@@ -889,16 +908,17 @@ function buildSoftPuffTexture(anisotropy: number): THREE.CanvasTexture {
   ];
 
   for (const [dx, dy, rad, peakAlpha] of lobes) {
-    const cx = half + dx;
-    const cy = half + dy;
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    const cx = half + dx * S;
+    const cy = half + dy * S;
+    const scaledRad = rad * S;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, scaledRad);
     g.addColorStop(0.0, `rgba(255, 255, 255, ${peakAlpha})`);
     g.addColorStop(0.5, `rgba(255, 255, 255, ${(peakAlpha * 0.48).toFixed(3)})`);
     g.addColorStop(0.82, `rgba(255, 255, 255, ${(peakAlpha * 0.12).toFixed(3)})`);
     g.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(cx, cy, rad, 0, TWO_PI);
+    ctx.arc(cx, cy, scaledRad, 0, TWO_PI);
     ctx.fill();
   }
 
@@ -906,7 +926,7 @@ function buildSoftPuffTexture(anisotropy: number): THREE.CanvasTexture {
 }
 
 export function createSceneTextures(maxAnisotropy = 4): SceneTexturePack {
-  const anisotropy = Math.max(1, Math.min(maxAnisotropy, 8));
+  const anisotropy = Math.max(1, Math.min(maxAnisotropy, 16));
 
   const wood = buildWoodPlankTextures(anisotropy);
   const iron = buildIronPlateTextures(anisotropy);
