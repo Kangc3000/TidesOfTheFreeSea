@@ -1582,6 +1582,181 @@ export class NavalAudio {
     });
   }
 
+  public playSupplySplash(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const noiseBuf = this.ensureNoiseBuffer();
+
+    // 1. Gentle ocean splash (bandpass filtered noise burst)
+    if (noiseBuf) {
+      const splash = this.ctx.createBufferSource();
+      splash.buffer = noiseBuf;
+
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(860 + Math.random() * 140, t);
+      bp.frequency.exponentialRampToValueAtTime(380, t + 0.25);
+      bp.Q.value = 1.15;
+
+      const sGain = this.ctx.createGain();
+      sGain.gain.setValueAtTime(0.001, t);
+      sGain.gain.linearRampToValueAtTime(0.14, t + 0.025);
+      sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+
+      splash.connect(bp);
+      bp.connect(sGain);
+      sGain.connect(this.masterGain);
+      splash.start(t);
+      splash.stop(t + 0.28);
+    }
+
+    // 2. Bright two-note pentatonic water-drop chime (523Hz -> 659Hz)
+    const dropNotes = [
+      { freq: 523, offset: 0.045, dur: 0.22, peak: 0.135 },
+      { freq: 659, offset: 0.135, dur: 0.28, peak: 0.145 },
+    ];
+    dropNotes.forEach(({ freq, offset, dur, peak }) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + offset;
+
+      const dropOsc = this.ctx.createOscillator();
+      dropOsc.type = 'sine';
+      dropOsc.frequency.setValueAtTime(freq * 0.94, start);
+      dropOsc.frequency.exponentialRampToValueAtTime(freq, start + 0.022);
+
+      const shimmerOsc = this.ctx.createOscillator();
+      shimmerOsc.type = 'triangle';
+      shimmerOsc.frequency.value = freq * 2;
+
+      const dGain = this.ctx.createGain();
+      dGain.gain.setValueAtTime(0.001, start);
+      dGain.gain.linearRampToValueAtTime(peak, start + 0.01);
+      dGain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+      const shGain = this.ctx.createGain();
+      shGain.gain.setValueAtTime(0.001, start);
+      shGain.gain.linearRampToValueAtTime(0.035, start + 0.008);
+      shGain.gain.exponentialRampToValueAtTime(0.001, start + dur * 0.55);
+
+      dropOsc.connect(dGain);
+      shimmerOsc.connect(shGain);
+      dGain.connect(this.masterGain);
+      shGain.connect(this.masterGain);
+
+      dropOsc.start(start);
+      shimmerOsc.start(start);
+      dropOsc.stop(start + dur + 0.02);
+      shimmerOsc.stop(start + dur * 0.58);
+    });
+  }
+
+  public playBankChime(): void {
+    if (!this.ctx || !this.masterGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const noiseBuf = this.ensureNoiseBuffer();
+
+    // 1. Warm brass vault lock click
+    const boltOsc = this.ctx.createOscillator();
+    boltOsc.type = 'triangle';
+    boltOsc.frequency.setValueAtTime(215, t);
+    boltOsc.frequency.exponentialRampToValueAtTime(86, t + 0.068);
+
+    const boltGain = this.ctx.createGain();
+    boltGain.gain.setValueAtTime(0.001, t);
+    boltGain.gain.linearRampToValueAtTime(0.18, t + 0.004);
+    boltGain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+
+    boltOsc.connect(boltGain);
+    boltGain.connect(this.masterGain);
+    boltOsc.start(t);
+    boltOsc.stop(t + 0.085);
+
+    const latchOsc = this.ctx.createOscillator();
+    latchOsc.type = 'sine';
+    latchOsc.frequency.setValueAtTime(1480, t);
+    latchOsc.frequency.exponentialRampToValueAtTime(920, t + 0.032);
+
+    const latchGain = this.ctx.createGain();
+    latchGain.gain.setValueAtTime(0.001, t);
+    latchGain.gain.linearRampToValueAtTime(0.07, t + 0.002);
+    latchGain.gain.exponentialRampToValueAtTime(0.001, t + 0.038);
+
+    latchOsc.connect(latchGain);
+    latchGain.connect(this.masterGain);
+    latchOsc.start(t);
+    latchOsc.stop(t + 0.045);
+
+    if (noiseBuf) {
+      const clickNoise = this.ctx.createBufferSource();
+      clickNoise.buffer = noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1680, t);
+      bp.Q.value = 3.2;
+
+      const cGain = this.ctx.createGain();
+      cGain.gain.setValueAtTime(0.001, t);
+      cGain.gain.linearRampToValueAtTime(0.1, t + 0.002);
+      cGain.gain.exponentialRampToValueAtTime(0.001, t + 0.028);
+
+      clickNoise.connect(bp);
+      bp.connect(cGain);
+      cGain.connect(this.masterGain);
+      clickNoise.start(t);
+      clickNoise.stop(t + 0.034);
+    }
+
+    // 2. Crisp metallic silver coin triad (784Hz -> 988Hz -> 1175Hz)
+    const triad = [784, 988, 1175];
+    triad.forEach((freq, i) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = t + 0.062 + i * 0.06;
+      const dur = i === triad.length - 1 ? 0.42 : 0.28;
+
+      const bodyOsc = this.ctx.createOscillator();
+      bodyOsc.type = 'triangle';
+      bodyOsc.frequency.value = freq;
+
+      const overtoneOsc = this.ctx.createOscillator();
+      overtoneOsc.type = 'sine';
+      overtoneOsc.frequency.value = freq * 2;
+
+      const clinkOsc = this.ctx.createOscillator();
+      clinkOsc.type = 'sine';
+      clinkOsc.frequency.value = freq * 3.01;
+
+      const bodyGain = this.ctx.createGain();
+      bodyGain.gain.setValueAtTime(0.001, start);
+      bodyGain.gain.linearRampToValueAtTime(i === triad.length - 1 ? 0.135 : 0.115, start + 0.005);
+      bodyGain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+      const overtoneGain = this.ctx.createGain();
+      overtoneGain.gain.setValueAtTime(0.001, start);
+      overtoneGain.gain.linearRampToValueAtTime(0.055, start + 0.004);
+      overtoneGain.gain.exponentialRampToValueAtTime(0.001, start + dur * 0.68);
+
+      const clinkGain = this.ctx.createGain();
+      clinkGain.gain.setValueAtTime(0.001, start);
+      clinkGain.gain.linearRampToValueAtTime(0.024, start + 0.002);
+      clinkGain.gain.exponentialRampToValueAtTime(0.001, start + 0.085);
+
+      bodyOsc.connect(bodyGain);
+      overtoneOsc.connect(overtoneGain);
+      clinkOsc.connect(clinkGain);
+
+      bodyGain.connect(this.masterGain);
+      overtoneGain.connect(this.masterGain);
+      clinkGain.connect(this.masterGain);
+
+      bodyOsc.start(start);
+      overtoneOsc.start(start);
+      clinkOsc.start(start);
+      bodyOsc.stop(start + dur + 0.02);
+      overtoneOsc.stop(start + dur * 0.7);
+      clinkOsc.stop(start + 0.095);
+    });
+  }
+
   public dispose(): void {
     if (this.surfGain) {
       this.surfGain.disconnect();

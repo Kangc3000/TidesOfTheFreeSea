@@ -48,12 +48,17 @@ import {
   getOfficerPromoteCost,
   getOfficerStarMultiplier,
   getShipCrewCap,
+  getShipMaxSupplies,
   getTimePhase,
+  INSURANCE_COST,
+  INSURANCE_DURATION_MS,
   repairHullCost,
   serializeWorld,
   spawnFlotsamChest,
   spawnWantedPirateLord,
   stepSimulation,
+  SUPPLY_GATHER_COOLDOWN,
+  triggerGatherSupplies,
   WANTED_RESPAWN_DELAY_SEC,
 } from '../src/shared/sim';
 import {
@@ -5313,6 +5318,246 @@ function testCaptainTitleEquipAndSovereignUnlock(): void {
   assert.ok(ship.claimedTitles.includes('title_sovereign'));
 }
 
+// Test #59: Phase 31 Fleet Supplies drain, depleted speed penalty, and port resupply (paid & Lv5 free)
+function testFleetSuppliesDrainBuffsAndResupply(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+  world.weather = 'clear';
+  world.weatherTimer = 999;
+
+  // Open-sea water spot well outside any safe harbor
+  const seaPos = findNearestWater(gridToWorldX(30), gridToWorldZ(25));
+  const shipFull = createShip({
+    id: 'p-sup-full',
+    name: 'Supply Full',
+    color: '#c83e32',
+    x: seaPos.x,
+    z: seaPos.z,
+    heading: 0,
+    treasuryGold: 500,
+  });
+  const shipEmpty = createShip({
+    id: 'p-sup-empty',
+    name: 'Supply Empty',
+    color: '#236ea8',
+    x: seaPos.x + 80,
+    z: seaPos.z,
+    heading: 0,
+    supplies: 0,
+  });
+
+  const expectedSkiffMax = Math.round(100 + SHIP_CLASSES.skiff.cargoCap * 0.25);
+  assert.strictEqual(getShipMaxSupplies(shipFull), expectedSkiffMax, 'Skiff maxSupplies matches formula');
+  assert.strictEqual(shipFull.supplies, expectedSkiffMax);
+  assert.strictEqual(shipEmpty.supplies, 0);
+
+  world.ships.set(shipFull.id, shipFull);
+  world.ships.set(shipEmpty.id, shipEmpty);
+
+  shipFull.sailLevel = 2;
+  shipEmpty.sailLevel = 2;
+  shipFull.inSafeHarbor = false;
+  shipEmpty.inSafeHarbor = false;
+
+  for (let i = 0; i < 60; i++) {
+    stepSimulation(world, 0.1);
+  }
+
+  assert.ok(
+    shipFull.supplies < expectedSkiffMax && shipFull.supplies > expectedSkiffMax - 5,
+    `Expected gentle open-sea supply drain (~1.68 over 6s), got ${shipFull.supplies}`,
+  );
+  assert.ok(
+    shipFull.speed > shipEmpty.speed * 1.2,
+    `Well-provisioned ship (${shipFull.speed}) must sail significantly faster than depleted ship (${shipEmpty.speed})`,
+  );
+
+  // Move shipFull to 金鼎港 harbor to test paid resupply_fleet
+  const jinding = PORT_BY_ID['jinding'];
+  shipFull.x = jinding.x + jinding.radius + 15;
+  shipFull.z = jinding.z;
+  shipFull.supplies = 50;
+  const expectedCost = Math.max(5, Math.ceil((expectedSkiffMax - 50) / 3));
+  const goldBefore = shipFull.treasuryGold;
+  const resPaid = applyPortAction(world, shipFull, { action: 'resupply_fleet' });
+  assert.strictEqual(resPaid.ok, true, `resupply_fleet failed: ${resPaid.error}`);
+  assert.strictEqual(shipFull.supplies, shipFull.maxSupplies, 'Supplies must be restored to max');
+  assert.strictEqual(
+    shipFull.treasuryGold,
+    goldBefore - expectedCost,
+    `Paid resupply must deduct ${expectedCost} silver`,
+  );
+
+  // Already full should fail gracefully
+  const resFull = applyPortAction(world, shipFull, { action: 'resupply_fleet' });
+  assert.strictEqual(resFull.ok, false, 'resupply_fleet when already full should return ok=false');
+
+  // Lv 5 port investment grants FREE resupply
+  shipFull.portInvestments[jinding.id] = 5;
+  shipFull.supplies = 40;
+  const goldBeforeFree = shipFull.treasuryGold;
+  const resFree = applyPortAction(world, shipFull, { action: 'resupply_fleet' });
+  assert.strictEqual(resFree.ok, true, `Lv5 free resupply_fleet failed: ${resFree.error}`);
+  assert.strictEqual(shipFull.supplies, shipFull.maxSupplies);
+  assert.strictEqual(shipFull.treasuryGold, goldBeforeFree, 'Lv5 port investment must grant free resupply');
+}
+
+// Test #60: Phase 31 Open-Sea Foraging (triggerGatherSupplies) + Cooldown + Monsoon Weather Bonus
+function testOpenSeaGatherSuppliesAndWeatherBonus(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+  world.weather = 'clear';
+
+  const seaPos = findNearestWater(gridToWorldX(30), gridToWorldZ(25));
+  const ship = createShip({
+    id: 'p-forage',
+    name: 'Forager',
+    color: '#248a6b',
+    x: seaPos.x,
+    z: seaPos.z,
+    supplies: 30,
+  });
+  world.ships.set(ship.id, ship);
+
+  // Clear weather -> +25
+  const r1 = triggerGatherSupplies(world, ship.id);
+  assert.strictEqual(r1.ok, true);
+  assert.strictEqual(r1.gained, 25);
+  assert.strictEqual(ship.supplies, 55);
+  assert.strictEqual(ship.supplyGatherCooldown, SUPPLY_GATHER_COOLDOWN);
+  assert.ok(
+    world.pendingEvents.some((e) => e.type === 'supplies_gathered' && e.amount === 25),
+    'Expected supplies_gathered event with amount 25',
+  );
+
+  // Cooldown enforcement
+  const rCd = triggerGatherSupplies(world, ship.id);
+  assert.strictEqual(rCd.ok, false, 'Foraging must fail while on cooldown');
+
+  // Monsoon weather after cooldown -> +40
+  ship.supplyGatherCooldown = 0;
+  world.pendingEvents = [];
+  world.weather = 'monsoon';
+  const r2 = triggerGatherSupplies(world, ship.id);
+  assert.strictEqual(r2.ok, true);
+  assert.strictEqual(r2.gained, 40);
+  assert.strictEqual(ship.supplies, 95);
+  assert.ok(
+    world.pendingEvents.some((e) => e.type === 'supplies_gathered' && e.amount === 40),
+    'Expected supplies_gathered event with amount 40 in monsoon weather',
+  );
+}
+
+// Test #61: Phase 32 Four-Kingdom Maritime Bank deposit, withdraw, validation, and 60s interest
+function testMaritimeBankDepositWithdrawAndInterest(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const jinding = PORT_BY_ID['jinding'];
+  const ship = createShip({
+    id: 'p-bank',
+    name: 'Banker Captain',
+    color: '#c9962a',
+    x: jinding.x + jinding.radius + 15,
+    z: jinding.z,
+    treasuryGold: 1200,
+  });
+  world.ships.set(ship.id, ship);
+
+  // Invalid deposit amounts
+  assert.strictEqual(
+    applyPortAction(world, ship, { action: 'bank_deposit', amount: 0 }).ok,
+    false,
+    'Deposit 0 must fail',
+  );
+  assert.strictEqual(
+    applyPortAction(world, ship, { action: 'bank_deposit', amount: 5000 }).ok,
+    false,
+    'Deposit exceeding treasuryGold must fail',
+  );
+
+  // Valid deposit
+  const dep = applyPortAction(world, ship, { action: 'bank_deposit', amount: 1000 });
+  assert.strictEqual(dep.ok, true, `bank_deposit failed: ${dep.error}`);
+  assert.strictEqual(ship.treasuryGold, 200);
+  assert.strictEqual(ship.bankSilver, 1000);
+
+  // Invalid withdraw
+  assert.strictEqual(
+    applyPortAction(world, ship, { action: 'bank_withdraw', amount: 1500 }).ok,
+    false,
+    'Withdraw exceeding bankSilver must fail',
+  );
+
+  // Valid withdraw
+  const wdr = applyPortAction(world, ship, { action: 'bank_withdraw', amount: 200 });
+  assert.strictEqual(wdr.ok, true, `bank_withdraw failed: ${wdr.error}`);
+  assert.strictEqual(ship.treasuryGold, 400);
+  assert.strictEqual(ship.bankSilver, 800);
+
+  // 60s interest accrual (2% of 800 = 16)
+  ship.dividendTimer = 0.05;
+  const events = stepSimulation(world, 0.1);
+  assert.strictEqual(ship.bankSilver, 816, `Expected 816 bankSilver after 2% interest, got ${ship.bankSilver}`);
+  assert.ok(
+    events.some((e) => e.type === 'bank_interest' && e.amount === 16),
+    'Expected bank_interest world event with amount 16',
+  );
+
+  // Verify serialization includes bankSilver
+  const snap = serializeWorld(world, events);
+  const ser = snap.ships.find((s) => s.id === ship.id);
+  assert.ok(ser);
+  assert.strictEqual(ser.bankSilver, 816);
+}
+
+// Test #62: Phase 32 Cargo Insurance purchase and 80% payout on ship sink
+function testCargoInsurancePurchaseAndSinkPayout(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const jinding = PORT_BY_ID['jinding'];
+  const ship = createShip({
+    id: 'p-ins',
+    name: 'Insured Merchant',
+    color: '#7d4996',
+    x: jinding.x + jinding.radius + 15,
+    z: jinding.z,
+    treasuryGold: 300,
+    cargoItems: { tea: 10 },
+  });
+  world.ships.set(ship.id, ship);
+
+  const nowMs = Date.now();
+  const buyRes = applyPortAction(world, ship, { action: 'buy_insurance' }, {}, nowMs);
+  assert.strictEqual(buyRes.ok, true, `buy_insurance failed: ${buyRes.error}`);
+  assert.strictEqual(ship.treasuryGold, 300 - INSURANCE_COST);
+  assert.ok(
+    ship.insuranceUntil >= nowMs + INSURANCE_DURATION_MS - 1000,
+    'insuranceUntil should be at least 10 minutes ahead',
+  );
+
+  // Move to open sea with unbanked salvage + cargo and sink via burn DoT
+  const seaPos = findNearestWater(gridToWorldX(30), gridToWorldZ(25));
+  ship.x = seaPos.x;
+  ship.z = seaPos.z;
+  ship.inSafeHarbor = false;
+  ship.cargoGold = 200;
+  ship.hp = 0.5;
+  ship.burnTimer = 2;
+
+  const events = stepSimulation(world, 0.1);
+  assert.strictEqual(ship.alive, false, 'Ship should have sunk from burn DoT');
+  assert.strictEqual(ship.insuranceUntil, 0, 'Insurance claim must clear insuranceUntil');
+  assert.ok(
+    ship.bankSilver >= 120,
+    `Expected insurance payout >= 120 into bankSilver, got ${ship.bankSilver}`,
+  );
+  const insEvent = events.find((e) => e.type === 'insurance_payout' && e.shipId === ship.id);
+  assert.ok(insEvent, 'Expected insurance_payout world event');
+  assert.strictEqual(insEvent.amount, ship.bankSilver);
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -5371,4 +5616,8 @@ testTradeRouteDispatchOfficerBonusAndLimits();
 testTradeRouteCompletionPayoutAndEvent();
 testCaptainTitleClaimAndRewardPayout();
 testCaptainTitleEquipAndSovereignUnlock();
-console.log('ALL_SIM_TESTS_PASSED (58/58)');
+testFleetSuppliesDrainBuffsAndResupply();
+testOpenSeaGatherSuppliesAndWeatherBonus();
+testMaritimeBankDepositWithdrawAndInterest();
+testCargoInsurancePurchaseAndSinkPayout();
+console.log('ALL_SIM_TESTS_PASSED (62/62)');

@@ -552,6 +552,11 @@ export interface ShipState {
   convoysCompleted: number;
   claimedTitles: string[];
   activeTitleId: string | null;
+  supplies: number;
+  maxSupplies: number;
+  supplyGatherCooldown: number;
+  bankSilver: number;
+  insuranceUntil: number;
   input: ShipInput;
 }
 
@@ -613,7 +618,10 @@ export type WorldEventKind =
   | 'port_captured'
   | 'fort_salvo'
   | 'bounty_claimed'
-  | 'trade_route_complete';
+  | 'trade_route_complete'
+  | 'supplies_gathered'
+  | 'bank_interest'
+  | 'insurance_payout';
 
 export interface WorldEvent {
   type: WorldEventKind;
@@ -770,6 +778,11 @@ export interface SerializedShip {
   convoysCompleted: number;
   claimedTitles: string[];
   activeTitleId: string | null;
+  supplies: number;
+  maxSupplies: number;
+  supplyGatherCooldown: number;
+  bankSilver: number;
+  insuranceUntil: number;
 }
 
 export interface SerializedProjectile {
@@ -829,6 +842,9 @@ export interface CaptainProfileData {
   kingdomAffinity?: Partial<Record<KingdomId, number>>;
   claimedTitles?: string[];
   activeTitleId?: string | null;
+  supplies?: number;
+  bankSilver?: number;
+  insuranceUntil?: number;
 }
 
 export interface CaptainExtendedSave {
@@ -858,6 +874,9 @@ export interface CaptainExtendedSave {
   demonCores: number;
   claimedTitles?: string[];
   activeTitleId?: string | null;
+  supplies?: number;
+  bankSilver?: number;
+  insuranceUntil?: number;
 }
 
 export interface PortActionPayload {
@@ -893,10 +912,15 @@ export interface PortActionPayload {
     | 'donate_sect'
     | 'dispatch_trade_route'
     | 'claim_title'
-    | 'equip_title';
+    | 'equip_title'
+    | 'resupply_fleet'
+    | 'bank_deposit'
+    | 'bank_withdraw'
+    | 'buy_insurance';
   portId?: string;
   goodId?: string;
   qty?: number;
+  amount?: number;
   shipClass?: ShipClassId;
   upgradeKind?: UpgradeKind;
   crewId?: CrewId;

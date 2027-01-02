@@ -1924,6 +1924,109 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '进行中',
     en: 'In Progress',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 31 (v3.1): Fleet Supplies & Sea Foraging
+  // -------------------------------------------------------------------------
+  suppliesLabel: {
+    'zh-TW': '補給',
+    'zh-CN': '补给',
+    en: 'Supplies',
+  },
+  suppliesWellProvisioned: {
+    'zh-TW': '飽滿 (+5%航速)',
+    'zh-CN': '饱满 (+5%航速)',
+    en: 'Well-Fed (+5% Spd)',
+  },
+  suppliesLow: {
+    'zh-TW': '補給告急',
+    'zh-CN': '补给告急',
+    en: 'Low Rations',
+  },
+  suppliesDepleted: {
+    'zh-TW': '斷糧缺水',
+    'zh-CN': '断粮缺水',
+    en: 'Out of Supplies',
+  },
+  resupplyBtn: {
+    'zh-TW': '🍞 補充艦隊補給',
+    'zh-CN': '🍞 补充舰队补给',
+    en: '🍞 Resupply Fleet',
+  },
+  resupplyFull: {
+    'zh-TW': '🍞 補給滿倉',
+    'zh-CN': '🍞 补给满仓',
+    en: '🍞 Supplies Full',
+  },
+  gatherSuppliesBtn: {
+    'zh-TW': '🎣 汲水捕魚',
+    'zh-CN': '🎣 汲水捕鱼',
+    en: '🎣 Gather Supplies',
+  },
+
+  // -------------------------------------------------------------------------
+  // Phase 32 (v3.2): Four-Kingdom Maritime Bank & Cargo Insurance
+  // -------------------------------------------------------------------------
+  bankSectionTitle: {
+    'zh-TW': '🏦 四國海事銀行與遠洋保險',
+    'zh-CN': '🏦 四国海事银行与远洋保险',
+    en: '🏦 Maritime Bank & Cargo Insurance',
+  },
+  bankSectionSubtitle: {
+    'zh-TW': '存銀每分鐘生息 2%（大掌櫃 +0.5%），遠洋貨運險於沉船時理賠 80% 貨值',
+    'zh-CN': '存银每分钟生息 2%（大掌柜 +0.5%），远洋货运险于沉船时理赔 80% 货值',
+    en: 'Deposits earn 2%/min interest (+0.5% w/ Quartermaster); Cargo Insurance pays 80% on sink',
+  },
+  bankBalanceLabel: {
+    'zh-TW': '銀行存銀',
+    'zh-CN': '银行存银',
+    en: 'Bank Vault',
+  },
+  bankDeposit100: {
+    'zh-TW': '存 100 兩',
+    'zh-CN': '存 100 两',
+    en: 'Deposit 100',
+  },
+  bankDeposit500: {
+    'zh-TW': '存 500 兩',
+    'zh-CN': '存 500 两',
+    en: 'Deposit 500',
+  },
+  bankDepositHalf: {
+    'zh-TW': '存半數',
+    'zh-CN': '存半数',
+    en: 'Deposit Half',
+  },
+  bankWithdraw100: {
+    'zh-TW': '領 100 兩',
+    'zh-CN': '领 100 两',
+    en: 'Withdraw 100',
+  },
+  bankWithdrawAll: {
+    'zh-TW': '全部提領',
+    'zh-CN': '全部提领',
+    en: 'Withdraw All',
+  },
+  insuranceTitle: {
+    'zh-TW': '🛡️ 遠洋貨運險（10分鐘）',
+    'zh-CN': '🛡️ 远洋货运险（10分钟）',
+    en: '🛡️ Voyage Cargo Insurance (10m)',
+  },
+  insuranceBuyBtn: {
+    'zh-TW': '🛡️ 投保（50 兩）',
+    'zh-CN': '🛡️ 投保（50 两）',
+    en: '🛡️ Insure Cargo (50)',
+  },
+  insuranceActiveBadge: {
+    'zh-TW': '🛡️ 已投保',
+    'zh-CN': '🛡️ 已投保',
+    en: '🛡️ Insured',
+  },
+  insuranceUninsured: {
+    'zh-TW': '未投保',
+    'zh-CN': '未投保',
+    en: 'Uninsured',
+  },
 };
 
 export function t(

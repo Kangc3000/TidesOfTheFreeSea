@@ -434,6 +434,30 @@ export function sanitizeActiveTitleId(
   return claimed.includes(raw) ? raw : null;
 }
 
+export function sanitizeSupplies(raw: unknown): number {
+  if (typeof raw !== 'number' && typeof raw !== 'string') return 110;
+  if (typeof raw === 'string' && raw.trim() === '') return 110;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return 110;
+  return Math.max(0, Math.min(500, num));
+}
+
+export function sanitizeBankSilver(raw: unknown): number {
+  if (typeof raw !== 'number' && typeof raw !== 'string') return 0;
+  if (typeof raw === 'string' && raw.trim() === '') return 0;
+  const num = Math.floor(Number(raw));
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.min(10_000_000, num);
+}
+
+export function sanitizeInsuranceUntil(raw: unknown): number {
+  if (typeof raw !== 'number' && typeof raw !== 'string') return 0;
+  if (typeof raw === 'string' && raw.trim() === '') return 0;
+  const num = Math.floor(Number(raw));
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return num;
+}
+
 export function defaultCaptainExtendedSave(): CaptainExtendedSave {
   return {
     shipClass: 'skiff',
@@ -462,6 +486,9 @@ export function defaultCaptainExtendedSave(): CaptainExtendedSave {
     demonCores: 0,
     claimedTitles: [],
     activeTitleId: null,
+    supplies: 110,
+    bankSilver: 0,
+    insuranceUntil: 0,
   };
 }
 
@@ -588,6 +615,9 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
 
   const claimedTitles = sanitizeClaimedTitles(d.claimedTitles);
   const activeTitleId = sanitizeActiveTitleId(d.activeTitleId, claimedTitles);
+  const supplies = sanitizeSupplies(d.supplies);
+  const bankSilver = sanitizeBankSilver(d.bankSilver);
+  const insuranceUntil = sanitizeInsuranceUntil(d.insuranceUntil);
 
   return {
     shipClass,
@@ -616,6 +646,9 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
     demonCores,
     claimedTitles,
     activeTitleId,
+    supplies,
+    bankSilver,
+    insuranceUntil,
   };
 }
 

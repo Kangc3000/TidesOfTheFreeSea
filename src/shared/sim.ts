@@ -143,6 +143,10 @@ export const BRACE_HEAL_RATIO = 0.15;
 export const TAVERN_FEAST_COST = 35;
 export const TAVERN_FEAST_DURATION_SEC = 180;
 export const TAVERN_FEAST_HEAL_HP = 25;
+export const SUPPLY_GATHER_COOLDOWN = 40;
+export const INSURANCE_COST = 50;
+export const INSURANCE_DURATION_MS = 10 * 60 * 1000;
+export const INSURANCE_MAX_DURATION_MS = 30 * 60 * 1000;
 export const HUMAN_RESPAWN_TIME = 4.0;
 export const AI_RESPAWN_TIME = 7.0;
 
@@ -272,6 +276,9 @@ export interface CreateShipOptions {
   treasuresFound?: number;
   claimedTitles?: string[];
   activeTitleId?: string | null;
+  supplies?: number;
+  bankSilver?: number;
+  insuranceUntil?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -751,6 +758,17 @@ export function getShipCrewCap(
     SHIP_CLASSES[ship.shipClass].crewCap +
     getCombinedCabinBonuses(ship.shipCabins, ship.cabinOfficers, ship.officerStars).crewCapBonus
   );
+}
+
+export function getShipMaxSupplies(
+  ship: Pick<ShipState | SerializedShip, 'shipClass' | 'shipCabins'>,
+): number {
+  const cabinBonus = (ship.shipCabins ?? []).reduce(
+    (acc, id) => acc + (id === 'crew_quarters' || id === 'cargo_hold' ? 10 : 0),
+    0,
+  );
+  const cargoScale = (SHIP_CLASSES[ship.shipClass]?.cargoCap ?? 40) * 0.25;
+  return Math.round(100 + cabinBonus + cargoScale);
 }
 
 export interface CombinedEscortBonuses {
@@ -1371,6 +1389,17 @@ export function createShip(opts: CreateShipOptions): ShipState {
       ? opts.activeTitleId
       : null;
 
+  const maxSupplies = getShipMaxSupplies({ shipClass, shipCabins });
+  const supplies = clampNumber(
+    typeof opts.supplies === 'number' && Number.isFinite(opts.supplies)
+      ? opts.supplies
+      : maxSupplies,
+    0,
+    maxSupplies,
+  );
+  const bankSilver = Math.max(0, Math.floor(opts.bankSilver ?? 0));
+  const insuranceUntil = Math.max(0, Math.floor(opts.insuranceUntil ?? 0));
+
   return {
     id: opts.id,
     uid: opts.uid ?? null,
@@ -1465,6 +1494,11 @@ export function createShip(opts: CreateShipOptions): ShipState {
     convoysCompleted: 0,
     claimedTitles,
     activeTitleId,
+    supplies,
+    maxSupplies,
+    supplyGatherCooldown: 0,
+    bankSilver,
+    insuranceUntil,
     input: createEmptyInput(),
   };
 }
@@ -1896,6 +1930,35 @@ function handleShipSunk(
   victim.burnTimer = 0;
   victim.sailCrippleTimer = 0;
 
+  const nowMs = Date.now();
+  if (victim.kind === 'player' && victim.insuranceUntil > nowMs) {
+    let cargoValue = victim.cargoGold;
+    for (const [goodId, qty] of Object.entries(victim.cargoItems)) {
+      if (qty > 0) {
+        cargoValue += qty * (TRADE_GOODS[goodId]?.basePrice ?? 20);
+      }
+    }
+    const payout = Math.max(120, Math.round(cargoValue * 0.8));
+    victim.bankSilver += payout;
+    victim.insuranceUntil = 0;
+    const insText = trilingual(
+      `🛡️ 四國海商銀號理賠入帳！沉船貨損理賠 +${payout} 兩已存入銀號金庫！`,
+      `🛡️ 四国海商银号理赔入账！沉船货损理赔 +${payout} 两已存入银号金库！`,
+      `🛡️ Four-Kingdom Bank Insurance Payout! +${payout} taels deposited into your bank vault!`,
+    );
+    world.pendingEvents.push({
+      type: 'insurance_payout',
+      x: victim.x,
+      y: 4,
+      z: victim.z,
+      shipId: victim.id,
+      amount: payout,
+      text: insText.en,
+      textI18n: insText,
+    });
+    callbacks.onCaptainStateChanged?.(victim);
+  }
+
   const dropped = Math.floor(victim.cargoGold * 0.5);
   const baseDrop = dropped + (victim.kind === 'demon' ? 90 : 40);
   const dropGold = attacker ? Math.round(baseDrop * plunderMultiplier(attacker)) : baseDrop;
@@ -1912,6 +1975,9 @@ function handleShipSunk(
   if (attacker) {
     attacker.shipsSunk += 1;
     attacker.notoriety += victim.kind === 'demon' ? 300 : 200;
+    if (attacker.kind === 'player') {
+      attacker.supplies = Math.min(attacker.maxSupplies, attacker.supplies + 15);
+    }
     if (victim.kind === 'pirate') {
       const nearPort = findNearestPort(victim.x, victim.z, world.ports);
       const repKingdom: KingdomId = nearPort?.kingdom ?? 'republic';
@@ -2244,9 +2310,15 @@ export function fireBroadside(world: WorldState, ship: ShipState, side: Broadsid
       : ammo === 'fire'
         ? FIRE_SHOT_DAMAGE_MULT
         : 1;
+  const supplyDmgMult = ship.kind === 'player' && ship.supplies <= 0 ? 0.85 : 1;
   const dmg = Math.max(
     1,
-    Math.round(cannonDamageForShip(ship) * getFormationModifiers(ship.formation).dmgMult * ammoDmgMult),
+    Math.round(
+      cannonDamageForShip(ship) *
+        getFormationModifiers(ship.formation).dmgMult *
+        ammoDmgMult *
+        supplyDmgMult,
+    ),
   );
   const cannons = Math.max(1, SHIP_CLASSES[ship.shipClass].cannonsPerSide);
 
@@ -2896,11 +2968,69 @@ export function applyUpgrade(
   return { ok: true, cost, level: next };
 }
 
+export function triggerGatherSupplies(
+  world: WorldState,
+  shipId: string,
+  _nowMs: number = Date.now(),
+): { ok: boolean; gained?: number; messageI18n?: LocalizedText } {
+  const ship = world.ships.get(shipId);
+  if (!ship || !ship.alive || ship.kind !== 'player') {
+    return {
+      ok: false,
+      messageI18n: trilingual('無法採集補給。', '无法采集补给。', 'Cannot forage supplies.'),
+    };
+  }
+  if (ship.supplyGatherCooldown > 0) {
+    const rem = Math.ceil(ship.supplyGatherCooldown);
+    return {
+      ok: false,
+      messageI18n: trilingual(
+        `海上採集冷卻中（尚餘 ${rem} 秒）。`,
+        `海上采集冷却中（尚余 ${rem} 秒）。`,
+        `Sea foraging on cooldown (${rem}s remaining).`,
+      ),
+    };
+  }
+  const isWetWeather = world.weather === 'monsoon' || world.weather === 'storm';
+  const baseGain = isWetWeather ? 40 : 25;
+  ship.maxSupplies = getShipMaxSupplies(ship);
+  const before = ship.supplies;
+  ship.supplies = Math.min(ship.maxSupplies, ship.supplies + baseGain);
+  const gained = Math.round(ship.supplies - before);
+  ship.supplyGatherCooldown = SUPPLY_GATHER_COOLDOWN;
+
+  const messageI18n = isWetWeather
+    ? trilingual(
+        `🌧️ 趁著風雨收集雨水並捕獲海魚，艦隊補給 +${gained}！`,
+        `🌧️ 趁着风雨收集雨水并捕获海鱼，舰队补给 +${gained}！`,
+        `🌧️ Harvested rainwater & storm catch! Fleet supplies +${gained}!`,
+      )
+    : trilingual(
+        `🎣 艦隊於海上垂釣採集淡水，補給 +${gained}！`,
+        `🎣 舰队于海上垂钓采集淡水，补给 +${gained}！`,
+        `🎣 Foraged fish & fresh water at sea! Fleet supplies +${gained}!`,
+      );
+
+  world.pendingEvents.push({
+    type: 'supplies_gathered',
+    x: ship.x,
+    y: 4,
+    z: ship.z,
+    shipId: ship.id,
+    amount: gained,
+    text: messageI18n.en,
+    textI18n: messageI18n,
+  });
+
+  return { ok: true, gained, messageI18n };
+}
+
 export function applyPortAction(
   world: WorldState,
   ship: ShipState,
   payload: PortActionPayload,
   callbacks: SimCallbacks = {},
+  nowMs: number = Date.now(),
 ): PortActionResult {
   if (payload.action === 'set_formation') {
     const f = payload.formation;
@@ -3094,6 +3224,8 @@ export function applyPortAction(
         ship.escorts,
       );
       ship.hp = ship.maxHp;
+      ship.maxSupplies = getShipMaxSupplies(ship);
+      ship.supplies = Math.min(ship.maxSupplies, ship.supplies);
 
       const msg = trilingual(
         `已換購新艦【${newDef.name['zh-TW']}】（淨付 ${netCost} 兩）`,
@@ -3531,6 +3663,8 @@ export function applyPortAction(
       if (ship.crew.length > ship.crewCap) {
         ship.crew = ship.crew.slice(0, ship.crewCap);
       }
+      ship.maxSupplies = getShipMaxSupplies(ship);
+      ship.supplies = Math.min(ship.maxSupplies, ship.supplies);
       callbacks.onCaptainStateChanged?.(ship);
       return {
         ok: true,
@@ -4027,6 +4161,7 @@ export function applyPortAction(
       }
       ship.treasuryGold -= TAVERN_FEAST_COST;
       ship.hp = Math.min(ship.maxHp, ship.hp + TAVERN_FEAST_HEAL_HP);
+      ship.supplies = Math.min(ship.maxSupplies, ship.supplies + 25);
       ship.crewFeastTimer = TAVERN_FEAST_DURATION_SEC;
       adjustPortAffinity(ship, port.id, 5);
       return {
@@ -4394,6 +4529,154 @@ export function applyPortAction(
       };
     }
 
+    case 'resupply_fleet': {
+      if (!port) {
+        return { ok: false, error: 'Must be docked at a port to resupply the fleet.' };
+      }
+      ship.maxSupplies = getShipMaxSupplies(ship);
+      const missing = Math.ceil(ship.maxSupplies - ship.supplies);
+      if (missing <= 0) {
+        return {
+          ok: false,
+          error: 'Fleet supplies are already full.',
+          messageI18n: trilingual(
+            '艦隊口糧與淡水已滿倉。',
+            '舰队口粮与淡水已满仓。',
+            'Fleet supplies are already full.',
+          ),
+        };
+      }
+      const portInvestLv = ship.portInvestments[port.id] ?? 0;
+      const isOccupier = world.portForts.get(port.id)?.occupiedByShipId === ship.id;
+      const kingdomTier = getKingdomRank(ship.kingdomRep[port.kingdom] ?? 0).tier;
+      const isFree = portInvestLv >= 5 || isOccupier || kingdomTier >= 2;
+      const cost = isFree ? 0 : Math.max(5, Math.ceil(missing / 3));
+      if (ship.treasuryGold < cost) {
+        return {
+          ok: false,
+          error: 'Not enough silver to resupply the fleet.',
+          messageI18n: trilingual(
+            `銀兩不足，補給艦隊需 ${cost} 兩。`,
+            `银两不足，补给舰队需 ${cost} 两。`,
+            `Not enough silver — resupplying costs ${cost} taels.`,
+          ),
+        };
+      }
+      ship.treasuryGold -= cost;
+      ship.supplies = ship.maxSupplies;
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: isFree
+          ? trilingual(
+              `🍞 已免費補足艦隊淡水與口糧（+${missing}，滿倉 ${ship.maxSupplies}）！`,
+              `🍞 已免费补足舰队淡水与口粮（+${missing}，满仓 ${ship.maxSupplies}）！`,
+              `🍞 Fleet supplies fully restocked for FREE (+${missing}, ${ship.maxSupplies}/${ship.maxSupplies})!`,
+            )
+          : trilingual(
+              `🍞 已花費 ${cost} 兩補足艦隊淡水與口糧（+${missing}，滿倉 ${ship.maxSupplies}）！`,
+              `🍞 已花费 ${cost} 两补足舰队淡水与口粮（+${missing}，满仓 ${ship.maxSupplies}）！`,
+              `🍞 Restocked fleet supplies for ${cost} taels (+${missing}, ${ship.maxSupplies}/${ship.maxSupplies})!`,
+            ),
+      };
+    }
+
+    case 'bank_deposit': {
+      if (!port) {
+        return { ok: false, error: 'Must be docked at a port to use the maritime bank.' };
+      }
+      const amt = Math.floor(payload.amount ?? 0);
+      if (!Number.isFinite(amt) || amt <= 0) {
+        return { ok: false, error: 'Invalid deposit amount.' };
+      }
+      if (ship.treasuryGold < amt) {
+        return {
+          ok: false,
+          error: 'Not enough silver to deposit.',
+          messageI18n: trilingual(
+            '隨身銀兩不足，無法存入銀號。',
+            '随身银两不足，无法存入银号。',
+            'Not enough silver on hand to deposit.',
+          ),
+        };
+      }
+      ship.treasuryGold -= amt;
+      ship.bankSilver += amt;
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `🏦 已存入四國海商銀號 ${amt} 兩（金庫餘額 ${ship.bankSilver} 兩）。`,
+          `🏦 已存入四国海商银号 ${amt} 两（金库余额 ${ship.bankSilver} 两）。`,
+          `🏦 Deposited ${amt} taels into Four-Kingdom Bank (Vault: ${ship.bankSilver} taels).`,
+        ),
+      };
+    }
+
+    case 'bank_withdraw': {
+      if (!port) {
+        return { ok: false, error: 'Must be docked at a port to use the maritime bank.' };
+      }
+      const amt = Math.floor(payload.amount ?? 0);
+      if (!Number.isFinite(amt) || amt <= 0) {
+        return { ok: false, error: 'Invalid withdrawal amount.' };
+      }
+      if (ship.bankSilver < amt) {
+        return {
+          ok: false,
+          error: 'Not enough silver in bank vault.',
+          messageI18n: trilingual(
+            '銀號金庫餘額不足，無法提領。',
+            '银号金库余额不足，无法提领。',
+            'Not enough silver in the bank vault to withdraw.',
+          ),
+        };
+      }
+      ship.bankSilver -= amt;
+      ship.treasuryGold += amt;
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `🏦 已自四國海商銀號提領 ${amt} 兩（金庫餘額 ${ship.bankSilver} 兩）。`,
+          `🏦 已自四国海商银号提领 ${amt} 两（金库余额 ${ship.bankSilver} 两）。`,
+          `🏦 Withdrew ${amt} taels from Four-Kingdom Bank (Vault: ${ship.bankSilver} taels).`,
+        ),
+      };
+    }
+
+    case 'buy_insurance': {
+      if (!port) {
+        return { ok: false, error: 'Must be docked at a port to purchase cargo insurance.' };
+      }
+      if (ship.treasuryGold < INSURANCE_COST) {
+        return {
+          ok: false,
+          error: 'Not enough silver to purchase cargo insurance.',
+          messageI18n: trilingual(
+            `銀兩不足，投保海商貨運險需 ${INSURANCE_COST} 兩。`,
+            `银两不足，投保海商货运险需 ${INSURANCE_COST} 两。`,
+            `Not enough silver — cargo insurance costs ${INSURANCE_COST} taels.`,
+          ),
+        };
+      }
+      ship.treasuryGold -= INSURANCE_COST;
+      ship.insuranceUntil = Math.min(
+        nowMs + INSURANCE_MAX_DURATION_MS,
+        Math.max(nowMs, ship.insuranceUntil) + INSURANCE_DURATION_MS,
+      );
+      callbacks.onCaptainStateChanged?.(ship);
+      const minsLeft = Math.max(1, Math.round((ship.insuranceUntil - nowMs) / 60000));
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `🛡️ 已投保四國海商貨運險（花費 ${INSURANCE_COST} 兩，保障尚餘 ${minsLeft} 分鐘，沉船可獲 80% 貨損理賠入銀號）！`,
+          `🛡️ 已投保四国海商货运险（花费 ${INSURANCE_COST} 两，保障尚余 ${minsLeft} 分钟，沉船可获 80% 货损理赔入银号）！`,
+          `🛡️ Cargo Insurance active (${INSURANCE_COST} taels, ${minsLeft} min coverage — 80% loss payout to bank on sink)!`,
+        ),
+      };
+    }
+
     default:
       return { ok: false, error: 'Unknown port action.' };
   }
@@ -4720,6 +5003,11 @@ export function stepSimulation(
         ship.burnTimer = 0;
         ship.sailCrippleTimer = 0;
         ship.escortCooldowns = ship.escorts.map(() => 0);
+        if (ship.kind === 'player') {
+          ship.maxSupplies = getShipMaxSupplies(ship);
+          ship.supplies = ship.maxSupplies;
+          ship.supplyGatherCooldown = 0;
+        }
         ship.inSafeHarbor = isInsideSafeHarbor(ship.x, ship.z, world.ports);
         ship.dockedPortId = findNearestDockablePort(ship.x, ship.z, world.ports)?.id ?? null;
       }
@@ -4777,31 +5065,80 @@ export function stepSimulation(
       ship.hp = Math.min(ship.maxHp, ship.hp + totalRegenPerSec * clampedDt);
     }
 
-    // Periodic Maritime Trade Guild Dividends for invested player captains
+    // Open-Sea Fleet Supplies & Well-Provisioned Hull Recovery (player captains)
+    let supplyRatio = 1;
+    if (ship.kind === 'player') {
+      ship.maxSupplies = getShipMaxSupplies(ship);
+      ship.supplies = Math.min(ship.supplies, ship.maxSupplies);
+      ship.supplyGatherCooldown = Math.max(0, ship.supplyGatherCooldown - clampedDt);
+      if (!ship.inSafeHarbor && ship.sailLevel > 0) {
+        const cabinInfirmaryCount = ship.shipCabins.filter((c) => c === 'infirmary').length;
+        const supplyDrain =
+          0.28 * (ship.sailLevel / 2) * (1 - Math.min(0.4, cabinInfirmaryCount * 0.12));
+        ship.supplies = Math.max(0, ship.supplies - supplyDrain * clampedDt);
+      }
+      supplyRatio = ship.supplies / Math.max(1, ship.maxSupplies);
+      if (
+        supplyRatio >= 0.6 &&
+        !ship.inSafeHarbor &&
+        ship.sailLevel > 0 &&
+        ship.burnTimer <= 0 &&
+        ship.portCooldown <= 0 &&
+        ship.starboardCooldown <= 0 &&
+        ship.hp < ship.maxHp
+      ) {
+        ship.hp = Math.min(ship.maxHp, ship.hp + 1.2 * clampedDt);
+      }
+    }
+
+    // Periodic Maritime Trade Guild Dividends & Four-Kingdom Bank Interest for player captains
     if (ship.kind === 'player') {
       const totalInvestLv = getTotalInvestLevels(ship.portInvestments);
-      if (totalInvestLv > 0) {
+      if (totalInvestLv > 0 || ship.bankSilver >= 50) {
         ship.dividendTimer -= clampedDt;
         if (ship.dividendTimer <= 0) {
           ship.dividendTimer = 60;
-          const payout = totalInvestLv * PORT_INVEST_DIVIDEND_PER_LV;
-          ship.treasuryGold += payout;
-          const divText = trilingual(
-            `💰 萬洋商會分紅入帳！投資總級數 Lv.${totalInvestLv}，獲利 +${payout} 兩`,
-            `💰 万洋商会分红入账！投资总级数 Lv.${totalInvestLv}，获利 +${payout} 两`,
-            `💰 Maritime Guild dividend paid! Total Invest Lv.${totalInvestLv} earned +${payout} taels`,
-          );
-          world.pendingEvents.push({
-            type: 'dividend_payout',
-            x: ship.x,
-            y: 4,
-            z: ship.z,
-            shipId: ship.id,
-            amount: payout,
-            text: divText.en,
-            textI18n: divText,
-          });
-          callbacks.onCaptainStateChanged?.(ship);
+          if (totalInvestLv > 0) {
+            const payout = totalInvestLv * PORT_INVEST_DIVIDEND_PER_LV;
+            ship.treasuryGold += payout;
+            const divText = trilingual(
+              `💰 萬洋商會分紅入帳！投資總級數 Lv.${totalInvestLv}，獲利 +${payout} 兩`,
+              `💰 万洋商会分红入账！投资总级数 Lv.${totalInvestLv}，获利 +${payout} 两`,
+              `💰 Maritime Guild dividend paid! Total Invest Lv.${totalInvestLv} earned +${payout} taels`,
+            );
+            world.pendingEvents.push({
+              type: 'dividend_payout',
+              x: ship.x,
+              y: 4,
+              z: ship.z,
+              shipId: ship.id,
+              amount: payout,
+              text: divText.en,
+              textI18n: divText,
+            });
+            callbacks.onCaptainStateChanged?.(ship);
+          }
+          if (ship.bankSilver >= 50) {
+            const rate = 0.02 + (ship.officerDeck?.quartermaster ? 0.005 : 0);
+            const interest = Math.min(120, Math.max(1, Math.floor(ship.bankSilver * rate)));
+            ship.bankSilver += interest;
+            const intText = trilingual(
+              `🏦 四國海商銀號計息入帳！金庫利息 +${interest} 兩（餘額 ${ship.bankSilver} 兩）`,
+              `🏦 四国海商银号计息入账！金库利息 +${interest} 两（余额 ${ship.bankSilver} 两）`,
+              `🏦 Four-Kingdom Bank interest credited! +${interest} taels (Vault: ${ship.bankSilver} taels)`,
+            );
+            world.pendingEvents.push({
+              type: 'bank_interest',
+              x: ship.x,
+              y: 4,
+              z: ship.z,
+              shipId: ship.id,
+              amount: interest,
+              text: intText.en,
+              textI18n: intText,
+            });
+            callbacks.onCaptainStateChanged?.(ship);
+          }
         }
       }
 
@@ -4993,6 +5330,16 @@ export function stepSimulation(
     const cabinSpeedMult = 1 + cabinBonuses.speedBonus;
     const escortSpeedMult = 1 + getCombinedEscortBonuses(ship.escorts).speedBonus;
     const sailCrippleMult = ship.sailCrippleTimer > 0 ? CHAIN_SHOT_SLOW_MULT : 1;
+    const supplySpeedMult =
+      ship.kind !== 'player'
+        ? 1
+        : ship.supplies <= 0
+          ? 0.78
+          : supplyRatio < 0.25
+            ? 0.9
+            : supplyRatio >= 0.6
+              ? 1.05
+              : 1;
     const targetSpeed =
       baseMax *
       throttle *
@@ -5004,7 +5351,8 @@ export function stepSimulation(
       figureheadSpeedMult *
       cabinSpeedMult *
       escortSpeedMult *
-      sailCrippleMult;
+      sailCrippleMult *
+      supplySpeedMult;
 
     const accelRate = targetSpeed > ship.speed ? 1.15 : 1.45;
     ship.speed += (targetSpeed - ship.speed) * (1 - Math.exp(-accelRate * clampedDt));
@@ -5375,6 +5723,7 @@ export function stepSimulation(
           if (c.isRelic) {
             ship.notoriety += 15;
             ship.hp = Math.min(ship.maxHp, ship.hp + 35);
+            ship.supplies = Math.min(ship.maxSupplies, ship.supplies + 15);
             ship.windBuffTimer = Math.max(ship.windBuffTimer, 12);
             callbacks.onCaptainStateChanged?.(ship);
           }
@@ -5823,6 +6172,11 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       convoysCompleted: s.convoysCompleted,
       claimedTitles: [...s.claimedTitles],
       activeTitleId: s.activeTitleId,
+      supplies: Math.round(s.supplies * 10) / 10,
+      maxSupplies: s.maxSupplies,
+      supplyGatherCooldown: Math.round(s.supplyGatherCooldown * 10) / 10,
+      bankSilver: s.bankSilver,
+      insuranceUntil: s.insuranceUntil,
     };
   });
 

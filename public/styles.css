@@ -8256,5 +8256,316 @@ kbd {
   }
 }
 
+/* ==========================================================================
+   Phase 31 (v3.1): Fleet Supplies Pill & Port Resupply Action
+   ========================================================================== */
+
+.hud-supplies-pill {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  pointer-events: auto;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--parchment);
+  background: linear-gradient(135deg, rgba(14, 38, 62, 0.86), rgba(7, 22, 38, 0.92));
+  border: 1px solid rgba(200, 159, 84, 0.56);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(243, 234, 216, 0.16);
+  transition:
+    transform 110ms ease,
+    filter 140ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background 160ms ease;
+}
+
+.hud-supplies-pill:hover:not(:disabled) {
+  filter: brightness(1.1);
+  border-color: var(--brass-bright);
+}
+
+.hud-supplies-pill:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.hud-supplies-pill:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.hud-supplies-pill.is-well {
+  color: #a7f3d0;
+  background: linear-gradient(135deg, rgba(12, 74, 56, 0.86), rgba(14, 48, 46, 0.9));
+  border-color: rgba(52, 211, 153, 0.72);
+  box-shadow:
+    0 0 10px rgba(52, 211, 153, 0.22),
+    inset 0 1px 0 rgba(167, 243, 208, 0.26);
+}
+
+.hud-supplies-pill.is-low {
+  color: #fde68a;
+  background: linear-gradient(135deg, rgba(126, 68, 12, 0.9), rgba(76, 38, 9, 0.94));
+  border-color: rgba(251, 191, 36, 0.86);
+  animation: suppliesAmberPulse 2s ease-in-out infinite;
+}
+
+.hud-supplies-pill.is-empty {
+  color: #fecaca;
+  background: linear-gradient(135deg, rgba(153, 27, 27, 0.92), rgba(88, 16, 20, 0.96));
+  border-color: rgba(248, 113, 113, 0.94);
+  animation: suppliesCrimsonPulse 1.35s ease-in-out infinite;
+}
+
+@keyframes suppliesAmberPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 8px rgba(245, 158, 11, 0.28),
+      inset 0 1px 0 rgba(254, 243, 199, 0.24);
+    border-color: rgba(245, 158, 11, 0.82);
+  }
+  50% {
+    box-shadow:
+      0 0 16px rgba(251, 191, 36, 0.56),
+      inset 0 1px 0 rgba(254, 243, 199, 0.42);
+    border-color: #fde68a;
+  }
+}
+
+@keyframes suppliesCrimsonPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 10px rgba(239, 68, 68, 0.36),
+      inset 0 1px 0 rgba(254, 202, 202, 0.24);
+    border-color: rgba(239, 68, 68, 0.85);
+  }
+  50% {
+    box-shadow:
+      0 0 20px rgba(239, 68, 68, 0.72),
+      inset 0 1px 0 rgba(254, 202, 202, 0.44);
+    border-color: #fca5a5;
+  }
+}
+
+.port-resupply-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  color: #fef3c7;
+  background: linear-gradient(180deg, rgba(22, 102, 74, 0.94), rgba(14, 62, 46, 0.96));
+  border: 1px solid rgba(251, 191, 36, 0.72);
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.28),
+    0 0 10px rgba(52, 211, 153, 0.16),
+    inset 0 1px 0 rgba(254, 243, 199, 0.26);
+  transition: transform 100ms ease, filter 130ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.port-resupply-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+  border-color: #fde68a;
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.34),
+    0 0 14px rgba(52, 211, 153, 0.28);
+}
+
+.port-resupply-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.port-resupply-btn:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+  background: rgba(14, 38, 56, 0.75);
+  border-color: rgba(200, 159, 84, 0.36);
+  color: var(--parchment-muted);
+  box-shadow: none;
+}
+
+/* ==========================================================================
+   Phase 32 (v3.2): Four-Kingdom Maritime Bank & Cargo Insurance
+   ========================================================================== */
+
+.hud-insurance-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: #fef3c7;
+  background: linear-gradient(135deg, rgba(116, 78, 16, 0.84), rgba(44, 31, 12, 0.92));
+  border: 1px solid rgba(251, 191, 36, 0.68);
+  box-shadow:
+    0 0 10px rgba(251, 191, 36, 0.22),
+    inset 0 1px 0 rgba(254, 243, 199, 0.28);
+}
+
+.bank-insurance-section {
+  background: linear-gradient(
+    155deg,
+    rgba(22, 34, 46, 0.9) 0%,
+    rgba(11, 24, 39, 0.94) 55%,
+    rgba(26, 22, 14, 0.95) 100%
+  );
+  border: 1.5px solid rgba(230, 200, 122, 0.58);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(254, 243, 199, 0.22);
+}
+
+.bank-insurance-section h3,
+.bank-section-title {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--brass-bright);
+  margin: 0;
+}
+
+.bank-insurance-section p,
+.bank-section-subtitle {
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--parchment-muted);
+  margin: 0;
+}
+
+.bank-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.bank-vault-card,
+.insurance-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 13px;
+  border: 1.5px solid var(--brass-line);
+  background: linear-gradient(
+    155deg,
+    rgba(16, 36, 56, 0.86) 0%,
+    rgba(9, 23, 39, 0.92) 58%,
+    rgba(18, 22, 26, 0.95) 100%
+  );
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(243, 234, 216, 0.14);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+}
+
+.bank-vault-card:hover,
+.insurance-card:hover {
+  border-color: var(--brass-bright);
+}
+
+.insurance-card.is-insured {
+  border-color: var(--gold);
+  background: linear-gradient(
+    145deg,
+    rgba(128, 84, 16, 0.5) 0%,
+    rgba(42, 34, 16, 0.92) 52%,
+    rgba(12, 24, 38, 0.96) 100%
+  );
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.44),
+    0 0 22px rgba(251, 191, 36, 0.36),
+    0 0 10px rgba(253, 230, 138, 0.24),
+    inset 0 1px 0 rgba(254, 243, 199, 0.42),
+    inset 0 0 0 1px rgba(253, 224, 71, 0.34);
+}
+
+.insurance-card.is-insured:hover {
+  border-color: #fde68a;
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.48),
+    0 0 28px rgba(251, 191, 36, 0.46),
+    inset 0 1px 0 rgba(254, 243, 199, 0.52);
+}
+
+.bank-balance-value {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.8vw, 28px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+  color: #fde68a;
+  text-shadow: 0 0 12px rgba(251, 191, 36, 0.28);
+}
+
+.bank-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid rgba(200, 159, 84, 0.2);
+}
+
+@media (max-width: 768px) {
+  .bank-insurance-section {
+    padding: 11px 12px;
+    gap: 9px;
+  }
+
+  .bank-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .port-resupply-btn {
+    padding: 4px 9px;
+    font-size: 11px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud-tl .hud-supplies-pill,
+  .hud-tl .hud-insurance-pill {
+    padding: 2px 6px;
+    font-size: 9.5px;
+  }
+}
+
 
 

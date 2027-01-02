@@ -259,6 +259,8 @@ const hudMoralePill = reqEl('hud-morale-pill');
 const hudOfficerChip = reqEl('hud-officer-chip');
 const hudTreasurePill = reqEl<HTMLButtonElement>('hud-treasure-pill');
 const hudConvoyPill = reqEl('hud-convoy-pill');
+const hudSuppliesPill = reqEl<HTMLButtonElement>('hud-supplies-pill');
+const hudInsurancePill = reqEl('hud-insurance-pill');
 const hudMarketTicker = reqEl<HTMLButtonElement>('hud-market-ticker');
 const hudEncounterTicker = reqEl<HTMLButtonElement>('hud-encounter-ticker');
 const floatingFxLayer = reqEl('floating-fx-layer');
@@ -365,6 +367,7 @@ const portRepBadge = reqEl('port-rep-badge');
 const portModalTreasury = reqEl('port-modal-treasury');
 const portModalCargo = reqEl('port-modal-cargo');
 const portModalCores = reqEl('port-modal-cores');
+const portResupplyBtn = reqEl<HTMLButtonElement>('port-resupply-btn');
 const leavePortBtn = reqEl<HTMLButtonElement>('leave-port-btn');
 const portTabsNav = reqEl('port-tabs');
 
@@ -380,9 +383,52 @@ const learnedSkillsBar = reqEl('learned-skills-bar');
 
 const marketPortSummary = reqEl('market-port-summary');
 const marketGoodsList = reqEl('market-goods-list');
+const bankInsuranceSection = document.createElement('section');
+bankInsuranceSection.className = 'bank-insurance-section';
+marketPortSummary.insertAdjacentElement('afterend', bankInsuranceSection);
+bankInsuranceSection.addEventListener('click', (e) => {
+  const target = e.target as HTMLElement | null;
+  if (!target) return;
+  const me = lastSelfShip;
+  if (!me) return;
+
+  const depBtn = target.closest<HTMLButtonElement>('[data-bank-deposit]');
+  if (depBtn && !depBtn.disabled) {
+    const raw = depBtn.dataset.bankDeposit;
+    const amt = raw === 'half' ? Math.floor(me.treasuryGold / 2) : Number(raw);
+    if (Number.isFinite(amt) && amt > 0) {
+      audio.unlock();
+      void sendPortAction({ action: 'bank_deposit', amount: amt });
+      audio.playBankChime();
+      triggerHaptic(14);
+    }
+    return;
+  }
+
+  const wdBtn = target.closest<HTMLButtonElement>('[data-bank-withdraw]');
+  if (wdBtn && !wdBtn.disabled) {
+    const raw = wdBtn.dataset.bankWithdraw;
+    const amt = raw === 'all' ? Math.floor(me.bankSilver ?? 0) : Number(raw);
+    if (Number.isFinite(amt) && amt > 0) {
+      audio.unlock();
+      void sendPortAction({ action: 'bank_withdraw', amount: amt });
+      audio.playBankChime();
+      triggerHaptic(14);
+    }
+    return;
+  }
+
+  const insBtn = target.closest<HTMLButtonElement>('[data-buy-insurance]');
+  if (insBtn && !insBtn.disabled) {
+    audio.unlock();
+    void sendPortAction({ action: 'buy_insurance' });
+    audio.playBankChime();
+    triggerHaptic(18);
+  }
+});
 const convoySection = document.createElement('section');
 convoySection.className = 'convoy-section';
-marketPortSummary.insertAdjacentElement('afterend', convoySection);
+bankInsuranceSection.insertAdjacentElement('afterend', convoySection);
 const selectedConvoyEnvoy: Record<string, string> = {};
 
 const shipyardClassList = reqEl('shipyard-class-list');
@@ -1637,6 +1683,54 @@ async function sendPortAction(payload: PortActionPayload): Promise<void> {
   }
 }
 
+async function sendGatherSupplies(): Promise<void> {
+  audio.unlock();
+  if (!myPlayerId) {
+    pushCallout(lt('尚未連入海域。', '尚未连入海域。', 'Not connected to the sea yet.'), 'info');
+    return;
+  }
+
+  if (transportMode === 'ws' && ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'gather_supplies' }));
+    return;
+  }
+
+  try {
+    const res = await fetch(apiUrl('api/mp/action'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playerId: myPlayerId, type: 'gather_supplies' }),
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      messageI18n?: LocalizedText;
+      error?: string;
+      eventSeq?: number;
+      snapshot?: WorldSnapshot;
+    };
+    if (data.snapshot) {
+      if (typeof data.eventSeq === 'number') httpEventSeq = data.eventSeq;
+      applySnapshotFromServer(data.snapshot);
+    }
+    if (!data.ok && data.messageI18n) {
+      pushCallout(loc(data.messageI18n, currentLang), 'info');
+    } else if (!data.ok && data.error) {
+      pushCallout(
+        sanitizeUiError(
+          data.error,
+          lt('目前無法汲水捕魚。', '目前无法汲水捕鱼。', 'Cannot forage right now.'),
+        ),
+        'info',
+      );
+    }
+  } catch {
+    pushCallout(
+      lt('暫無法傳達汲水指令，請稍後再試。', '暂无法传达汲水指令，请稍后再试。', 'Unable to forage right now. Try again.'),
+      'sink',
+    );
+  }
+}
+
 async function joinViaHttp(): Promise<void> {
   transportMode = 'http';
   stopHttpPoll();
@@ -1789,6 +1883,18 @@ async function connectAndJoin(): Promise<void> {
         );
       } else if (msg.error) {
         pushCallout(sanitizeUiError(msg.error, lt('無法強化。', '无法强化。', 'Upgrade unavailable.')), 'sink');
+      }
+    } else if (msg.type === 'gather_supplies_result') {
+      if (!msg.ok && msg.messageI18n) {
+        pushCallout(loc(msg.messageI18n, currentLang), 'info');
+      } else if (!msg.ok && msg.error) {
+        pushCallout(
+          sanitizeUiError(
+            msg.error,
+            lt('目前無法汲水捕魚。', '目前无法汲水捕鱼。', 'Cannot forage right now.'),
+          ),
+          'info',
+        );
       }
     }
   });
@@ -2158,6 +2264,9 @@ window.addEventListener('keydown', (e) => {
     } else if (e.code === 'KeyB') {
       audio.unlock();
       sendInput({ boardNearest: true });
+    } else if (e.code === 'KeyH') {
+      audio.unlock();
+      void sendGatherSupplies();
     } else if (e.code === 'Digit1') {
       audio.unlock();
       setAmmoType('round');
@@ -2496,6 +2605,11 @@ hudTreasurePill.addEventListener('click', () => {
     startAutoSail({ kind: 'treasure' });
   }
 });
+hudSuppliesPill.addEventListener('click', () => {
+  audio.unlock();
+  void sendGatherSupplies();
+  triggerHaptic(14);
+});
 seaChartCloseBtn.addEventListener('click', () => closeSeaChartModal());
 seaChartModal.addEventListener('click', (e) => {
   if (e.target === seaChartModal) {
@@ -2526,6 +2640,12 @@ drawerToggleBtn.addEventListener('click', () => {
 hudQuestChip.addEventListener('click', () => {
   audio.unlock();
   openPortModal('quests');
+});
+portResupplyBtn.addEventListener('click', () => {
+  audio.unlock();
+  void sendPortAction({ action: 'resupply_fleet' });
+  audio.playSupplySplash();
+  triggerHaptic(16);
 });
 leavePortBtn.addEventListener('click', () => closePortModal());
 
@@ -2706,6 +2826,11 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     me.convoysCompleted ?? 0,
     (me.claimedTitles ?? []).join(','),
     me.activeTitleId ?? '',
+    Math.floor(me.supplies ?? 0),
+    me.bankSilver ?? 0,
+    (me.insuranceUntil ?? 0) > Date.now()
+      ? Math.ceil(((me.insuranceUntil ?? 0) - Date.now()) / 5000)
+      : 0,
     lastNpcResult?.seq ?? 0,
   ].join('|');
 }
@@ -2751,6 +2876,32 @@ function updatePortHeaderMeta(me: SerializedShip | null, port: PortDef | null): 
   portModalTreasury.textContent = `${t(currentLang, 'hud_treasury')} ${formatTael(treasury)}`;
   portModalCargo.textContent = `${t(currentLang, 'hud_cargo_hold')} ${used} / ${cap}`;
   portModalCores.textContent = `${t(currentLang, 'hud_demon_cores')} ${cores}`;
+
+  if (me && port) {
+    portResupplyBtn.classList.remove('hidden');
+    const curSupplies = me.supplies ?? 100;
+    const maxSupplies = Math.max(1, me.maxSupplies ?? 100);
+    const missing = Math.ceil(maxSupplies - curSupplies);
+    if (missing <= 0) {
+      portResupplyBtn.textContent = `${t(currentLang, 'resupplyFull')} (${Math.round(curSupplies)}/${maxSupplies})`;
+      portResupplyBtn.disabled = true;
+    } else {
+      const portInvestLv = me.portInvestments?.[port.id] ?? 0;
+      const isOccupier =
+        lastSnapshot?.portForts?.find((f) => f.portId === port.id)?.occupiedByShipId === me.id;
+      const kingdomTier = getKingdomRank(me.kingdomRep?.[port.kingdom] ?? 0).tier;
+      const isFree = portInvestLv >= 5 || isOccupier || kingdomTier >= 2;
+      const cost = isFree ? 0 : Math.max(5, Math.ceil(missing / 3));
+      const costText =
+        cost === 0
+          ? lt('免費', '免费', 'FREE')
+          : `${cost} ${t(currentLang, 'unit_tael')}`;
+      portResupplyBtn.textContent = `${t(currentLang, 'resupplyBtn')} (${costText})`;
+      portResupplyBtn.disabled = me.treasuryGold < cost;
+    }
+  } else {
+    portResupplyBtn.classList.add('hidden');
+  }
 }
 
 function renderPortModalIfDirty(force = false): void {
@@ -3512,9 +3663,68 @@ function renderConvoySection(me: SerializedShip, port: PortDef | null): void {
   });
 }
 
+function renderBankInsuranceSection(me: SerializedShip, port: PortDef | null): void {
+  const taelUnit = t(currentLang, 'unit_tael');
+  const bankSilver = Math.floor(me.bankSilver ?? 0);
+  const hasQuartermaster = Boolean(me.officerDeck?.quartermaster);
+  const rateTag = hasQuartermaster ? '+2.5%/min' : '+2%/min';
+  const insRemainingMs = (me.insuranceUntil ?? 0) - Date.now();
+  const isInsured = insRemainingMs > 0;
+  const insStatusText = isInsured
+    ? `${t(currentLang, 'insuranceActiveBadge')} (${formatCountdownMinSec(insRemainingMs / 1000)})`
+    : t(currentLang, 'insuranceUninsured');
+  const docked = Boolean(port);
+
+  bankInsuranceSection.innerHTML = `
+    <div class="convoy-card-head">
+      <h3 class="bank-section-title">${escapeHtml(t(currentLang, 'bankSectionTitle'))}</h3>
+      <span class="convoy-profit-pill">${escapeHtml(rateTag)}</span>
+    </div>
+    <p class="bank-section-subtitle">${escapeHtml(t(currentLang, 'bankSectionSubtitle'))}</p>
+    <div class="bank-grid">
+      <article class="bank-vault-card">
+        <div class="convoy-card-head">
+          <span class="muted small" style="margin:0;">${escapeHtml(t(currentLang, 'bankBalanceLabel'))}</span>
+          <span class="convoy-profit-pill">${escapeHtml(rateTag)}</span>
+        </div>
+        <div class="bank-balance-value">${bankSilver.toLocaleString()} ${escapeHtml(taelUnit)}</div>
+        <div class="bank-btn-row">
+          <button type="button" class="btn btn-xs btn-secondary" data-bank-deposit="100" ${
+            docked && me.treasuryGold >= 100 ? '' : 'disabled'
+          }>${escapeHtml(t(currentLang, 'bankDeposit100'))}</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-bank-deposit="500" ${
+            docked && me.treasuryGold >= 500 ? '' : 'disabled'
+          }>${escapeHtml(t(currentLang, 'bankDeposit500'))}</button>
+          <button type="button" class="btn btn-xs btn-secondary" data-bank-deposit="half" ${
+            docked && me.treasuryGold >= 2 ? '' : 'disabled'
+          }>${escapeHtml(t(currentLang, 'bankDepositHalf'))}</button>
+          <button type="button" class="btn btn-xs btn-primary" data-bank-withdraw="100" ${
+            docked && bankSilver >= 100 ? '' : 'disabled'
+          }>${escapeHtml(t(currentLang, 'bankWithdraw100'))}</button>
+          <button type="button" class="btn btn-xs btn-primary" data-bank-withdraw="all" ${
+            docked && bankSilver > 0 ? '' : 'disabled'
+          }>${escapeHtml(t(currentLang, 'bankWithdrawAll'))}</button>
+        </div>
+      </article>
+      <article class="insurance-card${isInsured ? ' is-insured' : ''}">
+        <div class="convoy-card-head">
+          <h4 class="convoy-card-title">${escapeHtml(t(currentLang, 'insuranceTitle'))}</h4>
+          <span class="convoy-profit-pill">${escapeHtml(insStatusText)}</span>
+        </div>
+        <div class="bank-btn-row">
+          <button type="button" class="btn btn-sm btn-primary" data-buy-insurance="1" ${
+            docked && me.treasuryGold >= 50 ? '' : 'disabled'
+          }>${escapeHtml(t(currentLang, 'insuranceBuyBtn'))}</button>
+        </div>
+      </article>
+    </div>
+  `;
+}
+
 function renderMarketTab(me: SerializedShip, port: PortDef | null): void {
   marketPortSummary.innerHTML = '';
   marketGoodsList.innerHTML = '';
+  renderBankInsuranceSection(me, port);
   renderConvoySection(me, port);
 
   const used = cargoUsedCount(me.cargoItems);
@@ -5860,6 +6070,39 @@ function updateHud(snap: WorldSnapshot): void {
       hudConvoyPill.classList.add('hidden');
     }
 
+    // Phase 31 (v3.1): Fleet Supplies & Sea Foraging HUD Pill
+    const curSupplies = me.supplies ?? 100;
+    const maxSupplies = Math.max(1, me.maxSupplies ?? 100);
+    const supplyPct = Math.max(0, Math.min(100, Math.round((curSupplies / maxSupplies) * 100)));
+    hudSuppliesPill.classList.toggle('is-well', supplyPct >= 60);
+    hudSuppliesPill.classList.toggle('is-low', supplyPct > 0 && supplyPct < 25);
+    hudSuppliesPill.classList.toggle('is-empty', supplyPct <= 0);
+    const gatherCd = me.supplyGatherCooldown ?? 0;
+    hudSuppliesPill.textContent =
+      gatherCd > 0 ? `🍞 ${supplyPct}% (${Math.ceil(gatherCd)}s)` : `🍞 ${supplyPct}%`;
+    const supplyStatus =
+      supplyPct >= 60
+        ? t(currentLang, 'suppliesWellProvisioned')
+        : supplyPct <= 0
+        ? t(currentLang, 'suppliesDepleted')
+        : supplyPct < 25
+        ? t(currentLang, 'suppliesLow')
+        : t(currentLang, 'suppliesLabel');
+    hudSuppliesPill.title = `${t(currentLang, 'gatherSuppliesBtn')} (H) · ${Math.round(
+      curSupplies,
+    )}/${maxSupplies} · ${supplyStatus}`;
+
+    // Phase 32 (v3.2): Voyage Cargo Insurance HUD Pill
+    const insRemainingMs = (me.insuranceUntil ?? 0) - Date.now();
+    if (insRemainingMs > 0) {
+      hudInsurancePill.textContent = `${t(currentLang, 'insuranceActiveBadge')} ${formatCountdownMinSec(
+        insRemainingMs / 1000,
+      )}`;
+      hudInsurancePill.classList.remove('hidden');
+    } else {
+      hudInsurancePill.classList.add('hidden');
+    }
+
     if (isPortModalOpen()) {
       renderPortModalIfDirty(false);
     }
@@ -5868,6 +6111,7 @@ function updateHud(snap: WorldSnapshot): void {
     hudOfficerChip.classList.add('hidden');
     hudTreasurePill.classList.add('hidden');
     hudConvoyPill.classList.add('hidden');
+    hudInsurancePill.classList.add('hidden');
     btnBoarding.classList.remove('is-ready-target');
     touchBoard.classList.remove('is-ready-target');
   }
@@ -6037,6 +6281,10 @@ function updateHud(snap: WorldSnapshot): void {
             discoveries: me.discoveries,
             claimedTitles: me.claimedTitles ?? [],
             activeTitleId: me.activeTitleId ?? null,
+            supplies: me.supplies ?? 100,
+            maxSupplies: me.maxSupplies ?? 100,
+            bankSilver: me.bankSilver ?? 0,
+            insuranceUntil: me.insuranceUntil ?? 0,
             portCooldown: me.portCooldown,
             starboardCooldown: me.starboardCooldown,
           }
@@ -7054,6 +7302,56 @@ function processSnapshotEvents(events: WorldEvent[]): void {
             ? loc(ev.textI18n, currentLang)
             : ev.text ?? `⛵ +${amt} ${t(currentLang, 'unit_tael')}`;
           pushCallout(convoyMsg, 'bank');
+        }
+        break;
+      }
+      case 'supplies_gathered': {
+        if (ev.shipId === myPlayerId) {
+          audio.playSupplySplash();
+          triggerHaptic(14);
+          const amt = typeof ev.amount === 'number' ? Math.round(ev.amount) : 0;
+          spawnFloatingFx(ev.x, ev.y + 9, ev.z, `🍞 +${amt}`, 'heal');
+          const msg = ev.textI18n
+            ? loc(ev.textI18n, currentLang)
+            : ev.text ?? `🍞 +${amt}`;
+          pushCallout(msg, 'info');
+        }
+        break;
+      }
+      case 'bank_interest': {
+        if (ev.shipId === myPlayerId) {
+          audio.playBankChime();
+          const amt = typeof ev.amount === 'number' ? Math.round(ev.amount) : 0;
+          spawnFloatingFx(
+            ev.x,
+            ev.y + 10,
+            ev.z,
+            `🏦 +${amt} ${t(currentLang, 'unit_tael')}`,
+            'gold',
+          );
+          const msg = ev.textI18n
+            ? loc(ev.textI18n, currentLang)
+            : ev.text ?? `🏦 +${amt} ${t(currentLang, 'unit_tael')}`;
+          pushCallout(msg, 'bank');
+        }
+        break;
+      }
+      case 'insurance_payout': {
+        if (ev.shipId === myPlayerId) {
+          audio.playBankChime();
+          triggerHaptic(22);
+          const amt = typeof ev.amount === 'number' ? Math.round(ev.amount) : 0;
+          spawnFloatingFx(
+            ev.x,
+            ev.y + 11,
+            ev.z,
+            `🛡️ +${amt} ${t(currentLang, 'unit_tael')}`,
+            'gold',
+          );
+          const msg = ev.textI18n
+            ? loc(ev.textI18n, currentLang)
+            : ev.text ?? `🛡️ +${amt} ${t(currentLang, 'unit_tael')}`;
+          pushCallout(msg, 'bank');
         }
         break;
       }

@@ -19,6 +19,7 @@ import {
   maxHpForShip,
   serializeWorld,
   stepSimulation,
+  triggerGatherSupplies,
 } from '../shared/sim';
 import type {
   CabinId,
@@ -374,6 +375,30 @@ function sanitizeActiveTitleId(raw: unknown, claimed: string[]): string | null {
   return claimed.includes(raw) ? raw : null;
 }
 
+function sanitizeSupplies(raw: unknown): number {
+  if (typeof raw !== 'number' && typeof raw !== 'string') return 110;
+  if (typeof raw === 'string' && raw.trim() === '') return 110;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return 110;
+  return clampNumber(num, 0, 500);
+}
+
+function sanitizeBankSilver(raw: unknown): number {
+  if (typeof raw !== 'number' && typeof raw !== 'string') return 0;
+  if (typeof raw === 'string' && raw.trim() === '') return 0;
+  const num = Math.floor(Number(raw));
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.min(10_000_000, num);
+}
+
+function sanitizeInsuranceUntil(raw: unknown): number {
+  if (typeof raw !== 'number' && typeof raw !== 'string') return 0;
+  if (typeof raw === 'string' && raw.trim() === '') return 0;
+  const num = Math.floor(Number(raw));
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return num;
+}
+
 async function verifyBearerToken(authHeader: unknown): Promise<DecodedIdToken | null> {
   if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
@@ -503,6 +528,9 @@ function defaultExtendedSave(): CaptainExtendedSave {
     demonCores: 0,
     claimedTitles: [],
     activeTitleId: null,
+    supplies: 110,
+    bankSilver: 0,
+    insuranceUntil: 0,
   };
 }
 
@@ -627,6 +655,9 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
 
   const claimedTitles = sanitizeClaimedTitles(d.claimedTitles);
   const activeTitleId = sanitizeActiveTitleId(d.activeTitleId, claimedTitles);
+  const supplies = sanitizeSupplies(d.supplies);
+  const bankSilver = sanitizeBankSilver(d.bankSilver);
+  const insuranceUntil = sanitizeInsuranceUntil(d.insuranceUntil);
 
   return {
     shipClass,
@@ -655,6 +686,9 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
     demonCores,
     claimedTitles,
     activeTitleId,
+    supplies,
+    bankSilver,
+    insuranceUntil,
   };
 }
 
@@ -676,6 +710,9 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
     const completedQuests = sanitizeCompletedQuests(ship.completedQuests);
     const claimedTitles = sanitizeClaimedTitles(ship.claimedTitles);
     const activeTitleId = sanitizeActiveTitleId(ship.activeTitleId, claimedTitles);
+    const supplies = sanitizeSupplies(ship.supplies);
+    const bankSilver = sanitizeBankSilver(ship.bankSilver);
+    const insuranceUntil = sanitizeInsuranceUntil(ship.insuranceUntil);
     const payload: CaptainExtendedSave = {
       shipClass: ship.shipClass,
       cargoItems: { ...ship.cargoItems },
@@ -703,6 +740,9 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
       demonCores: ship.demonCores,
       claimedTitles,
       activeTitleId,
+      supplies,
+      bankSilver,
+      insuranceUntil,
     };
     await adminDb
       .collection('captain_saves')
@@ -786,6 +826,9 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
   ship.demonCores = ext.demonCores;
   ship.claimedTitles = claimedTitles;
   ship.activeTitleId = activeTitleId;
+  ship.supplies = sanitizeSupplies(ext.supplies);
+  ship.bankSilver = sanitizeBankSilver(ext.bankSilver);
+  ship.insuranceUntil = sanitizeInsuranceUntil(ext.insuranceUntil);
   ship.maxHp = maxHpForShip(
     cls,
     ship.hullUpgrade,
@@ -1041,6 +1084,9 @@ wss.on('connection', (ws) => {
       const joinCompletedQuests = sanitizeCompletedQuests(msg.completedQuests);
       const joinClaimedTitles = sanitizeClaimedTitles(msg.claimedTitles);
       const joinActiveTitleId = sanitizeActiveTitleId(msg.activeTitleId, joinClaimedTitles);
+      const joinSupplies = sanitizeSupplies(msg.supplies);
+      const joinBankSilver = sanitizeBankSilver(msg.bankSilver);
+      const joinInsuranceUntil = sanitizeInsuranceUntil(msg.insuranceUntil);
       const existingId = shipIdBySocket.get(ws);
       if (existingId && world.ships.has(existingId)) {
         const ship = world.ships.get(existingId)!;
@@ -1094,7 +1140,10 @@ wss.on('connection', (ws) => {
             msg.sectAffinity !== undefined ||
             msg.completedQuests !== undefined ||
             msg.claimedTitles !== undefined ||
-            msg.activeTitleId !== undefined)
+            msg.activeTitleId !== undefined ||
+            msg.supplies !== undefined ||
+            msg.bankSilver !== undefined ||
+            msg.insuranceUntil !== undefined)
         ) {
           if (
             msg.recruitedOfficers !== undefined ||
@@ -1235,6 +1284,15 @@ wss.on('connection', (ws) => {
               mergedTitles
             );
           }
+          if (msg.supplies !== undefined) {
+            ship.supplies = joinSupplies;
+          }
+          if (msg.bankSilver !== undefined) {
+            ship.bankSilver = Math.max(ship.bankSilver, joinBankSilver);
+          }
+          if (msg.insuranceUntil !== undefined) {
+            ship.insuranceUntil = Math.max(ship.insuranceUntil, joinInsuranceUntil);
+          }
         }
         sendJson(ws, { type: 'welcome', playerId: existingId });
         return;
@@ -1307,6 +1365,9 @@ wss.on('connection', (ws) => {
         completedQuests: joinCompletedQuests,
         claimedTitles: joinClaimedTitles,
         activeTitleId: joinActiveTitleId,
+        supplies: joinSupplies,
+        bankSilver: joinBankSilver,
+        insuranceUntil: joinInsuranceUntil,
       });
       if (ext) {
         applyExtendedSaveToShip(ship, ext);
@@ -1372,6 +1433,12 @@ wss.on('connection', (ws) => {
         void persistCaptainProgress(ship);
       }
       sendJson(ws, { type: 'port_action_result', action: payload.action, ...result });
+    } else if (type === 'gather_supplies') {
+      const result = triggerGatherSupplies(world, shipId, Date.now());
+      if (result.ok && ship.uid) {
+        void persistCaptainProgress(ship);
+      }
+      sendJson(ws, { type: 'gather_supplies_result', ...result });
     }
   });
 
@@ -1422,6 +1489,9 @@ async function createOrRefreshPlayer(opts: {
   completedQuests?: unknown;
   claimedTitles?: unknown;
   activeTitleId?: unknown;
+  supplies?: unknown;
+  bankSilver?: unknown;
+  insuranceUntil?: unknown;
 }): Promise<ShipState> {
   const joinOfficers = sanitizeRecruitedOfficers(opts.recruitedOfficers);
   const joinActiveOfficer = sanitizeActiveOfficerId(opts.activeOfficerId, joinOfficers);
@@ -1454,6 +1524,9 @@ async function createOrRefreshPlayer(opts: {
   const joinCompletedQuests = sanitizeCompletedQuests(opts.completedQuests);
   const joinClaimedTitles = sanitizeClaimedTitles(opts.claimedTitles);
   const joinActiveTitleId = sanitizeActiveTitleId(opts.activeTitleId, joinClaimedTitles);
+  const joinSupplies = sanitizeSupplies(opts.supplies);
+  const joinBankSilver = sanitizeBankSilver(opts.bankSilver);
+  const joinInsuranceUntil = sanitizeInsuranceUntil(opts.insuranceUntil);
   if (opts.existingId && world.ships.has(opts.existingId)) {
     const ship = world.ships.get(opts.existingId)!;
     ship.name = sanitizeName(opts.name);
@@ -1506,7 +1579,10 @@ async function createOrRefreshPlayer(opts: {
         opts.sectAffinity !== undefined ||
         opts.completedQuests !== undefined ||
         opts.claimedTitles !== undefined ||
-        opts.activeTitleId !== undefined)
+        opts.activeTitleId !== undefined ||
+        opts.supplies !== undefined ||
+        opts.bankSilver !== undefined ||
+        opts.insuranceUntil !== undefined)
     ) {
       if (
         opts.recruitedOfficers !== undefined ||
@@ -1647,6 +1723,15 @@ async function createOrRefreshPlayer(opts: {
           mergedTitles
         );
       }
+      if (opts.supplies !== undefined) {
+        ship.supplies = joinSupplies;
+      }
+      if (opts.bankSilver !== undefined) {
+        ship.bankSilver = Math.max(ship.bankSilver, joinBankSilver);
+      }
+      if (opts.insuranceUntil !== undefined) {
+        ship.insuranceUntil = Math.max(ship.insuranceUntil, joinInsuranceUntil);
+      }
     }
     return ship;
   }
@@ -1718,6 +1803,9 @@ async function createOrRefreshPlayer(opts: {
     completedQuests: joinCompletedQuests,
     claimedTitles: joinClaimedTitles,
     activeTitleId: joinActiveTitleId,
+    supplies: joinSupplies,
+    bankSilver: joinBankSilver,
+    insuranceUntil: joinInsuranceUntil,
   });
   if (ext) {
     applyExtendedSaveToShip(ship, ext);
@@ -1910,6 +1998,21 @@ function sanitizePortActionPayload(
       payload.titleId = rawTitleId.trim();
     }
   }
+  if (actionStr === 'bank_deposit' || actionStr === 'bank_withdraw') {
+    const rawAmount = src.amount;
+    if (typeof rawAmount !== 'number' && typeof rawAmount !== 'string') {
+      return { ok: false, action: actionStr, error: 'Invalid silver amount.' };
+    }
+    if (typeof rawAmount === 'string' && rawAmount.trim() === '') {
+      return { ok: false, action: actionStr, error: 'Invalid silver amount.' };
+    }
+    const amt = Number(rawAmount);
+    if (!Number.isInteger(amt) || amt < 1 || amt > 10_000_000) {
+      return { ok: false, action: actionStr, error: 'Invalid silver amount.' };
+    }
+    payload.amount = amt;
+  }
+  // 'resupply_fleet' and 'buy_insurance' require no extra payload fields.
   return { ok: true, payload };
 }
 
@@ -1958,6 +2061,9 @@ app.post('/api/mp/join', async (req, res) => {
       completedQuests: req.body?.completedQuests,
       claimedTitles: req.body?.claimedTitles,
       activeTitleId: req.body?.activeTitleId,
+      supplies: req.body?.supplies,
+      bankSilver: req.body?.bankSilver,
+      insuranceUntil: req.body?.insuranceUntil,
     });
     httpLastSeen.set(ship.id, Date.now());
     const snap = serializeWorld(world, []);
@@ -2025,6 +2131,19 @@ app.post('/api/mp/action', (req, res) => {
   const ship = playerId ? world.ships.get(playerId) : undefined;
   if (!ship) {
     res.status(404).json({ ok: false, error: 'Unknown captain.' });
+    return;
+  }
+  if (
+    req.body?.type === 'gather_supplies' ||
+    req.body?.payload?.type === 'gather_supplies' ||
+    req.body?.payload?.action === 'gather_supplies'
+  ) {
+    httpLastSeen.set(playerId, Date.now());
+    const result = triggerGatherSupplies(world, playerId, Date.now());
+    if (result.ok && ship.uid) {
+      void persistCaptainProgress(ship);
+    }
+    res.json({ ...result, eventSeq, snapshot: serializeWorld(world, []) });
     return;
   }
   const sanitized = sanitizePortActionPayload(ship, req.body?.payload);

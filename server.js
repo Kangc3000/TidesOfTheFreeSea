@@ -6753,6 +6753,10 @@ var BRACE_HEAL_RATIO = 0.15;
 var TAVERN_FEAST_COST = 35;
 var TAVERN_FEAST_DURATION_SEC = 180;
 var TAVERN_FEAST_HEAL_HP = 25;
+var SUPPLY_GATHER_COOLDOWN = 40;
+var INSURANCE_COST = 50;
+var INSURANCE_DURATION_MS = 10 * 60 * 1e3;
+var INSURANCE_MAX_DURATION_MS = 30 * 60 * 1e3;
 var HUMAN_RESPAWN_TIME = 4;
 var AI_RESPAWN_TIME = 7;
 var MAX_FLOTSAM_CHESTS = 48;
@@ -7133,6 +7137,14 @@ function getCombinedCabinBonuses(cabins, cabinOfficers, officerStars) {
 }
 function getShipCrewCap(ship) {
   return SHIP_CLASSES[ship.shipClass].crewCap + getCombinedCabinBonuses(ship.shipCabins, ship.cabinOfficers, ship.officerStars).crewCapBonus;
+}
+function getShipMaxSupplies(ship) {
+  const cabinBonus = (ship.shipCabins ?? []).reduce(
+    (acc, id) => acc + (id === "crew_quarters" || id === "cargo_hold" ? 10 : 0),
+    0
+  );
+  const cargoScale = (SHIP_CLASSES[ship.shipClass]?.cargoCap ?? 40) * 0.25;
+  return Math.round(100 + cabinBonus + cargoScale);
 }
 function getCombinedEscortBonuses(escorts) {
   const totals = {
@@ -7573,6 +7585,14 @@ function createShip(opts) {
     )
   ];
   const activeTitleId = opts.activeTitleId && CAPTAIN_TITLE_BY_ID[opts.activeTitleId] && claimedTitles.includes(opts.activeTitleId) ? opts.activeTitleId : null;
+  const maxSupplies = getShipMaxSupplies({ shipClass, shipCabins });
+  const supplies = clampNumber(
+    typeof opts.supplies === "number" && Number.isFinite(opts.supplies) ? opts.supplies : maxSupplies,
+    0,
+    maxSupplies
+  );
+  const bankSilver = Math.max(0, Math.floor(opts.bankSilver ?? 0));
+  const insuranceUntil = Math.max(0, Math.floor(opts.insuranceUntil ?? 0));
   return {
     id: opts.id,
     uid: opts.uid ?? null,
@@ -7664,6 +7684,11 @@ function createShip(opts) {
     convoysCompleted: 0,
     claimedTitles,
     activeTitleId,
+    supplies,
+    maxSupplies,
+    supplyGatherCooldown: 0,
+    bankSilver,
+    insuranceUntil,
     input: createEmptyInput()
   };
 }
@@ -8037,6 +8062,34 @@ function handleShipSunk(world2, attacker, victim, callbacks = {}) {
   victim.turnVel = 0;
   victim.burnTimer = 0;
   victim.sailCrippleTimer = 0;
+  const nowMs = Date.now();
+  if (victim.kind === "player" && victim.insuranceUntil > nowMs) {
+    let cargoValue = victim.cargoGold;
+    for (const [goodId, qty] of Object.entries(victim.cargoItems)) {
+      if (qty > 0) {
+        cargoValue += qty * (TRADE_GOODS[goodId]?.basePrice ?? 20);
+      }
+    }
+    const payout = Math.max(120, Math.round(cargoValue * 0.8));
+    victim.bankSilver += payout;
+    victim.insuranceUntil = 0;
+    const insText = trilingual(
+      `\u{1F6E1}\uFE0F \u56DB\u570B\u6D77\u5546\u9280\u865F\u7406\u8CE0\u5165\u5E33\uFF01\u6C89\u8239\u8CA8\u640D\u7406\u8CE0 +${payout} \u5169\u5DF2\u5B58\u5165\u9280\u865F\u91D1\u5EAB\uFF01`,
+      `\u{1F6E1}\uFE0F \u56DB\u56FD\u6D77\u5546\u94F6\u53F7\u7406\u8D54\u5165\u8D26\uFF01\u6C89\u8239\u8D27\u635F\u7406\u8D54 +${payout} \u4E24\u5DF2\u5B58\u5165\u94F6\u53F7\u91D1\u5E93\uFF01`,
+      `\u{1F6E1}\uFE0F Four-Kingdom Bank Insurance Payout! +${payout} taels deposited into your bank vault!`
+    );
+    world2.pendingEvents.push({
+      type: "insurance_payout",
+      x: victim.x,
+      y: 4,
+      z: victim.z,
+      shipId: victim.id,
+      amount: payout,
+      text: insText.en,
+      textI18n: insText
+    });
+    callbacks.onCaptainStateChanged?.(victim);
+  }
   const dropped = Math.floor(victim.cargoGold * 0.5);
   const baseDrop = dropped + (victim.kind === "demon" ? 90 : 40);
   const dropGold = attacker ? Math.round(baseDrop * plunderMultiplier(attacker)) : baseDrop;
@@ -8051,6 +8104,9 @@ function handleShipSunk(world2, attacker, victim, callbacks = {}) {
   if (attacker) {
     attacker.shipsSunk += 1;
     attacker.notoriety += victim.kind === "demon" ? 300 : 200;
+    if (attacker.kind === "player") {
+      attacker.supplies = Math.min(attacker.maxSupplies, attacker.supplies + 15);
+    }
     if (victim.kind === "pirate") {
       const nearPort = findNearestPort(victim.x, victim.z, world2.ports);
       const repKingdom = nearPort?.kingdom ?? "republic";
@@ -8336,9 +8392,12 @@ function fireBroadside(world2, ship, side) {
   const fwd = forwardVector(ship.heading);
   const ammo = ship.ammoType ?? "round";
   const ammoDmgMult = ammo === "chain" ? CHAIN_SHOT_DAMAGE_MULT : ammo === "fire" ? FIRE_SHOT_DAMAGE_MULT : 1;
+  const supplyDmgMult = ship.kind === "player" && ship.supplies <= 0 ? 0.85 : 1;
   const dmg = Math.max(
     1,
-    Math.round(cannonDamageForShip(ship) * getFormationModifiers(ship.formation).dmgMult * ammoDmgMult)
+    Math.round(
+      cannonDamageForShip(ship) * getFormationModifiers(ship.formation).dmgMult * ammoDmgMult * supplyDmgMult
+    )
   );
   const cannons = Math.max(1, SHIP_CLASSES[ship.shipClass].cannonsPerSide);
   for (let i = 0; i < cannons; i++) {
@@ -8889,7 +8948,54 @@ function applyUpgrade(ship, kind) {
   }
   return { ok: true, cost, level: next };
 }
-function applyPortAction(world2, ship, payload, callbacks = {}) {
+function triggerGatherSupplies(world2, shipId, _nowMs = Date.now()) {
+  const ship = world2.ships.get(shipId);
+  if (!ship || !ship.alive || ship.kind !== "player") {
+    return {
+      ok: false,
+      messageI18n: trilingual("\u7121\u6CD5\u63A1\u96C6\u88DC\u7D66\u3002", "\u65E0\u6CD5\u91C7\u96C6\u8865\u7ED9\u3002", "Cannot forage supplies.")
+    };
+  }
+  if (ship.supplyGatherCooldown > 0) {
+    const rem = Math.ceil(ship.supplyGatherCooldown);
+    return {
+      ok: false,
+      messageI18n: trilingual(
+        `\u6D77\u4E0A\u63A1\u96C6\u51B7\u537B\u4E2D\uFF08\u5C1A\u9918 ${rem} \u79D2\uFF09\u3002`,
+        `\u6D77\u4E0A\u91C7\u96C6\u51B7\u5374\u4E2D\uFF08\u5C1A\u4F59 ${rem} \u79D2\uFF09\u3002`,
+        `Sea foraging on cooldown (${rem}s remaining).`
+      )
+    };
+  }
+  const isWetWeather = world2.weather === "monsoon" || world2.weather === "storm";
+  const baseGain = isWetWeather ? 40 : 25;
+  ship.maxSupplies = getShipMaxSupplies(ship);
+  const before = ship.supplies;
+  ship.supplies = Math.min(ship.maxSupplies, ship.supplies + baseGain);
+  const gained = Math.round(ship.supplies - before);
+  ship.supplyGatherCooldown = SUPPLY_GATHER_COOLDOWN;
+  const messageI18n = isWetWeather ? trilingual(
+    `\u{1F327}\uFE0F \u8D81\u8457\u98A8\u96E8\u6536\u96C6\u96E8\u6C34\u4E26\u6355\u7372\u6D77\u9B5A\uFF0C\u8266\u968A\u88DC\u7D66 +${gained}\uFF01`,
+    `\u{1F327}\uFE0F \u8D81\u7740\u98CE\u96E8\u6536\u96C6\u96E8\u6C34\u5E76\u6355\u83B7\u6D77\u9C7C\uFF0C\u8230\u961F\u8865\u7ED9 +${gained}\uFF01`,
+    `\u{1F327}\uFE0F Harvested rainwater & storm catch! Fleet supplies +${gained}!`
+  ) : trilingual(
+    `\u{1F3A3} \u8266\u968A\u65BC\u6D77\u4E0A\u5782\u91E3\u63A1\u96C6\u6DE1\u6C34\uFF0C\u88DC\u7D66 +${gained}\uFF01`,
+    `\u{1F3A3} \u8230\u961F\u4E8E\u6D77\u4E0A\u5782\u9493\u91C7\u96C6\u6DE1\u6C34\uFF0C\u8865\u7ED9 +${gained}\uFF01`,
+    `\u{1F3A3} Foraged fish & fresh water at sea! Fleet supplies +${gained}!`
+  );
+  world2.pendingEvents.push({
+    type: "supplies_gathered",
+    x: ship.x,
+    y: 4,
+    z: ship.z,
+    shipId: ship.id,
+    amount: gained,
+    text: messageI18n.en,
+    textI18n: messageI18n
+  });
+  return { ok: true, gained, messageI18n };
+}
+function applyPortAction(world2, ship, payload, callbacks = {}, nowMs = Date.now()) {
   if (payload.action === "set_formation") {
     const f = payload.formation;
     if (f !== "line" && f !== "wedge" && f !== "crane") {
@@ -9055,6 +9161,8 @@ function applyPortAction(world2, ship, payload, callbacks = {}) {
         ship.escorts
       );
       ship.hp = ship.maxHp;
+      ship.maxSupplies = getShipMaxSupplies(ship);
+      ship.supplies = Math.min(ship.maxSupplies, ship.supplies);
       const msg = trilingual(
         `\u5DF2\u63DB\u8CFC\u65B0\u8266\u3010${newDef.name["zh-TW"]}\u3011\uFF08\u6DE8\u4ED8 ${netCost} \u5169\uFF09`,
         `\u5DF2\u6362\u8D2D\u65B0\u8230\u3010${newDef.name["zh-CN"]}\u3011\uFF08\u51C0\u4ED8 ${netCost} \u4E24\uFF09`,
@@ -9467,6 +9575,8 @@ function applyPortAction(world2, ship, payload, callbacks = {}) {
       if (ship.crew.length > ship.crewCap) {
         ship.crew = ship.crew.slice(0, ship.crewCap);
       }
+      ship.maxSupplies = getShipMaxSupplies(ship);
+      ship.supplies = Math.min(ship.maxSupplies, ship.supplies);
       callbacks.onCaptainStateChanged?.(ship);
       return {
         ok: true,
@@ -9909,6 +10019,7 @@ function applyPortAction(world2, ship, payload, callbacks = {}) {
       }
       ship.treasuryGold -= TAVERN_FEAST_COST;
       ship.hp = Math.min(ship.maxHp, ship.hp + TAVERN_FEAST_HEAL_HP);
+      ship.supplies = Math.min(ship.maxSupplies, ship.supplies + 25);
       ship.crewFeastTimer = TAVERN_FEAST_DURATION_SEC;
       adjustPortAffinity(ship, port2.id, 5);
       return {
@@ -10235,6 +10346,148 @@ function applyPortAction(world2, ship, payload, callbacks = {}) {
         )
       };
     }
+    case "resupply_fleet": {
+      if (!port2) {
+        return { ok: false, error: "Must be docked at a port to resupply the fleet." };
+      }
+      ship.maxSupplies = getShipMaxSupplies(ship);
+      const missing = Math.ceil(ship.maxSupplies - ship.supplies);
+      if (missing <= 0) {
+        return {
+          ok: false,
+          error: "Fleet supplies are already full.",
+          messageI18n: trilingual(
+            "\u8266\u968A\u53E3\u7CE7\u8207\u6DE1\u6C34\u5DF2\u6EFF\u5009\u3002",
+            "\u8230\u961F\u53E3\u7CAE\u4E0E\u6DE1\u6C34\u5DF2\u6EE1\u4ED3\u3002",
+            "Fleet supplies are already full."
+          )
+        };
+      }
+      const portInvestLv = ship.portInvestments[port2.id] ?? 0;
+      const isOccupier = world2.portForts.get(port2.id)?.occupiedByShipId === ship.id;
+      const kingdomTier = getKingdomRank(ship.kingdomRep[port2.kingdom] ?? 0).tier;
+      const isFree = portInvestLv >= 5 || isOccupier || kingdomTier >= 2;
+      const cost = isFree ? 0 : Math.max(5, Math.ceil(missing / 3));
+      if (ship.treasuryGold < cost) {
+        return {
+          ok: false,
+          error: "Not enough silver to resupply the fleet.",
+          messageI18n: trilingual(
+            `\u9280\u5169\u4E0D\u8DB3\uFF0C\u88DC\u7D66\u8266\u968A\u9700 ${cost} \u5169\u3002`,
+            `\u94F6\u4E24\u4E0D\u8DB3\uFF0C\u8865\u7ED9\u8230\u961F\u9700 ${cost} \u4E24\u3002`,
+            `Not enough silver \u2014 resupplying costs ${cost} taels.`
+          )
+        };
+      }
+      ship.treasuryGold -= cost;
+      ship.supplies = ship.maxSupplies;
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: isFree ? trilingual(
+          `\u{1F35E} \u5DF2\u514D\u8CBB\u88DC\u8DB3\u8266\u968A\u6DE1\u6C34\u8207\u53E3\u7CE7\uFF08+${missing}\uFF0C\u6EFF\u5009 ${ship.maxSupplies}\uFF09\uFF01`,
+          `\u{1F35E} \u5DF2\u514D\u8D39\u8865\u8DB3\u8230\u961F\u6DE1\u6C34\u4E0E\u53E3\u7CAE\uFF08+${missing}\uFF0C\u6EE1\u4ED3 ${ship.maxSupplies}\uFF09\uFF01`,
+          `\u{1F35E} Fleet supplies fully restocked for FREE (+${missing}, ${ship.maxSupplies}/${ship.maxSupplies})!`
+        ) : trilingual(
+          `\u{1F35E} \u5DF2\u82B1\u8CBB ${cost} \u5169\u88DC\u8DB3\u8266\u968A\u6DE1\u6C34\u8207\u53E3\u7CE7\uFF08+${missing}\uFF0C\u6EFF\u5009 ${ship.maxSupplies}\uFF09\uFF01`,
+          `\u{1F35E} \u5DF2\u82B1\u8D39 ${cost} \u4E24\u8865\u8DB3\u8230\u961F\u6DE1\u6C34\u4E0E\u53E3\u7CAE\uFF08+${missing}\uFF0C\u6EE1\u4ED3 ${ship.maxSupplies}\uFF09\uFF01`,
+          `\u{1F35E} Restocked fleet supplies for ${cost} taels (+${missing}, ${ship.maxSupplies}/${ship.maxSupplies})!`
+        )
+      };
+    }
+    case "bank_deposit": {
+      if (!port2) {
+        return { ok: false, error: "Must be docked at a port to use the maritime bank." };
+      }
+      const amt = Math.floor(payload.amount ?? 0);
+      if (!Number.isFinite(amt) || amt <= 0) {
+        return { ok: false, error: "Invalid deposit amount." };
+      }
+      if (ship.treasuryGold < amt) {
+        return {
+          ok: false,
+          error: "Not enough silver to deposit.",
+          messageI18n: trilingual(
+            "\u96A8\u8EAB\u9280\u5169\u4E0D\u8DB3\uFF0C\u7121\u6CD5\u5B58\u5165\u9280\u865F\u3002",
+            "\u968F\u8EAB\u94F6\u4E24\u4E0D\u8DB3\uFF0C\u65E0\u6CD5\u5B58\u5165\u94F6\u53F7\u3002",
+            "Not enough silver on hand to deposit."
+          )
+        };
+      }
+      ship.treasuryGold -= amt;
+      ship.bankSilver += amt;
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `\u{1F3E6} \u5DF2\u5B58\u5165\u56DB\u570B\u6D77\u5546\u9280\u865F ${amt} \u5169\uFF08\u91D1\u5EAB\u9918\u984D ${ship.bankSilver} \u5169\uFF09\u3002`,
+          `\u{1F3E6} \u5DF2\u5B58\u5165\u56DB\u56FD\u6D77\u5546\u94F6\u53F7 ${amt} \u4E24\uFF08\u91D1\u5E93\u4F59\u989D ${ship.bankSilver} \u4E24\uFF09\u3002`,
+          `\u{1F3E6} Deposited ${amt} taels into Four-Kingdom Bank (Vault: ${ship.bankSilver} taels).`
+        )
+      };
+    }
+    case "bank_withdraw": {
+      if (!port2) {
+        return { ok: false, error: "Must be docked at a port to use the maritime bank." };
+      }
+      const amt = Math.floor(payload.amount ?? 0);
+      if (!Number.isFinite(amt) || amt <= 0) {
+        return { ok: false, error: "Invalid withdrawal amount." };
+      }
+      if (ship.bankSilver < amt) {
+        return {
+          ok: false,
+          error: "Not enough silver in bank vault.",
+          messageI18n: trilingual(
+            "\u9280\u865F\u91D1\u5EAB\u9918\u984D\u4E0D\u8DB3\uFF0C\u7121\u6CD5\u63D0\u9818\u3002",
+            "\u94F6\u53F7\u91D1\u5E93\u4F59\u989D\u4E0D\u8DB3\uFF0C\u65E0\u6CD5\u63D0\u9886\u3002",
+            "Not enough silver in the bank vault to withdraw."
+          )
+        };
+      }
+      ship.bankSilver -= amt;
+      ship.treasuryGold += amt;
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `\u{1F3E6} \u5DF2\u81EA\u56DB\u570B\u6D77\u5546\u9280\u865F\u63D0\u9818 ${amt} \u5169\uFF08\u91D1\u5EAB\u9918\u984D ${ship.bankSilver} \u5169\uFF09\u3002`,
+          `\u{1F3E6} \u5DF2\u81EA\u56DB\u56FD\u6D77\u5546\u94F6\u53F7\u63D0\u9886 ${amt} \u4E24\uFF08\u91D1\u5E93\u4F59\u989D ${ship.bankSilver} \u4E24\uFF09\u3002`,
+          `\u{1F3E6} Withdrew ${amt} taels from Four-Kingdom Bank (Vault: ${ship.bankSilver} taels).`
+        )
+      };
+    }
+    case "buy_insurance": {
+      if (!port2) {
+        return { ok: false, error: "Must be docked at a port to purchase cargo insurance." };
+      }
+      if (ship.treasuryGold < INSURANCE_COST) {
+        return {
+          ok: false,
+          error: "Not enough silver to purchase cargo insurance.",
+          messageI18n: trilingual(
+            `\u9280\u5169\u4E0D\u8DB3\uFF0C\u6295\u4FDD\u6D77\u5546\u8CA8\u904B\u96AA\u9700 ${INSURANCE_COST} \u5169\u3002`,
+            `\u94F6\u4E24\u4E0D\u8DB3\uFF0C\u6295\u4FDD\u6D77\u5546\u8D27\u8FD0\u9669\u9700 ${INSURANCE_COST} \u4E24\u3002`,
+            `Not enough silver \u2014 cargo insurance costs ${INSURANCE_COST} taels.`
+          )
+        };
+      }
+      ship.treasuryGold -= INSURANCE_COST;
+      ship.insuranceUntil = Math.min(
+        nowMs + INSURANCE_MAX_DURATION_MS,
+        Math.max(nowMs, ship.insuranceUntil) + INSURANCE_DURATION_MS
+      );
+      callbacks.onCaptainStateChanged?.(ship);
+      const minsLeft = Math.max(1, Math.round((ship.insuranceUntil - nowMs) / 6e4));
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `\u{1F6E1}\uFE0F \u5DF2\u6295\u4FDD\u56DB\u570B\u6D77\u5546\u8CA8\u904B\u96AA\uFF08\u82B1\u8CBB ${INSURANCE_COST} \u5169\uFF0C\u4FDD\u969C\u5C1A\u9918 ${minsLeft} \u5206\u9418\uFF0C\u6C89\u8239\u53EF\u7372 80% \u8CA8\u640D\u7406\u8CE0\u5165\u9280\u865F\uFF09\uFF01`,
+          `\u{1F6E1}\uFE0F \u5DF2\u6295\u4FDD\u56DB\u56FD\u6D77\u5546\u8D27\u8FD0\u9669\uFF08\u82B1\u8D39 ${INSURANCE_COST} \u4E24\uFF0C\u4FDD\u969C\u5C1A\u4F59 ${minsLeft} \u5206\u949F\uFF0C\u6C89\u8239\u53EF\u83B7 80% \u8D27\u635F\u7406\u8D54\u5165\u94F6\u53F7\uFF09\uFF01`,
+          `\u{1F6E1}\uFE0F Cargo Insurance active (${INSURANCE_COST} taels, ${minsLeft} min coverage \u2014 80% loss payout to bank on sink)!`
+        )
+      };
+    }
     default:
       return { ok: false, error: "Unknown port action." };
   }
@@ -10491,6 +10744,11 @@ function stepSimulation(world2, dt, callbacks = {}) {
         ship.burnTimer = 0;
         ship.sailCrippleTimer = 0;
         ship.escortCooldowns = ship.escorts.map(() => 0);
+        if (ship.kind === "player") {
+          ship.maxSupplies = getShipMaxSupplies(ship);
+          ship.supplies = ship.maxSupplies;
+          ship.supplyGatherCooldown = 0;
+        }
         ship.inSafeHarbor = isInsideSafeHarbor(ship.x, ship.z, world2.ports);
         ship.dockedPortId = findNearestDockablePort(ship.x, ship.z, world2.ports)?.id ?? null;
       }
@@ -10540,30 +10798,68 @@ function stepSimulation(world2, dt, callbacks = {}) {
     if (totalRegenPerSec > 0 && ship.alive && ship.hp < ship.maxHp && ship.burnTimer <= 0) {
       ship.hp = Math.min(ship.maxHp, ship.hp + totalRegenPerSec * clampedDt);
     }
+    let supplyRatio = 1;
+    if (ship.kind === "player") {
+      ship.maxSupplies = getShipMaxSupplies(ship);
+      ship.supplies = Math.min(ship.supplies, ship.maxSupplies);
+      ship.supplyGatherCooldown = Math.max(0, ship.supplyGatherCooldown - clampedDt);
+      if (!ship.inSafeHarbor && ship.sailLevel > 0) {
+        const cabinInfirmaryCount = ship.shipCabins.filter((c) => c === "infirmary").length;
+        const supplyDrain = 0.28 * (ship.sailLevel / 2) * (1 - Math.min(0.4, cabinInfirmaryCount * 0.12));
+        ship.supplies = Math.max(0, ship.supplies - supplyDrain * clampedDt);
+      }
+      supplyRatio = ship.supplies / Math.max(1, ship.maxSupplies);
+      if (supplyRatio >= 0.6 && !ship.inSafeHarbor && ship.sailLevel > 0 && ship.burnTimer <= 0 && ship.portCooldown <= 0 && ship.starboardCooldown <= 0 && ship.hp < ship.maxHp) {
+        ship.hp = Math.min(ship.maxHp, ship.hp + 1.2 * clampedDt);
+      }
+    }
     if (ship.kind === "player") {
       const totalInvestLv = getTotalInvestLevels(ship.portInvestments);
-      if (totalInvestLv > 0) {
+      if (totalInvestLv > 0 || ship.bankSilver >= 50) {
         ship.dividendTimer -= clampedDt;
         if (ship.dividendTimer <= 0) {
           ship.dividendTimer = 60;
-          const payout = totalInvestLv * PORT_INVEST_DIVIDEND_PER_LV;
-          ship.treasuryGold += payout;
-          const divText = trilingual(
-            `\u{1F4B0} \u842C\u6D0B\u5546\u6703\u5206\u7D05\u5165\u5E33\uFF01\u6295\u8CC7\u7E3D\u7D1A\u6578 Lv.${totalInvestLv}\uFF0C\u7372\u5229 +${payout} \u5169`,
-            `\u{1F4B0} \u4E07\u6D0B\u5546\u4F1A\u5206\u7EA2\u5165\u8D26\uFF01\u6295\u8D44\u603B\u7EA7\u6570 Lv.${totalInvestLv}\uFF0C\u83B7\u5229 +${payout} \u4E24`,
-            `\u{1F4B0} Maritime Guild dividend paid! Total Invest Lv.${totalInvestLv} earned +${payout} taels`
-          );
-          world2.pendingEvents.push({
-            type: "dividend_payout",
-            x: ship.x,
-            y: 4,
-            z: ship.z,
-            shipId: ship.id,
-            amount: payout,
-            text: divText.en,
-            textI18n: divText
-          });
-          callbacks.onCaptainStateChanged?.(ship);
+          if (totalInvestLv > 0) {
+            const payout = totalInvestLv * PORT_INVEST_DIVIDEND_PER_LV;
+            ship.treasuryGold += payout;
+            const divText = trilingual(
+              `\u{1F4B0} \u842C\u6D0B\u5546\u6703\u5206\u7D05\u5165\u5E33\uFF01\u6295\u8CC7\u7E3D\u7D1A\u6578 Lv.${totalInvestLv}\uFF0C\u7372\u5229 +${payout} \u5169`,
+              `\u{1F4B0} \u4E07\u6D0B\u5546\u4F1A\u5206\u7EA2\u5165\u8D26\uFF01\u6295\u8D44\u603B\u7EA7\u6570 Lv.${totalInvestLv}\uFF0C\u83B7\u5229 +${payout} \u4E24`,
+              `\u{1F4B0} Maritime Guild dividend paid! Total Invest Lv.${totalInvestLv} earned +${payout} taels`
+            );
+            world2.pendingEvents.push({
+              type: "dividend_payout",
+              x: ship.x,
+              y: 4,
+              z: ship.z,
+              shipId: ship.id,
+              amount: payout,
+              text: divText.en,
+              textI18n: divText
+            });
+            callbacks.onCaptainStateChanged?.(ship);
+          }
+          if (ship.bankSilver >= 50) {
+            const rate = 0.02 + (ship.officerDeck?.quartermaster ? 5e-3 : 0);
+            const interest = Math.min(120, Math.max(1, Math.floor(ship.bankSilver * rate)));
+            ship.bankSilver += interest;
+            const intText = trilingual(
+              `\u{1F3E6} \u56DB\u570B\u6D77\u5546\u9280\u865F\u8A08\u606F\u5165\u5E33\uFF01\u91D1\u5EAB\u5229\u606F +${interest} \u5169\uFF08\u9918\u984D ${ship.bankSilver} \u5169\uFF09`,
+              `\u{1F3E6} \u56DB\u56FD\u6D77\u5546\u94F6\u53F7\u8BA1\u606F\u5165\u8D26\uFF01\u91D1\u5E93\u5229\u606F +${interest} \u4E24\uFF08\u4F59\u989D ${ship.bankSilver} \u4E24\uFF09`,
+              `\u{1F3E6} Four-Kingdom Bank interest credited! +${interest} taels (Vault: ${ship.bankSilver} taels)`
+            );
+            world2.pendingEvents.push({
+              type: "bank_interest",
+              x: ship.x,
+              y: 4,
+              z: ship.z,
+              shipId: ship.id,
+              amount: interest,
+              text: intText.en,
+              textI18n: intText
+            });
+            callbacks.onCaptainStateChanged?.(ship);
+          }
         }
       }
       if (ship.activeTradeRoutes.length > 0) {
@@ -10738,7 +11034,8 @@ function stepSimulation(world2, dt, callbacks = {}) {
     const cabinSpeedMult = 1 + cabinBonuses.speedBonus;
     const escortSpeedMult = 1 + getCombinedEscortBonuses(ship.escorts).speedBonus;
     const sailCrippleMult = ship.sailCrippleTimer > 0 ? CHAIN_SHOT_SLOW_MULT : 1;
-    const targetSpeed = baseMax * throttle * windMult * sailorSpeedMultiplier(ship) * formationMod.speedMult * moraleSpeedMult * officerSpeedMult * figureheadSpeedMult * cabinSpeedMult * escortSpeedMult * sailCrippleMult;
+    const supplySpeedMult = ship.kind !== "player" ? 1 : ship.supplies <= 0 ? 0.78 : supplyRatio < 0.25 ? 0.9 : supplyRatio >= 0.6 ? 1.05 : 1;
+    const targetSpeed = baseMax * throttle * windMult * sailorSpeedMultiplier(ship) * formationMod.speedMult * moraleSpeedMult * officerSpeedMult * figureheadSpeedMult * cabinSpeedMult * escortSpeedMult * sailCrippleMult * supplySpeedMult;
     const accelRate = targetSpeed > ship.speed ? 1.15 : 1.45;
     ship.speed += (targetSpeed - ship.speed) * (1 - Math.exp(-accelRate * clampedDt));
     const baseTurn = ship.sailLevel === 0 ? TURN_RATE_FURLED : ship.sailLevel === 1 ? TURN_RATE_BATTLE : TURN_RATE_FULL;
@@ -11037,6 +11334,7 @@ function stepSimulation(world2, dt, callbacks = {}) {
           if (c.isRelic) {
             ship.notoriety += 15;
             ship.hp = Math.min(ship.maxHp, ship.hp + 35);
+            ship.supplies = Math.min(ship.maxSupplies, ship.supplies + 15);
             ship.windBuffTimer = Math.max(ship.windBuffTimer, 12);
             callbacks.onCaptainStateChanged?.(ship);
           }
@@ -11421,7 +11719,12 @@ function serializeWorld(world2, events) {
       })),
       convoysCompleted: s.convoysCompleted,
       claimedTitles: [...s.claimedTitles],
-      activeTitleId: s.activeTitleId
+      activeTitleId: s.activeTitleId,
+      supplies: Math.round(s.supplies * 10) / 10,
+      maxSupplies: s.maxSupplies,
+      supplyGatherCooldown: Math.round(s.supplyGatherCooldown * 10) / 10,
+      bankSilver: s.bankSilver,
+      insuranceUntil: s.insuranceUntil
     };
   });
   const wantedBounties = [];
@@ -11724,6 +12027,27 @@ function sanitizeActiveTitleId(raw, claimed) {
   if (!isCaptainTitleId(raw)) return null;
   return claimed.includes(raw) ? raw : null;
 }
+function sanitizeSupplies(raw) {
+  if (typeof raw !== "number" && typeof raw !== "string") return 110;
+  if (typeof raw === "string" && raw.trim() === "") return 110;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return 110;
+  return clampNumber(num, 0, 500);
+}
+function sanitizeBankSilver(raw) {
+  if (typeof raw !== "number" && typeof raw !== "string") return 0;
+  if (typeof raw === "string" && raw.trim() === "") return 0;
+  const num = Math.floor(Number(raw));
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.min(1e7, num);
+}
+function sanitizeInsuranceUntil(raw) {
+  if (typeof raw !== "number" && typeof raw !== "string") return 0;
+  if (typeof raw === "string" && raw.trim() === "") return 0;
+  const num = Math.floor(Number(raw));
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return num;
+}
 async function verifyBearerToken(authHeader) {
   if (typeof authHeader !== "string" || !authHeader.startsWith("Bearer ")) return null;
   const token = authHeader.slice(7).trim();
@@ -11846,7 +12170,10 @@ function defaultExtendedSave() {
     visitedEvents: [],
     demonCores: 0,
     claimedTitles: [],
-    activeTitleId: null
+    activeTitleId: null,
+    supplies: 110,
+    bankSilver: 0,
+    insuranceUntil: 0
   };
 }
 async function loadCaptainExtendedSave(uid) {
@@ -11936,6 +12263,9 @@ async function loadCaptainExtendedSave(uid) {
   const demonCores = Number.isFinite(rawCores) && rawCores > 0 ? rawCores : 0;
   const claimedTitles = sanitizeClaimedTitles(d.claimedTitles);
   const activeTitleId = sanitizeActiveTitleId(d.activeTitleId, claimedTitles);
+  const supplies = sanitizeSupplies(d.supplies);
+  const bankSilver = sanitizeBankSilver(d.bankSilver);
+  const insuranceUntil = sanitizeInsuranceUntil(d.insuranceUntil);
   return {
     shipClass,
     cargoItems,
@@ -11962,7 +12292,10 @@ async function loadCaptainExtendedSave(uid) {
     visitedEvents,
     demonCores,
     claimedTitles,
-    activeTitleId
+    activeTitleId,
+    supplies,
+    bankSilver,
+    insuranceUntil
   };
 }
 async function persistCaptainExtendedSave(ship) {
@@ -11983,6 +12316,9 @@ async function persistCaptainExtendedSave(ship) {
     const completedQuests = sanitizeCompletedQuests(ship.completedQuests);
     const claimedTitles = sanitizeClaimedTitles(ship.claimedTitles);
     const activeTitleId = sanitizeActiveTitleId(ship.activeTitleId, claimedTitles);
+    const supplies = sanitizeSupplies(ship.supplies);
+    const bankSilver = sanitizeBankSilver(ship.bankSilver);
+    const insuranceUntil = sanitizeInsuranceUntil(ship.insuranceUntil);
     const payload = {
       shipClass: ship.shipClass,
       cargoItems: { ...ship.cargoItems },
@@ -12009,7 +12345,10 @@ async function persistCaptainExtendedSave(ship) {
       visitedEvents: [...ship.visitedEvents],
       demonCores: ship.demonCores,
       claimedTitles,
-      activeTitleId
+      activeTitleId,
+      supplies,
+      bankSilver,
+      insuranceUntil
     };
     await adminDb.collection("captain_saves").doc(ship.uid).set({
       ...payload,
@@ -12086,6 +12425,9 @@ function applyExtendedSaveToShip(ship, ext) {
   ship.demonCores = ext.demonCores;
   ship.claimedTitles = claimedTitles;
   ship.activeTitleId = activeTitleId;
+  ship.supplies = sanitizeSupplies(ext.supplies);
+  ship.bankSilver = sanitizeBankSilver(ext.bankSilver);
+  ship.insuranceUntil = sanitizeInsuranceUntil(ext.insuranceUntil);
   ship.maxHp = maxHpForShip(
     cls,
     ship.hullUpgrade,
@@ -12323,6 +12665,9 @@ wss.on("connection", (ws) => {
       const joinCompletedQuests = sanitizeCompletedQuests(msg.completedQuests);
       const joinClaimedTitles = sanitizeClaimedTitles(msg.claimedTitles);
       const joinActiveTitleId = sanitizeActiveTitleId(msg.activeTitleId, joinClaimedTitles);
+      const joinSupplies = sanitizeSupplies(msg.supplies);
+      const joinBankSilver = sanitizeBankSilver(msg.bankSilver);
+      const joinInsuranceUntil = sanitizeInsuranceUntil(msg.insuranceUntil);
       const existingId = shipIdBySocket.get(ws);
       if (existingId && world.ships.has(existingId)) {
         const ship3 = world.ships.get(existingId);
@@ -12360,7 +12705,7 @@ wss.on("connection", (ws) => {
               console.warn("Join auth hydrate warning:", err.message);
             }
           }
-        } else if (!ship3.uid && (msg.recruitedOfficers !== void 0 || msg.activeOfficerId !== void 0 || msg.officerDeck !== void 0 || msg.officerStars !== void 0 || msg.ownedFigureheads !== void 0 || msg.activeFigureheadId !== void 0 || msg.shipCabins !== void 0 || msg.cabinOfficers !== void 0 || msg.portInvestments !== void 0 || msg.portAffinity !== void 0 || msg.kingdomAffinity !== void 0 || msg.sectAffinity !== void 0 || msg.completedQuests !== void 0 || msg.claimedTitles !== void 0 || msg.activeTitleId !== void 0)) {
+        } else if (!ship3.uid && (msg.recruitedOfficers !== void 0 || msg.activeOfficerId !== void 0 || msg.officerDeck !== void 0 || msg.officerStars !== void 0 || msg.ownedFigureheads !== void 0 || msg.activeFigureheadId !== void 0 || msg.shipCabins !== void 0 || msg.cabinOfficers !== void 0 || msg.portInvestments !== void 0 || msg.portAffinity !== void 0 || msg.kingdomAffinity !== void 0 || msg.sectAffinity !== void 0 || msg.completedQuests !== void 0 || msg.claimedTitles !== void 0 || msg.activeTitleId !== void 0 || msg.supplies !== void 0 || msg.bankSilver !== void 0 || msg.insuranceUntil !== void 0)) {
           if (msg.recruitedOfficers !== void 0 || msg.activeOfficerId !== void 0 || msg.officerDeck !== void 0 || msg.officerStars !== void 0) {
             const mergedOfficers = sanitizeRecruitedOfficers([
               ...ship3.recruitedOfficers,
@@ -12487,6 +12832,15 @@ wss.on("connection", (ws) => {
               mergedTitles
             );
           }
+          if (msg.supplies !== void 0) {
+            ship3.supplies = joinSupplies;
+          }
+          if (msg.bankSilver !== void 0) {
+            ship3.bankSilver = Math.max(ship3.bankSilver, joinBankSilver);
+          }
+          if (msg.insuranceUntil !== void 0) {
+            ship3.insuranceUntil = Math.max(ship3.insuranceUntil, joinInsuranceUntil);
+          }
         }
         sendJson(ws, { type: "welcome", playerId: existingId });
         return;
@@ -12555,7 +12909,10 @@ wss.on("connection", (ws) => {
         sectAffinity: joinSectAffinity,
         completedQuests: joinCompletedQuests,
         claimedTitles: joinClaimedTitles,
-        activeTitleId: joinActiveTitleId
+        activeTitleId: joinActiveTitleId,
+        supplies: joinSupplies,
+        bankSilver: joinBankSilver,
+        insuranceUntil: joinInsuranceUntil
       });
       if (ext) {
         applyExtendedSaveToShip(ship2, ext);
@@ -12618,6 +12975,12 @@ wss.on("connection", (ws) => {
         void persistCaptainProgress(ship);
       }
       sendJson(ws, { type: "port_action_result", action: payload.action, ...result });
+    } else if (type === "gather_supplies") {
+      const result = triggerGatherSupplies(world, shipId, Date.now());
+      if (result.ok && ship.uid) {
+        void persistCaptainProgress(ship);
+      }
+      sendJson(ws, { type: "gather_supplies_result", ...result });
     }
   });
   ws.on("close", () => {
@@ -12670,6 +13033,9 @@ async function createOrRefreshPlayer(opts) {
   const joinCompletedQuests = sanitizeCompletedQuests(opts.completedQuests);
   const joinClaimedTitles = sanitizeClaimedTitles(opts.claimedTitles);
   const joinActiveTitleId = sanitizeActiveTitleId(opts.activeTitleId, joinClaimedTitles);
+  const joinSupplies = sanitizeSupplies(opts.supplies);
+  const joinBankSilver = sanitizeBankSilver(opts.bankSilver);
+  const joinInsuranceUntil = sanitizeInsuranceUntil(opts.insuranceUntil);
   if (opts.existingId && world.ships.has(opts.existingId)) {
     const ship2 = world.ships.get(opts.existingId);
     ship2.name = sanitizeName(opts.name);
@@ -12706,7 +13072,7 @@ async function createOrRefreshPlayer(opts) {
           console.warn("Auth hydrate warning:", err.message);
         }
       }
-    } else if (!ship2.uid && (opts.recruitedOfficers !== void 0 || opts.activeOfficerId !== void 0 || opts.officerDeck !== void 0 || opts.officerStars !== void 0 || opts.ownedFigureheads !== void 0 || opts.activeFigureheadId !== void 0 || opts.shipCabins !== void 0 || opts.cabinOfficers !== void 0 || opts.portInvestments !== void 0 || opts.portAffinity !== void 0 || opts.kingdomAffinity !== void 0 || opts.sectAffinity !== void 0 || opts.completedQuests !== void 0 || opts.claimedTitles !== void 0 || opts.activeTitleId !== void 0)) {
+    } else if (!ship2.uid && (opts.recruitedOfficers !== void 0 || opts.activeOfficerId !== void 0 || opts.officerDeck !== void 0 || opts.officerStars !== void 0 || opts.ownedFigureheads !== void 0 || opts.activeFigureheadId !== void 0 || opts.shipCabins !== void 0 || opts.cabinOfficers !== void 0 || opts.portInvestments !== void 0 || opts.portAffinity !== void 0 || opts.kingdomAffinity !== void 0 || opts.sectAffinity !== void 0 || opts.completedQuests !== void 0 || opts.claimedTitles !== void 0 || opts.activeTitleId !== void 0 || opts.supplies !== void 0 || opts.bankSilver !== void 0 || opts.insuranceUntil !== void 0)) {
       if (opts.recruitedOfficers !== void 0 || opts.activeOfficerId !== void 0 || opts.officerDeck !== void 0 || opts.officerStars !== void 0) {
         const mergedOfficers = sanitizeRecruitedOfficers([
           ...ship2.recruitedOfficers,
@@ -12833,6 +13199,15 @@ async function createOrRefreshPlayer(opts) {
           mergedTitles
         );
       }
+      if (opts.supplies !== void 0) {
+        ship2.supplies = joinSupplies;
+      }
+      if (opts.bankSilver !== void 0) {
+        ship2.bankSilver = Math.max(ship2.bankSilver, joinBankSilver);
+      }
+      if (opts.insuranceUntil !== void 0) {
+        ship2.insuranceUntil = Math.max(ship2.insuranceUntil, joinInsuranceUntil);
+      }
     }
     return ship2;
   }
@@ -12900,7 +13275,10 @@ async function createOrRefreshPlayer(opts) {
     sectAffinity: joinSectAffinity,
     completedQuests: joinCompletedQuests,
     claimedTitles: joinClaimedTitles,
-    activeTitleId: joinActiveTitleId
+    activeTitleId: joinActiveTitleId,
+    supplies: joinSupplies,
+    bankSilver: joinBankSilver,
+    insuranceUntil: joinInsuranceUntil
   });
   if (ext) {
     applyExtendedSaveToShip(ship, ext);
@@ -13049,6 +13427,20 @@ function sanitizePortActionPayload(ship, raw) {
       payload.titleId = rawTitleId.trim();
     }
   }
+  if (actionStr === "bank_deposit" || actionStr === "bank_withdraw") {
+    const rawAmount = src.amount;
+    if (typeof rawAmount !== "number" && typeof rawAmount !== "string") {
+      return { ok: false, action: actionStr, error: "Invalid silver amount." };
+    }
+    if (typeof rawAmount === "string" && rawAmount.trim() === "") {
+      return { ok: false, action: actionStr, error: "Invalid silver amount." };
+    }
+    const amt = Number(rawAmount);
+    if (!Number.isInteger(amt) || amt < 1 || amt > 1e7) {
+      return { ok: false, action: actionStr, error: "Invalid silver amount." };
+    }
+    payload.amount = amt;
+  }
   return { ok: true, payload };
 }
 function applyShipInputMessage(ship, msg) {
@@ -13094,7 +13486,10 @@ app.post("/api/mp/join", async (req, res) => {
       sectAffinity: req.body?.sectAffinity,
       completedQuests: req.body?.completedQuests,
       claimedTitles: req.body?.claimedTitles,
-      activeTitleId: req.body?.activeTitleId
+      activeTitleId: req.body?.activeTitleId,
+      supplies: req.body?.supplies,
+      bankSilver: req.body?.bankSilver,
+      insuranceUntil: req.body?.insuranceUntil
     });
     httpLastSeen.set(ship.id, Date.now());
     const snap = serializeWorld(world, []);
@@ -13157,6 +13552,15 @@ app.post("/api/mp/action", (req, res) => {
   const ship = playerId ? world.ships.get(playerId) : void 0;
   if (!ship) {
     res.status(404).json({ ok: false, error: "Unknown captain." });
+    return;
+  }
+  if (req.body?.type === "gather_supplies" || req.body?.payload?.type === "gather_supplies" || req.body?.payload?.action === "gather_supplies") {
+    httpLastSeen.set(playerId, Date.now());
+    const result2 = triggerGatherSupplies(world, playerId, Date.now());
+    if (result2.ok && ship.uid) {
+      void persistCaptainProgress(ship);
+    }
+    res.json({ ...result2, eventSeq, snapshot: serializeWorld(world, []) });
     return;
   }
   const sanitized = sanitizePortActionPayload(ship, req.body?.payload);
