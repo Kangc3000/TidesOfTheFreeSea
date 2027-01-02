@@ -209,7 +209,7 @@
     <div id="duel-clash-banner" class="duel-clash-banner hidden" aria-live="polite">
       <div class="duel-clash-stage1">
         <div class="duel-fighter duel-left">
-          <span id="duel-left-icon" class="duel-icon">⚔️</span>
+          <div id="duel-left-portrait" class="duel-portrait-wrap"></div>
           <div class="duel-fighter-meta">
             <strong id="duel-left-name">名將</strong>
             <span id="duel-left-stat" class="duel-stat">武力 80</span>
@@ -224,7 +224,7 @@
             <strong id="duel-right-name">敵將</strong>
             <span id="duel-right-stat" class="duel-stat">武力 70</span>
           </div>
-          <span class="duel-icon">🏴‍☠️</span>
+          <div id="duel-right-portrait" class="duel-portrait-wrap"></div>
         </div>
       </div>
       <div id="duel-art-line" class="duel-art-line">《蜀山・九霄劍雨》</div>
@@ -495,6 +495,22 @@
             </div>
           </div>
         </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fantatopia NPC Standing Portrait Lightbox -->
+  <div id="portrait-lightbox" class="portrait-lightbox-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="portrait-lightbox-name">
+    <div class="portrait-lightbox-card">
+      <button id="portrait-lightbox-close" class="portrait-lightbox-close" type="button" aria-label="Close">✕</button>
+      <div class="portrait-lightbox-img-wrap">
+        <img id="portrait-lightbox-img" class="portrait-lightbox-img" src="" alt="" />
+      </div>
+      <div class="portrait-lightbox-meta">
+        <span id="portrait-lightbox-badge" class="portrait-lightbox-badge"></span>
+        <h3 id="portrait-lightbox-name" class="portrait-lightbox-name"></h3>
+        <p id="portrait-lightbox-title" class="portrait-lightbox-title"></p>
+        <blockquote id="portrait-lightbox-quote" class="portrait-lightbox-quote"></blockquote>
       </div>
     </div>
   </div>

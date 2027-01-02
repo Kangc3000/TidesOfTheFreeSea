@@ -1,0 +1,191 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "Tides of the Free Sea (萬洋自由潮)",
+  "artDirection": {
+    "style": "Fantatopia Codex semi-realistic ink-and-watercolor wuxia bust portraits",
+    "palette": "Warm parchment ink washes, cinnabar lacquer, maritime brass-gold accents, and sect-specific silk hues",
+    "backdropHex": "#efe6d2",
+    "framing": "Vertical upper-body standing bust (object-position: center 14% for card crops; full bust in lightbox)",
+    "localFallbackDimensions": "420x630"
+  },
+  "localFallbacks": [
+    {
+      "key": "li_zhenglei",
+      "file": "public/portraits/li_zhenglei.webp",
+      "runtimePath": "portraits/li_zhenglei.webp",
+      "dimensions": "420x630",
+      "format": "webp",
+      "origin": "Generated via generate_image and optimized to 420x630 WebP",
+      "usage": "Local offline fallback for Shuntian, Moonrise, Coalition, and martial male portraits"
+    },
+    {
+      "key": "su_jinling",
+      "file": "public/portraits/su_jinling.webp",
+      "runtimePath": "portraits/su_jinling.webp",
+      "dimensions": "420x630",
+      "format": "webp",
+      "origin": "Generated via generate_image and optimized to 420x630 WebP",
+      "usage": "Local offline fallback for female officers, heroines, and sect mistresses"
+    },
+    {
+      "key": "jia_siqian",
+      "file": "public/portraits/jia_siqian.webp",
+      "runtimePath": "portraits/jia_siqian.webp",
+      "dimensions": "420x630",
+      "format": "webp",
+      "origin": "Generated via generate_image and optimized to 420x630 WebP",
+      "usage": "Local offline fallback for merchant tycoons, artificers, guildmasters, and corsair captains"
+    }
+  ],
+  "codexPortraits": {
+    "baseUrl": "https://mud.kangatnewyork.com/static/fantaclient/art",
+    "source": "Official Fantatopia MUD Codex owned by project author",
+    "count": 24,
+    "assets": [
+      {
+        "key": "li_zhenglei",
+        "character": "李正雷 (蜀山派掌門)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/ss_li_zhenglei_bust.webp",
+        "fallbackUrl": "portraits/li_zhenglei.webp"
+      },
+      {
+        "key": "shen_qingfeng",
+        "character": "沈清風 (蜀山大弟子)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/ss_shen_qingfeng_bust.webp",
+        "fallbackUrl": "portraits/li_zhenglei.webp"
+      },
+      {
+        "key": "han_zhenyue",
+        "character": "韓鎮嶽 (凌雲劍尊)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/hanzhenyue_bust.webp",
+        "fallbackUrl": "portraits/li_zhenglei.webp"
+      },
+      {
+        "key": "kong_fang",
+        "character": "孔方 (錢能通神派)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/wb_kong_fang_bust.webp",
+        "fallbackUrl": "portraits/jia_siqian.webp"
+      },
+      {
+        "key": "su_jinling",
+        "character": "蘇金玲 (錢能通神派大掌櫃)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/wb_su_jinling_bust.webp",
+        "fallbackUrl": "portraits/su_jinling.webp"
+      },
+      {
+        "key": "mo_li",
+        "character": "莫離 (天工閣大匠師)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/tg_moli_bust.webp",
+        "fallbackUrl": "portraits/jia_siqian.webp"
+      },
+      {
+        "key": "temba",
+        "character": "天馬 / 橘道子 (影月派宗家)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/temba_bust.webp",
+        "fallbackUrl": "portraits/li_zhenglei.webp"
+      },
+      {
+        "key": "tsukihime",
+        "character": "月姬 (影月派少主)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/tsukihime_bust.webp",
+        "fallbackUrl": "portraits/su_jinling.webp"
+      },
+      {
+        "key": "murakami",
+        "character": "村上龍馬 (維新刀盟盟主)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/mk_murakami_bust.webp",
+        "fallbackUrl": "portraits/li_zhenglei.webp"
+      },
+      {
+        "key": "onikazemaru",
+        "character": "鬼風丸 (火賀流劍豪)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/kc_onikazemaru_bust.webp",
+        "fallbackUrl": "portraits/li_zhenglei.webp"
+      },
+      {
+        "key": "han_yue",
+        "character": "韓岳 (鎮妖司大都督)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/zys_han_yue_bust.webp",
+        "fallbackUrl": "portraits/li_zhenglei.webp"
+      },
+      {
+        "key": "fan_chong",
+        "character": "樊沖 (鎮妖司宗師)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/zyh_zys_master_fan_bust.webp",
+        "fallbackUrl": "portraits/li_zhenglei.webp"
+      },
+      {
+        "key": "su_wendao",
+        "character": "蘇問道 (文聖書院山長)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/hi_wendao_bust.webp",
+        "fallbackUrl": "portraits/li_zhenglei.webp"
+      },
+      {
+        "key": "lu_qingluan",
+        "character": "陸青鸞 (隱世醫仙)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/hi_qingluan_bust.webp",
+        "fallbackUrl": "portraits/su_jinling.webp"
+      },
+      {
+        "key": "xiao_yumian",
+        "character": "蕭玉眠 (隱世奇女子)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/hi_yumian_bust.webp",
+        "fallbackUrl": "portraits/su_jinling.webp"
+      },
+      {
+        "key": "shen_jiuye",
+        "character": "沈九爺 (天道盟總瓢把子)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/tdm_shen_jiuye_bust.webp",
+        "fallbackUrl": "portraits/jia_siqian.webp"
+      },
+      {
+        "key": "meng_jingzhi",
+        "character": "孟驚蟄 (霹靂堂 / 雷客)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/ws_thunder_guest_bust.webp",
+        "fallbackUrl": "portraits/jia_siqian.webp"
+      },
+      {
+        "key": "jin_quan",
+        "character": "金權 (霸拳樓幫主)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/fg_jinquan_bust.webp",
+        "fallbackUrl": "portraits/jia_siqian.webp"
+      },
+      {
+        "key": "hong_zhenshan",
+        "character": "洪鎮山 (靖北武館宗師)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/jb_wuguan_master_bust.webp",
+        "fallbackUrl": "portraits/li_zhenglei.webp"
+      },
+      {
+        "key": "drake",
+        "character": "德雷克「黑潮之牙」",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/bt_drake_bust.webp",
+        "fallbackUrl": "portraits/jia_siqian.webp"
+      },
+      {
+        "key": "isabelle",
+        "character": "伊莎貝爾「血色女皇」",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/bt_isabelle_bust.webp",
+        "fallbackUrl": "portraits/su_jinling.webp"
+      },
+      {
+        "key": "jack",
+        "character": "傑克 (黑潮海盜船長)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/bt_jack_bust.webp",
+        "fallbackUrl": "portraits/jia_siqian.webp"
+      },
+      {
+        "key": "hamada",
+        "character": "濱田 / 九鬼水軍奉行",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/hamada_bust.webp",
+        "fallbackUrl": "portraits/jia_siqian.webp"
+      },
+      {
+        "key": "he_fusheng",
+        "character": "何福生 (四海大商匠)",
+        "url": "https://mud.kangatnewyork.com/static/fantaclient/art/sc_hefusheng_bust.webp",
+        "fallbackUrl": "portraits/jia_siqian.webp"
+      }
+    ]
+  }
+}

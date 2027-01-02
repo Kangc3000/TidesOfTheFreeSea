@@ -96,6 +96,7 @@ import {
   TRADE_ROUTE_BY_ID,
   TRADE_ROUTES,
   TREASURE_MAP_COST,
+  WANTED_BOUNTY_BY_ID,
   WHIRLPOOLS,
   getAffinityTier,
   getKingdomRank,
@@ -107,6 +108,13 @@ import {
   getTotalInvestLevels,
   portHasShipyard,
 } from '../shared/worldData';
+import {
+  getBuildingNpcPortrait,
+  getEnemyDuelPortrait,
+  getOfficerPortrait,
+  getWantedBountyPortrait,
+  type PortraitAsset,
+} from '../shared/portraits';
 import {
   FANTATOPIA_LAND_GRID,
   FANTATOPIA_REEF_CELLS,
@@ -296,15 +304,23 @@ const accountBtn = reqEl<HTMLButtonElement>('account-btn');
 const hudCodexLink = reqEl<HTMLAnchorElement>('hud-codex-link');
 const calloutFeed = reqEl('callout-feed');
 const duelClashBanner = reqEl('duel-clash-banner');
-const duelLeftIcon = reqEl('duel-left-icon');
+const duelLeftPortrait = reqEl('duel-left-portrait');
 const duelLeftName = reqEl('duel-left-name');
 const duelLeftStat = reqEl('duel-left-stat');
 const duelResultStamp = reqEl('duel-result-stamp');
+const duelRightPortrait = reqEl('duel-right-portrait');
 const duelRightName = reqEl('duel-right-name');
 const duelRightStat = reqEl('duel-right-stat');
 const duelArtLine = reqEl('duel-art-line');
 const duelMeleeLine = reqEl('duel-melee-line');
 let duelBannerTimer: number | null = null;
+const portraitLightbox = reqEl('portrait-lightbox');
+const portraitLightboxClose = reqEl<HTMLButtonElement>('portrait-lightbox-close');
+const portraitLightboxImg = reqEl<HTMLImageElement>('portrait-lightbox-img');
+const portraitLightboxBadge = reqEl('portrait-lightbox-badge');
+const portraitLightboxName = reqEl('portrait-lightbox-name');
+const portraitLightboxTitle = reqEl('portrait-lightbox-title');
+const portraitLightboxQuote = reqEl('portrait-lightbox-quote');
 const respawnBanner = reqEl('respawn-banner');
 const respawnTitle = reqEl('respawn-title');
 const respawnTimerEl = reqEl('respawn-timer');
@@ -624,6 +640,103 @@ function escapeHtml(raw: string): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+
+// Phase 33 (v3.3): Fantatopia Canon NPC Standing Portraits (立繪) & Lightbox
+function renderPortraitImg(portrait: PortraitAsset, alt: string, extraAttrs = ''): string {
+  const attrs = extraAttrs ? ` ${extraAttrs.trim()}` : '';
+  return `<img src="${escapeHtml(portrait.url)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async" data-fallback="${escapeHtml(portrait.fallbackUrl)}" onerror="if(this.dataset.fallback && this.src!==this.dataset.fallback){this.src=this.dataset.fallback;this.removeAttribute('data-fallback');}"${attrs} />`;
+}
+
+interface PortraitLightboxOptions {
+  url: string;
+  fallbackUrl: string;
+  name: string;
+  title: string;
+  badge: string;
+  quote: string;
+}
+
+function createPortraitButton(
+  portrait: PortraitAsset,
+  opts: {
+    frameClass: string;
+    alt: string;
+    name: string;
+    title: string;
+    badge: string;
+    quote: string;
+  },
+): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `npc-portrait-frame ${opts.frameClass}`.trim();
+  btn.dataset.portraitOpen = '1';
+  btn.dataset.pUrl = portrait.url;
+  btn.dataset.pFallback = portrait.fallbackUrl;
+  btn.dataset.pName = opts.name;
+  btn.dataset.pTitle = opts.title;
+  btn.dataset.pBadge = opts.badge;
+  btn.dataset.pQuote = opts.quote;
+  btn.title = opts.name;
+  btn.setAttribute('aria-label', opts.name);
+  btn.innerHTML = renderPortraitImg(portrait, opts.alt);
+  return btn;
+}
+
+function isPortraitLightboxOpen(): boolean {
+  return !portraitLightbox.classList.contains('hidden');
+}
+
+function closePortraitLightbox(): void {
+  portraitLightbox.classList.add('hidden');
+}
+
+function openPortraitLightbox(opts: PortraitLightboxOptions): void {
+  portraitLightboxImg.dataset.fallback = opts.fallbackUrl;
+  portraitLightboxImg.onerror = () => {
+    const fb = portraitLightboxImg.dataset.fallback;
+    if (fb && portraitLightboxImg.src !== fb) {
+      portraitLightboxImg.src = fb;
+      portraitLightboxImg.removeAttribute('data-fallback');
+    }
+  };
+  portraitLightboxImg.src = opts.url;
+  portraitLightboxImg.alt = opts.name;
+  portraitLightboxBadge.textContent = opts.badge;
+  portraitLightboxBadge.classList.toggle('hidden', !opts.badge);
+  portraitLightboxName.textContent = opts.name;
+  portraitLightboxTitle.textContent = opts.title;
+  portraitLightboxTitle.classList.toggle('hidden', !opts.title);
+  portraitLightboxQuote.textContent = opts.quote;
+  portraitLightboxQuote.classList.toggle('hidden', !opts.quote);
+  portraitLightbox.classList.remove('hidden');
+}
+
+portraitLightboxClose.addEventListener('click', () => {
+  closePortraitLightbox();
+});
+
+portraitLightbox.addEventListener('click', (e) => {
+  if (e.target === portraitLightbox) {
+    closePortraitLightbox();
+  }
+});
+
+document.addEventListener('click', (e) => {
+  const trigger = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-portrait-open]');
+  if (!trigger) return;
+  const url = trigger.dataset.pUrl ?? '';
+  if (!url) return;
+  e.stopPropagation();
+  openPortraitLightbox({
+    url,
+    fallbackUrl: trigger.dataset.pFallback ?? '',
+    name: trigger.dataset.pName ?? '',
+    title: trigger.dataset.pTitle ?? '',
+    badge: trigger.dataset.pBadge ?? '',
+    quote: trigger.dataset.pQuote ?? '',
+  });
+});
 
 function sanitizeUiError(err: unknown, fallback: string): string {
   const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
@@ -2189,6 +2302,11 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (e.code === 'Escape') {
+    if (isPortraitLightboxOpen()) {
+      e.preventDefault();
+      closePortraitLightbox();
+      return;
+    }
     if (isSeaChartOpen()) {
       e.preventDefault();
       closeSeaChartModal();
@@ -3343,16 +3461,18 @@ function renderTownTab(me: SerializedShip, port: PortDef | null): void {
     btn.type = 'button';
     btn.className = `building-card${b.id === selectedBuildingId ? ' active' : ''}`;
 
+    const thumbPortrait = getBuildingNpcPortrait(b.npcName['zh-TW'], port.kingdom);
     const avatar = document.createElement('span');
-    avatar.textContent = b.npcAvatar;
-    avatar.style.cssText = `width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;background:${b.npcColor}33;border:1.5px solid ${b.npcColor};`;
+    avatar.className = 'npc-portrait-frame';
+    avatar.style.cssText = `width:38px;height:48px;border-radius:8px;flex:0 0 38px;border-color:${b.npcColor};`;
+    avatar.innerHTML = renderPortraitImg(thumbPortrait, loc(b.npcName, currentLang));
 
     const meta = document.createElement('div');
     meta.style.cssText = 'min-width:0;display:flex;flex-direction:column;gap:2px;';
 
     const title = document.createElement('strong');
     title.style.cssText = 'font-size:13.5px;color:#fff6e3;';
-    title.textContent = loc(b.name, currentLang);
+    title.textContent = `${b.npcAvatar} ${loc(b.name, currentLang)}`;
 
     const sub = document.createElement('span');
     sub.className = 'muted small';
@@ -3374,9 +3494,23 @@ function renderTownTab(me: SerializedShip, port: PortDef | null): void {
   const building: PortBuildingDef =
     port.buildings.find((b) => b.id === selectedBuildingId) ?? port.buildings[0];
 
-  const badge = document.createElement('div');
-  badge.textContent = building.npcAvatar;
-  badge.style.cssText = `width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0;background:${building.npcColor}38;border:2px solid ${building.npcColor};box-shadow:0 0 18px ${building.npcColor}33;`;
+  const buildingPortrait = getBuildingNpcPortrait(building.npcName['zh-TW'], port.kingdom);
+  const buildingNpcNameText = loc(building.npcName, currentLang);
+  const buildingNpcTitleText = `${loc(building.name, currentLang)} · ${loc(building.npcTitle, currentLang)}`;
+  const buildingBadgeText = building.sectName
+    ? loc(building.sectName, currentLang)
+    : loc(KINGDOM_NAMES[port.kingdom], currentLang);
+
+  npcHeader.className = 'npc-header building-npc-header';
+  const portraitBtn = createPortraitButton(buildingPortrait, {
+    frameClass: 'is-building',
+    alt: buildingNpcNameText,
+    name: buildingNpcNameText,
+    title: buildingNpcTitleText,
+    badge: buildingBadgeText,
+    quote: loc(building.greeting, currentLang),
+  });
+  portraitBtn.style.borderColor = building.npcColor;
 
   const info = document.createElement('div');
   info.style.cssText = 'display:flex;flex-direction:column;gap:3px;min-width:0;';
@@ -3384,7 +3518,7 @@ function renderTownTab(me: SerializedShip, port: PortDef | null): void {
   nameRow.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
   const npcNameEl = document.createElement('strong');
   npcNameEl.style.cssText = 'font-size:17px;font-family:var(--font-display);color:#fff6e3;';
-  npcNameEl.textContent = loc(building.npcName, currentLang);
+  npcNameEl.textContent = `${building.npcAvatar} ${buildingNpcNameText}`;
   nameRow.appendChild(npcNameEl);
 
   if (building.sectName) {
@@ -3399,10 +3533,10 @@ function renderTownTab(me: SerializedShip, port: PortDef | null): void {
   const npcTitleEl = document.createElement('span');
   npcTitleEl.className = 'muted small';
   npcTitleEl.style.marginTop = '0';
-  npcTitleEl.textContent = `${loc(building.name, currentLang)} · ${loc(building.npcTitle, currentLang)}`;
+  npcTitleEl.textContent = buildingNpcTitleText;
 
   info.append(nameRow, npcTitleEl);
-  npcHeader.append(badge, info);
+  npcHeader.append(portraitBtn, info);
 
   npcGreeting.textContent = loc(building.greeting, currentLang);
   npcLore.textContent = loc(building.loreNote, currentLang);
@@ -4737,6 +4871,27 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
 
     if (off) {
       const stars = getOfficerStars(me, off.id);
+      const deckPortrait = getOfficerPortrait(off);
+      const rawDeckQuote = loc(off.quote, currentLang).trim();
+      const deckQuote = rawDeckQuote.startsWith('「') ? rawDeckQuote : `「${rawDeckQuote}」`;
+
+      const deckRow = document.createElement('div');
+      deckRow.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;';
+
+      const deckPortraitBtn = createPortraitButton(deckPortrait, {
+        frameClass: `officer-deck-portrait rarity-${off.rarity}`,
+        alt: loc(off.name, currentLang),
+        name: loc(off.name, currentLang),
+        title: `${loc(off.title, currentLang)} · ${loc(off.role, currentLang)}`,
+        badge: `${t(currentLang, OFFICER_RARITY_LABEL_KEY[off.rarity])} · ${loc(
+          KINGDOM_NAMES[off.kingdom],
+          currentLang,
+        )}`,
+        quote: deckQuote,
+      });
+
+      const deckMeta = document.createElement('div');
+      deckMeta.style.cssText = 'display:flex;flex-direction:column;gap:2px;min-width:0;';
 
       const nameEl = document.createElement('div');
       nameEl.className = 'officer-deck-slot-name';
@@ -4745,6 +4900,9 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
       const starsEl = document.createElement('div');
       starsEl.className = 'officer-stars-row';
       starsEl.textContent = '★'.repeat(stars);
+
+      deckMeta.append(nameEl, starsEl);
+      deckRow.append(deckPortraitBtn, deckMeta);
 
       const perkEl = document.createElement('span');
       perkEl.className = 'officer-perk-pill';
@@ -4762,7 +4920,7 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
         triggerHaptic(10);
       });
 
-      slotCard.append(nameEl, starsEl, perkEl, unassignBtn);
+      slotCard.append(deckRow, perkEl, unassignBtn);
     } else {
       const emptyName = document.createElement('div');
       emptyName.className = 'officer-deck-slot-name';
@@ -4851,16 +5009,27 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
       isActive ? 'is-active' : isRecruited ? 'is-recruited' : 'is-locked'
     }`;
 
-    // Head: emblem + name/title + role & home port + rarity badge
+    // Head: framed standing portrait + name/title + role & home port + rarity badge
     const head = document.createElement('div');
     head.className = 'officer-head';
 
     const headLeft = document.createElement('div');
     headLeft.style.cssText = 'display:flex;align-items:center;gap:10px;min-width:0;';
 
-    const emblem = document.createElement('div');
-    emblem.className = 'officer-emblem';
-    emblem.textContent = off.icon;
+    const rawQuote = loc(off.quote, currentLang).trim();
+    const formattedQuote = rawQuote.startsWith('「') ? rawQuote : `「${rawQuote}」`;
+    const offPortrait = getOfficerPortrait(off);
+    const portraitBtn = createPortraitButton(offPortrait, {
+      frameClass: `officer-portrait-frame rarity-${off.rarity}`,
+      alt: loc(off.name, currentLang),
+      name: loc(off.name, currentLang),
+      title: `${loc(off.title, currentLang)} · ${loc(off.role, currentLang)}`,
+      badge: `${t(currentLang, OFFICER_RARITY_LABEL_KEY[off.rarity])} · ${loc(
+        KINGDOM_NAMES[off.kingdom],
+        currentLang,
+      )}`,
+      quote: formattedQuote,
+    });
 
     const identity = document.createElement('div');
     identity.style.cssText = 'min-width:0;display:flex;flex-direction:column;gap:2px;';
@@ -4868,7 +5037,7 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
     const nameTitle = document.createElement('strong');
     nameTitle.style.cssText =
       'font-family:var(--font-display);font-size:14px;color:#fff6e3;line-height:1.25;';
-    nameTitle.textContent = `${loc(off.name, currentLang)} · ${loc(off.title, currentLang)}`;
+    nameTitle.textContent = `${off.icon} ${loc(off.name, currentLang)} · ${loc(off.title, currentLang)}`;
 
     const meta = document.createElement('span');
     meta.className = 'small muted';
@@ -4876,7 +5045,7 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
     meta.textContent = `${loc(off.role, currentLang)} · ⚓ ${homePortName}`;
 
     identity.append(nameTitle, meta);
-    headLeft.append(emblem, identity);
+    headLeft.append(portraitBtn, identity);
 
     const rarityBadge = document.createElement('span');
     rarityBadge.className = `officer-rarity-badge rarity-${off.rarity}`;
@@ -4887,8 +5056,7 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
     // Quote (avoid doubled 「「...」」 brackets)
     const quote = document.createElement('p');
     quote.className = 'officer-quote';
-    const rawQuote = loc(off.quote, currentLang).trim();
-    quote.textContent = rawQuote.startsWith('「') ? rawQuote : `「${rawQuote}」`;
+    quote.textContent = formattedQuote;
 
     // Perk pill
     const perkPill = document.createElement('span');
@@ -5207,13 +5375,36 @@ function renderQuestsTab(me: SerializedShip, port: PortDef | null): void {
               lt('妖核', '妖核', 'Core'),
             )}</span>`
           : '';
+      const bountyPortrait = getWantedBountyPortrait(b.bountyId);
+      const bountyDef = WANTED_BOUNTY_BY_ID[b.bountyId];
+      const bountyNameText = loc(b.name, currentLang);
+      const bountyTitleText = loc(b.title, currentLang);
+      const bountyBadgeText = `☠️ ${loc(KINGDOM_NAMES[b.kingdom], currentLang)} · ⚔️ ${b.martialPower}`;
+      const bountyQuoteText = bountyDef
+        ? loc(bountyDef.lore, currentLang)
+        : lt(
+            '四海懸賞通緝大海盜，擊沉或接舷奪旗可領取高額賞銀。',
+            '四海悬赏通缉大海盗，击沉或接舷夺旗可领取高额赏银。',
+            'Notorious Wanted Pirate Lord roaming the Myriad Seas. Sink or board for a hefty bounty.',
+          );
       card.innerHTML = `
         <div class="bounty-card-head">
           <div class="bounty-title-group">
-            <span class="bounty-skull">☠️</span>
+            <button
+              type="button"
+              class="npc-portrait-frame bounty-portrait-frame"
+              data-portrait-open="1"
+              data-p-url="${escapeHtml(bountyPortrait.url)}"
+              data-p-fallback="${escapeHtml(bountyPortrait.fallbackUrl)}"
+              data-p-name="${escapeHtml(bountyNameText)}"
+              data-p-title="${escapeHtml(bountyTitleText)}"
+              data-p-badge="${escapeHtml(bountyBadgeText)}"
+              data-p-quote="${escapeHtml(bountyQuoteText)}"
+              aria-label="${escapeHtml(bountyNameText)}"
+            >${renderPortraitImg(bountyPortrait, bountyNameText)}</button>
             <div class="bounty-name-stack">
-              <strong class="bounty-name">☠️ ${escapeHtml(loc(b.name, currentLang))} · ${escapeHtml(
-                loc(b.title, currentLang),
+              <strong class="bounty-name">☠️ ${escapeHtml(bountyNameText)} · ${escapeHtml(
+                bountyTitleText,
               )}</strong>
               <span class="bounty-ship-class">${escapeHtml(loc(KINGDOM_NAMES[b.kingdom], currentLang))}</span>
             </div>
@@ -7366,10 +7557,42 @@ function showDuelClashBanner(ev: WorldEvent): void {
     duelBannerTimer = null;
   }
 
-  duelLeftIcon.textContent = ev.duelChampIcon ?? '⚔️';
-  duelLeftName.textContent = loc(ev.duelChampName, currentLang);
+  const leftNameText = loc(ev.duelChampName, currentLang);
+  const rightNameText = ev.duelEnemyName ?? lt('敵將', '敌将', 'Enemy');
+  const champOfficer = OFFICER_LIST.find(
+    (o) => o.name['zh-TW'] === ev.duelChampName?.['zh-TW'],
+  );
+  const leftPortrait = champOfficer
+    ? getOfficerPortrait(champOfficer)
+    : getBuildingNpcPortrait('沈滄瀾', 'shuntian');
+  const matchedBounty = ev.targetId
+    ? lastSnapshot?.wantedBounties?.find((w) => w.shipId === ev.targetId)
+    : undefined;
+  const targetShip = ev.targetId
+    ? lastSnapshot?.ships.find((s) => s.id === ev.targetId)
+    : undefined;
+  const enemyFaction =
+    targetShip?.kind === 'demon' || targetShip?.isBoss
+      ? 'demon'
+      : targetShip?.kingdom ?? 'pirate';
+  const rightPortrait = matchedBounty
+    ? getWantedBountyPortrait(matchedBounty.bountyId)
+    : getEnemyDuelPortrait(enemyFaction);
+
+  duelLeftPortrait.innerHTML = renderPortraitImg(
+    leftPortrait,
+    leftNameText,
+    'class="duel-portrait-img"',
+  );
+  duelRightPortrait.innerHTML = renderPortraitImg(
+    rightPortrait,
+    rightNameText,
+    'class="duel-portrait-img"',
+  );
+
+  duelLeftName.textContent = `${ev.duelChampIcon ?? '⚔️'} ${leftNameText}`;
   duelLeftStat.textContent = `${t(currentLang, 'officerMartialLabel')} ${ev.duelChampMartial ?? 0}`;
-  duelRightName.textContent = ev.duelEnemyName ?? lt('敵將', '敌将', 'Enemy');
+  duelRightName.textContent = rightNameText;
   duelRightStat.textContent = `${t(currentLang, 'officerMartialLabel')} ${ev.duelEnemyMartial ?? 0}`;
 
   const result = ev.duelResult ?? 'draw';
