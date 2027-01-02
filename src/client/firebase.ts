@@ -249,6 +249,25 @@ export function sanitizeOfficerStars(
   return result;
 }
 
+export function sanitizeOfficerBonds(raw: unknown): Record<string, number> {
+  const result: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return result;
+  }
+  for (const [officerId, rawBond] of Object.entries(raw as Record<string, unknown>)) {
+    if (!isOfficerId(officerId)) continue;
+    if (typeof rawBond !== 'number' && typeof rawBond !== 'string') continue;
+    if (typeof rawBond === 'string' && rawBond.trim() === '') continue;
+    const num = Number(rawBond);
+    if (!Number.isFinite(num)) continue;
+    const val = clampInt(Math.floor(num), 0, 100);
+    if (val > 0) {
+      result[officerId] = val;
+    }
+  }
+  return result;
+}
+
 export function isFigureheadId(raw: unknown): raw is FigureheadId {
   return (
     typeof raw === 'string' &&
@@ -467,6 +486,7 @@ export function defaultCaptainExtendedSave(): CaptainExtendedSave {
     activeOfficerId: null,
     officerDeck: { navigator: null, gunner: null, quartermaster: null },
     officerStars: {},
+    officerBonds: {},
     ownedFigureheads: [],
     activeFigureheadId: null,
     shipCabins: [],
@@ -535,6 +555,7 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
   const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
   const officerDeck = sanitizeOfficerDeck(d.officerDeck, recruitedOfficers, activeOfficerId);
   const officerStars = sanitizeOfficerStars(d.officerStars, recruitedOfficers);
+  const officerBonds = sanitizeOfficerBonds(d.officerBonds);
   const cabinOfficers = sanitizeCabinOfficers(d.cabinOfficers, shipCabins, recruitedOfficers);
   const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
   const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
@@ -627,6 +648,7 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
     activeOfficerId,
     officerDeck,
     officerStars,
+    officerBonds,
     ownedFigureheads,
     activeFigureheadId,
     shipCabins,

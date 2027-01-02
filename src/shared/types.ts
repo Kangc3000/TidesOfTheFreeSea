@@ -492,6 +492,7 @@ export interface ShipState {
   activeOfficerId: OfficerId | null;
   officerDeck: OfficerDeck;
   officerStars: Record<string, number>;
+  officerBonds: Record<string, number>;
   ownedFigureheads: FigureheadId[];
   activeFigureheadId: FigureheadId | null;
   shipCabins: CabinId[];
@@ -621,7 +622,8 @@ export type WorldEventKind =
   | 'trade_route_complete'
   | 'supplies_gathered'
   | 'bank_interest'
-  | 'insurance_payout';
+  | 'insurance_payout'
+  | 'officer_spar';
 
 export interface WorldEvent {
   type: WorldEventKind;
@@ -636,6 +638,7 @@ export interface WorldEvent {
   skillId?: SectSkillId;
   portId?: string;
   wonderId?: string;
+  officerId?: OfficerId;
   amount?: number;
   text?: string;
   textI18n?: LocalizedText;
@@ -726,6 +729,7 @@ export interface SerializedShip {
   activeOfficerId: OfficerId | null;
   officerDeck: OfficerDeck;
   officerStars: Record<string, number>;
+  officerBonds: Record<string, number>;
   ownedFigureheads: FigureheadId[];
   activeFigureheadId: FigureheadId | null;
   shipCabins: CabinId[];
@@ -832,6 +836,7 @@ export interface CaptainProfileData {
   activeOfficerId?: OfficerId | null;
   officerDeck?: OfficerDeck;
   officerStars?: Record<string, number>;
+  officerBonds?: Record<string, number>;
   ownedFigureheads?: FigureheadId[];
   activeFigureheadId?: FigureheadId | null;
   shipCabins?: CabinId[];
@@ -855,6 +860,7 @@ export interface CaptainExtendedSave {
   activeOfficerId?: OfficerId | null;
   officerDeck?: OfficerDeck;
   officerStars?: Record<string, number>;
+  officerBonds?: Record<string, number>;
   ownedFigureheads?: FigureheadId[];
   activeFigureheadId?: FigureheadId | null;
   shipCabins?: CabinId[];
@@ -891,6 +897,8 @@ export interface PortActionPayload {
     | 'recruit_officer'
     | 'assign_officer'
     | 'promote_officer'
+    | 'gift_officer'
+    | 'spar_officer'
     | 'buy_escort'
     | 'dismiss_escort'
     | 'set_formation'

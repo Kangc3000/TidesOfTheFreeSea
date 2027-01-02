@@ -2027,6 +2027,30 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '未投保',
     en: 'Uninsured',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 34 (v3.4): Officer Bond Levels, Gifts & Deck Sparring Duels
+  // -------------------------------------------------------------------------
+  officerBondLabel: {
+    'zh-TW': '羈絆',
+    'zh-CN': '羁绊',
+    en: 'Bond',
+  },
+  officerGiftBtn: {
+    'zh-TW': '🎁 贈禮 (60兩)',
+    'zh-CN': '🎁 赠礼 (60两)',
+    en: '🎁 Gift (60)',
+  },
+  officerSparBtn: {
+    'zh-TW': '⚔️ 切磋',
+    'zh-CN': '⚔️ 切磋',
+    en: '⚔️ Spar',
+  },
+  officerBondMax: {
+    'zh-TW': '❤️ 羈絆圓滿',
+    'zh-CN': '❤️ 羁绊圆满',
+    en: '❤️ Bond Maxed',
+  },
 };
 
 export function t(

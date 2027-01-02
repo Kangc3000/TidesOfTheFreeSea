@@ -158,6 +158,9 @@ export const UPGRADE_MAX_LEVEL = 5;
 export const UPGRADE_BASE_COST = 100;
 
 export const MAX_OFFICER_STARS = 3;
+export const OFFICER_GIFT_COST = 60;
+export const OFFICER_GIFT_BOND_GAIN = 20;
+export const OFFICER_SPAR_BOND_GAIN = 12;
 export const OFFICER_SLOTS: readonly OfficerSlotId[] = ['navigator', 'gunner', 'quartermaster'];
 
 const OFFICER_SLOT_LABELS: Record<OfficerSlotId, LocalizedText> = {
@@ -252,6 +255,7 @@ export interface CreateShipOptions {
   activeOfficerId?: OfficerId | null;
   officerDeck?: Partial<OfficerDeck>;
   officerStars?: Record<string, number>;
+  officerBonds?: Record<string, number>;
   ownedFigureheads?: FigureheadId[];
   activeFigureheadId?: FigureheadId | null;
   shipCabins?: CabinId[];
@@ -440,6 +444,53 @@ export function getOfficerStarMultiplier(stars: number): number {
   return 1.0;
 }
 
+export function getOfficerBondTier(bond: number): {
+  tier: number;
+  perkMult: number;
+  martialMult: number;
+  label: LocalizedText;
+} {
+  const b = Number.isFinite(bond) ? Math.max(0, bond) : 0;
+  if (b >= 100) {
+    return {
+      tier: 4,
+      perkMult: 1.2,
+      martialMult: 1.16,
+      label: trilingual('同舟共濟', '同舟共济', 'Sworn Kin'),
+    };
+  }
+  if (b >= 75) {
+    return {
+      tier: 3,
+      perkMult: 1.15,
+      martialMult: 1.12,
+      label: trilingual('生死之交', '生死之交', 'Blood-Sworn'),
+    };
+  }
+  if (b >= 45) {
+    return {
+      tier: 2,
+      perkMult: 1.1,
+      martialMult: 1.08,
+      label: trilingual('知己', '知己', 'Confidant'),
+    };
+  }
+  if (b >= 20) {
+    return {
+      tier: 1,
+      perkMult: 1.05,
+      martialMult: 1.04,
+      label: trilingual('袍澤', '袍泽', 'Comrade'),
+    };
+  }
+  return {
+    tier: 0,
+    perkMult: 1.0,
+    martialMult: 1.0,
+    label: trilingual('初識', '初识', 'Acquaintance'),
+  };
+}
+
 export function getOfficerPromoteCost(
   officer: OfficerDef,
   currentStars: number,
@@ -472,7 +523,9 @@ function syncActiveOfficerId(deck: OfficerDeck): OfficerId | null {
 }
 
 export function getCombinedOfficerBonuses(
-  ship: Partial<Pick<ShipState | SerializedShip, 'officerDeck' | 'activeOfficerId' | 'officerStars'>>,
+  ship: Partial<
+    Pick<ShipState | SerializedShip, 'officerDeck' | 'activeOfficerId' | 'officerStars' | 'officerBonds'>
+  >,
 ): CombinedOfficerBonuses {
   const totals: CombinedOfficerBonuses = {
     speedBonus: 0,
@@ -508,7 +561,8 @@ export function getCombinedOfficerBonuses(
     const def = OFFICER_DEFS[id];
     if (!def) continue;
     const stars = clampNumber(Math.floor(ship.officerStars?.[id] ?? 1), 1, MAX_OFFICER_STARS);
-    const mult = getOfficerStarMultiplier(stars);
+    const bondTier = getOfficerBondTier(ship.officerBonds?.[id] ?? 0);
+    const mult = getOfficerStarMultiplier(stars) * bondTier.perkMult;
     if (def.speedBonus) totals.speedBonus += def.speedBonus * mult;
     if (def.cannonDmgBonus) totals.cannonDmgBonus += def.cannonDmgBonus * mult;
     if (def.bossDmgBonus) totals.bossDmgBonus += def.bossDmgBonus * mult;
@@ -805,6 +859,7 @@ export function cargoCapForShip(
   officerStars?: Record<string, number>,
   shipCabins?: CabinId[],
   cabinOfficers?: (OfficerId | null)[],
+  officerBonds?: Record<string, number>,
 ): number {
   const base = SHIP_CLASSES[shipClass].cargoCap;
   let bonus = getCombinedEscortBonuses(escorts).cargoBonus;
@@ -812,6 +867,7 @@ export function cargoCapForShip(
     officerDeck,
     activeOfficerId,
     officerStars,
+    officerBonds,
   });
   bonus += officerBonuses.holdBonus;
   bonus += getCombinedCabinBonuses(shipCabins, cabinOfficers, officerStars).cargoBonus;
@@ -820,7 +876,9 @@ export function cargoCapForShip(
 
 export function getShipCargoCapacity(
   ship: Pick<ShipState, 'shipClass' | 'escorts' | 'activeOfficerId'> &
-    Partial<Pick<ShipState, 'officerDeck' | 'officerStars' | 'shipCabins' | 'cabinOfficers'>>,
+    Partial<
+      Pick<ShipState, 'officerDeck' | 'officerStars' | 'officerBonds' | 'shipCabins' | 'cabinOfficers'>
+    >,
 ): number {
   return cargoCapForShip(
     ship.shipClass,
@@ -830,6 +888,7 @@ export function getShipCargoCapacity(
     ship.officerStars,
     ship.shipCabins,
     ship.cabinOfficers,
+    ship.officerBonds,
   );
 }
 
@@ -1242,6 +1301,16 @@ export function createShip(opts: CreateShipOptions): ShipState {
         ? clampNumber(Math.floor(rawStar), 1, MAX_OFFICER_STARS)
         : 1;
   }
+  const officerBonds: Record<string, number> = {};
+  if (opts.officerBonds) {
+    for (const [oid, rawBond] of Object.entries(opts.officerBonds)) {
+      if (!OFFICER_DEFS[oid]) continue;
+      const val = Math.floor(Number(rawBond));
+      if (Number.isFinite(val)) {
+        officerBonds[oid] = clampNumber(val, 0, 100);
+      }
+    }
+  }
   const assignedCabinOfficers = new Set<OfficerId>();
   const cabinOfficers: (OfficerId | null)[] = shipCabins.map((_, idx) => {
     const candidate = opts.cabinOfficers?.[idx] ?? null;
@@ -1428,6 +1497,7 @@ export function createShip(opts: CreateShipOptions): ShipState {
       officerStars,
       shipCabins,
       cabinOfficers,
+      officerBonds,
     ),
     crew,
     crewCap,
@@ -1435,6 +1505,7 @@ export function createShip(opts: CreateShipOptions): ShipState {
     activeOfficerId,
     officerDeck,
     officerStars,
+    officerBonds,
     ownedFigureheads,
     activeFigureheadId,
     shipCabins,
@@ -2598,8 +2669,12 @@ function pickTopBoardingChampion(ship: ShipState): {
     const profile = getOfficerMartialProfile(officer);
     const stars = clampNumber(Math.floor(ship.officerStars[oid] ?? 1), 1, MAX_OFFICER_STARS);
     const sectTier = getSectAffinityTier(ship.sectAffinity[profile.sectStyle] ?? 0);
+    const bondTier = getOfficerBondTier(ship.officerBonds?.[oid] ?? 0);
     const effectivePower = Math.round(
-      profile.martialPower * getOfficerStarMultiplier(stars) * (1 + sectTier.powerBonus),
+      profile.martialPower *
+        getOfficerStarMultiplier(stars) *
+        (1 + sectTier.powerBonus) *
+        bondTier.martialMult,
     );
     if (!best || effectivePower > best.effectivePower) {
       best = { officer, effectivePower, profile };
@@ -3517,6 +3592,133 @@ export function applyPortAction(
           `⭐ 名将升星成功！【${officer.name['zh-CN']}】晋升 ★${nextStars}（特性倍率 ${multPct}%）`,
           `⭐ Officer Promoted! ${officer.name.en} reached ★${nextStars} (${multPct}% perk power)`,
         ),
+      };
+    }
+
+    case 'gift_officer': {
+      const officerId = payload.officerId;
+      const officer = officerId ? OFFICER_DEFS[officerId] : undefined;
+      if (!officerId || !officer) {
+        return { ok: false, error: 'Unknown naval officer.' };
+      }
+      if (!ship.recruitedOfficers.includes(officer.id)) {
+        return { ok: false, error: 'You have not recruited this naval officer yet.' };
+      }
+      const cur = clampNumber(Math.floor(ship.officerBonds[officer.id] ?? 0), 0, 100);
+      if (cur >= 100) {
+        return {
+          ok: false,
+          error: 'Bond with this officer is already maxed!',
+          messageI18n: trilingual(
+            '與該名將羈絆已達圓滿！',
+            '与该名将羁绊已达圆满！',
+            'Bond with this officer is already maxed!',
+          ),
+        };
+      }
+      if (ship.treasuryGold < OFFICER_GIFT_COST) {
+        return {
+          ok: false,
+          error: `Need ${OFFICER_GIFT_COST} taels silver.`,
+          messageI18n: trilingual(
+            `銀兩不足，贈禮佳釀需 ${OFFICER_GIFT_COST} 兩。`,
+            `银两不足，赠礼佳酿需 ${OFFICER_GIFT_COST} 两。`,
+            `Not enough silver — officer gift costs ${OFFICER_GIFT_COST} taels.`,
+          ),
+        };
+      }
+      ship.treasuryGold -= OFFICER_GIFT_COST;
+      const nextBond = Math.min(100, cur + OFFICER_GIFT_BOND_GAIN);
+      ship.officerBonds[officer.id] = nextBond;
+      ship.cargoCap = getShipCargoCapacity(ship);
+      callbacks.onCaptainStateChanged?.(ship);
+      const nextTier = getOfficerBondTier(nextBond);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `🎁 贈與名酒珍禮！【${officer.name['zh-TW']}】羈絆升至 ${nextBond}/100（${nextTier.label['zh-TW']}）`,
+          `🎁 赠与名酒珍礼！【${officer.name['zh-CN']}】羁绊升至 ${nextBond}/100（${nextTier.label['zh-CN']}）`,
+          `🎁 Fine gift presented! ${officer.name.en}'s bond rose to ${nextBond}/100 (${nextTier.label.en})`,
+        ),
+      };
+    }
+
+    case 'spar_officer': {
+      const officerId = payload.officerId;
+      const officer = officerId ? OFFICER_DEFS[officerId] : undefined;
+      if (!officerId || !officer) {
+        return { ok: false, error: 'Unknown naval officer.' };
+      }
+      if (!ship.recruitedOfficers.includes(officer.id)) {
+        return { ok: false, error: 'You have not recruited this naval officer yet.' };
+      }
+      const cur = clampNumber(Math.floor(ship.officerBonds[officer.id] ?? 0), 0, 100);
+      const martialProfile = getOfficerMartialProfile(officer);
+      const captainPower =
+        52 + Math.min(35, Math.floor(ship.notoriety / 15)) + Math.floor(cur / 8);
+      const officerPower = martialProfile.martialPower;
+      let duelResult: 'win' | 'draw' | 'loss';
+      if (captainPower >= officerPower + 2) {
+        duelResult = 'win';
+      } else if (captainPower <= officerPower - 8) {
+        duelResult = 'loss';
+      } else {
+        duelResult = 'draw';
+      }
+
+      const nextBond = Math.min(100, cur + OFFICER_SPAR_BOND_GAIN);
+      ship.officerBonds[officer.id] = nextBond;
+      const renownGain = duelResult === 'win' ? 15 : 5;
+      const sectAffinityGain = duelResult === 'win' ? 5 : 3;
+      ship.notoriety += renownGain;
+      adjustSectAffinity(ship, martialProfile.sectStyle, sectAffinityGain);
+      ship.cargoCap = getShipCargoCapacity(ship);
+
+      const duelTextI18n =
+        duelResult === 'win'
+          ? trilingual(
+              `⚔️ 甲板切磋！船長（武力 ${captainPower}）破開【${officer.name['zh-TW']}】的「${martialProfile.duelArtName['zh-TW']}」勝出一籌！羈絆 +${OFFICER_SPAR_BOND_GAIN}、名聲 +${renownGain}、門派親和 +${sectAffinityGain}！`,
+              `⚔️ 甲板切磋！船长（武力 ${captainPower}）破开【${officer.name['zh-CN']}】的「${martialProfile.duelArtName['zh-CN']}」胜出一筹！羁绊 +${OFFICER_SPAR_BOND_GAIN}、名声 +${renownGain}、门派亲和 +${sectAffinityGain}！`,
+              `⚔️ Deck Spar! Captain (${captainPower}) bested ${officer.name.en}'s ${martialProfile.duelArtName.en}! Bond +${OFFICER_SPAR_BOND_GAIN}, Renown +${renownGain}, Sect Affinity +${sectAffinityGain}!`,
+            )
+          : duelResult === 'draw'
+            ? trilingual(
+                `⚔️ 甲板切磋！船長（武力 ${captainPower}）與【${officer.name['zh-TW']}】的「${martialProfile.duelArtName['zh-TW']}」旗鼓相當，惺惺相惜！羈絆 +${OFFICER_SPAR_BOND_GAIN}、名聲 +${renownGain}、門派親和 +${sectAffinityGain}！`,
+                `⚔️ 甲板切磋！船长（武力 ${captainPower}）与【${officer.name['zh-CN']}】的「${martialProfile.duelArtName['zh-CN']}」旗鼓相当，惺惺相惜！羁绊 +${OFFICER_SPAR_BOND_GAIN}、名声 +${renownGain}、门派亲和 +${sectAffinityGain}！`,
+                `⚔️ Deck Spar! Captain (${captainPower}) fought ${officer.name.en}'s ${martialProfile.duelArtName.en} to a spirited draw! Bond +${OFFICER_SPAR_BOND_GAIN}, Renown +${renownGain}, Sect Affinity +${sectAffinityGain}!`,
+              )
+            : trilingual(
+                `⚔️ 甲板切磋！【${officer.name['zh-TW']}】（武力 ${officerPower}）以「${martialProfile.duelArtName['zh-TW']}」點到為止，船長獲益匪淺！羈絆 +${OFFICER_SPAR_BOND_GAIN}、名聲 +${renownGain}、門派親和 +${sectAffinityGain}！`,
+                `⚔️ 甲板切磋！【${officer.name['zh-CN']}】（武力 ${officerPower}）以「${martialProfile.duelArtName['zh-CN']}」点到为止，船长获益匪浅！羁绊 +${OFFICER_SPAR_BOND_GAIN}、名声 +${renownGain}、门派亲和 +${sectAffinityGain}！`,
+                `⚔️ Deck Spar! ${officer.name.en} (${officerPower}) showcased ${martialProfile.duelArtName.en} with masterly restraint — valuable lesson! Bond +${OFFICER_SPAR_BOND_GAIN}, Renown +${renownGain}, Sect Affinity +${sectAffinityGain}!`,
+              );
+
+      const sparEvent: WorldEvent = {
+        type: 'officer_spar',
+        x: ship.x,
+        y: 3.5,
+        z: ship.z,
+        shipId: ship.id,
+        officerId: officer.id,
+        duelResult,
+        sectStyle: martialProfile.sectStyle,
+        duelText: duelTextI18n.en,
+        duelTextI18n,
+        text: duelTextI18n.en,
+        textI18n: duelTextI18n,
+        duelChampName: officer.name,
+        duelChampIcon: officer.icon,
+        duelChampMartial: captainPower,
+        duelEnemyName: officer.name.en,
+        duelEnemyMartial: officerPower,
+        duelArtName: martialProfile.duelArtName,
+      };
+      world.pendingEvents.push(sparEvent);
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: duelTextI18n,
+        event: sparEvent,
       };
     }
 
@@ -6112,6 +6314,7 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       activeOfficerId: s.activeOfficerId,
       officerDeck: { ...s.officerDeck },
       officerStars: { ...s.officerStars },
+      officerBonds: { ...s.officerBonds },
       ownedFigureheads: [...s.ownedFigureheads],
       activeFigureheadId: s.activeFigureheadId,
       shipCabins: [...s.shipCabins],

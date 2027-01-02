@@ -12,7 +12,10 @@ import {
   LONG_SHOT_COOLDOWN,
   LONG_SHOT_RANGE,
   MAX_OFFICER_STARS,
+  OFFICER_GIFT_BOND_GAIN,
+  OFFICER_GIFT_COST,
   OFFICER_SLOTS,
+  OFFICER_SPAR_BOND_GAIN,
   PORT_BATTERY_RANGE,
   PORT_CAPTURE_NOTORIETY_REWARD,
   PORT_CAPTURE_SILVER_REWARD,
@@ -45,6 +48,7 @@ import {
   getCombinedEscortBonuses,
   getCombinedOfficerBonuses,
   getFormationModifiers,
+  getOfficerBondTier,
   getOfficerPromoteCost,
   getOfficerStarMultiplier,
   getShipCrewCap,
@@ -5558,6 +5562,240 @@ function testCargoInsurancePurchaseAndSinkPayout(): void {
   assert.strictEqual(insEvent.amount, ship.bankSilver);
 }
 
+// Test #63: Phase 34 Officer Bond Tiers, Gifts, Perk Scaling, Boarding Martial Scaling & Cap
+function testOfficerBondGiftAndBonusScaling(): void {
+  assert.strictEqual(OFFICER_GIFT_COST, 60);
+  assert.strictEqual(OFFICER_GIFT_BOND_GAIN, 20);
+  assert.strictEqual(OFFICER_SPAR_BOND_GAIN, 12);
+
+  // Verify all 5 bond tiers
+  const t0 = getOfficerBondTier(0);
+  const t1 = getOfficerBondTier(20);
+  const t2 = getOfficerBondTier(45);
+  const t3 = getOfficerBondTier(75);
+  const t4 = getOfficerBondTier(100);
+  assert.strictEqual(t0.tier, 0);
+  assert.strictEqual(t0.perkMult, 1.0);
+  assert.strictEqual(t0.martialMult, 1.0);
+  assert.strictEqual(t0.label['zh-TW'], '初識');
+  assert.strictEqual(t1.tier, 1);
+  assert.strictEqual(t1.perkMult, 1.05);
+  assert.strictEqual(t1.martialMult, 1.04);
+  assert.strictEqual(t1.label['zh-TW'], '袍澤');
+  assert.strictEqual(t2.tier, 2);
+  assert.strictEqual(t2.perkMult, 1.1);
+  assert.strictEqual(t2.martialMult, 1.08);
+  assert.strictEqual(t2.label['zh-TW'], '知己');
+  assert.strictEqual(t3.tier, 3);
+  assert.strictEqual(t3.perkMult, 1.15);
+  assert.strictEqual(t3.martialMult, 1.12);
+  assert.strictEqual(t3.label['zh-TW'], '生死之交');
+  assert.strictEqual(t4.tier, 4);
+  assert.strictEqual(t4.perkMult, 1.2);
+  assert.strictEqual(t4.martialMult, 1.16);
+  assert.strictEqual(t4.label['zh-TW'], '同舟共濟');
+
+  const world = createWorld(0);
+  world.ships.clear();
+
+  // Pick a regular officer with a numeric bonus (e.g. cannonDmgBonus or speedBonus or tradeSellBonus)
+  const testOfficer = OFFICER_LIST.find(
+    (o) => !o.unlockReq && (o.cannonDmgBonus || o.speedBonus || o.tradeSellBonus),
+  );
+  assert.ok(testOfficer, 'Must find an unlocked officer with a numeric perk');
+  const homePort = PORT_BY_ID[testOfficer.homePortId];
+  assert.ok(homePort, 'Officer home port must exist');
+
+  const ship = createShip({
+    id: 'p-bond-gift',
+    name: 'BondCaptain',
+    color: '#c9962a',
+    x: homePort.x + homePort.radius + 15,
+    z: homePort.z,
+    treasuryGold: 1000,
+    officerBonds: {
+      invalid_officer_id: 50,
+    },
+  });
+  world.ships.set(ship.id, ship);
+  assert.deepStrictEqual(ship.officerBonds, {}, 'Invalid officer IDs must be sanitized out');
+
+  // Recruit & assign to bridge
+  const recRes = applyPortAction(world, ship, {
+    action: 'recruit_officer',
+    officerId: testOfficer.id,
+  });
+  assert.strictEqual(recRes.ok, true, `recruit_officer failed: ${recRes.error}`);
+  const assignRes = applyPortAction(world, ship, {
+    action: 'assign_officer',
+    officerId: testOfficer.id,
+    officerSlot: 'gunner',
+  });
+  assert.strictEqual(assignRes.ok, true, `assign_officer failed: ${assignRes.error}`);
+
+  const baseBonuses = getCombinedOfficerBonuses(ship);
+  const silverBeforeGift = ship.treasuryGold;
+  let stateChanged = 0;
+
+  // Gift officer -> -60 silver, +20 bond (Tier 1: 1.05x perkMult)
+  const gift1 = applyPortAction(
+    world,
+    ship,
+    { action: 'gift_officer', officerId: testOfficer.id },
+    {
+      onCaptainStateChanged: () => {
+        stateChanged += 1;
+      },
+    },
+  );
+  assert.strictEqual(gift1.ok, true, `gift_officer failed: ${gift1.error}`);
+  assert.strictEqual(ship.treasuryGold, silverBeforeGift - OFFICER_GIFT_COST);
+  assert.strictEqual(ship.officerBonds[testOfficer.id], OFFICER_GIFT_BOND_GAIN);
+  assert.strictEqual(stateChanged, 1);
+  assert.ok(
+    gift1.messageI18n?.['zh-TW'].includes(testOfficer.name['zh-TW']) &&
+      gift1.messageI18n?.['zh-TW'].includes('20'),
+    'gift_officer message must mention officer name and new bond value',
+  );
+
+  const tier1Bonuses = getCombinedOfficerBonuses(ship);
+  if (testOfficer.cannonDmgBonus) {
+    assert.ok(
+      Math.abs(tier1Bonuses.cannonDmgBonus - baseBonuses.cannonDmgBonus * 1.05) < 1e-6,
+      'cannonDmgBonus must scale by 1.05x at Tier 1 bond',
+    );
+  } else if (testOfficer.speedBonus) {
+    assert.ok(
+      Math.abs(tier1Bonuses.speedBonus - baseBonuses.speedBonus * 1.05) < 1e-6,
+      'speedBonus must scale by 1.05x at Tier 1 bond',
+    );
+  } else if (testOfficer.tradeSellBonus) {
+    assert.ok(
+      Math.abs(tier1Bonuses.tradeSellBonus - baseBonuses.tradeSellBonus * 1.05) < 1e-6,
+      'tradeSellBonus must scale by 1.05x at Tier 1 bond',
+    );
+  }
+
+  // Verify serialization preserves officerBonds
+  const snap = serializeWorld(world, []);
+  const ser = snap.ships.find((s) => s.id === ship.id);
+  assert.ok(ser);
+  assert.strictEqual(ser.officerBonds[testOfficer.id], 20);
+
+  // Gift 4 more times to reach max 100 bond
+  for (let i = 0; i < 4; i++) {
+    const r = applyPortAction(world, ship, { action: 'gift_officer', officerId: testOfficer.id });
+    assert.strictEqual(r.ok, true);
+  }
+  assert.strictEqual(ship.officerBonds[testOfficer.id], 100);
+
+  // Enforce max-bond cap
+  const silverAtCap = ship.treasuryGold;
+  const cappedRes = applyPortAction(world, ship, {
+    action: 'gift_officer',
+    officerId: testOfficer.id,
+  });
+  assert.strictEqual(cappedRes.ok, false, 'gift_officer must reject when bond is already 100');
+  assert.strictEqual(cappedRes.messageI18n?.['zh-TW'], '與該名將羈絆已達圓滿！');
+  assert.strictEqual(ship.treasuryGold, silverAtCap, 'Max-bond rejection must not deduct silver');
+
+  // Verify Boarding Duel Martial Power scales by 1.16x at 100 bond
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(20));
+  ship.x = openSea.x;
+  ship.z = openSea.z;
+  ship.inSafeHarbor = false;
+  const dummyEnemy = createShip({
+    id: 'ai-bond-dummy',
+    name: 'DummyPirate',
+    kind: 'pirate',
+    color: '#c83e32',
+    x: openSea.x + 30,
+    z: openSea.z,
+  });
+  world.ships.set(dummyEnemy.id, dummyEnemy);
+  world.pendingEvents = [];
+  const boarded = attemptBoarding(world, ship);
+  assert.strictEqual(boarded, true, 'attemptBoarding should succeed within range');
+  const clashEvt = world.pendingEvents.find((e) => e.type === 'boarding_clash');
+  assert.ok(clashEvt, 'Expected boarding_clash event');
+  const expectedMartial = Math.round(getOfficerMartialProfile(testOfficer).martialPower * 1.16);
+  assert.strictEqual(
+    clashEvt.duelChampMartial,
+    expectedMartial,
+    `Expected champion martial power ${expectedMartial} with 100 bond (1.16x), got ${clashEvt.duelChampMartial}`,
+  );
+}
+
+// Test #64: Phase 34 Officer Deck Sparring Duel, Bond, Renown, Sect Affinity & WorldEvent
+function testOfficerSparringDuelAndSectAffinity(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const officer = OFFICER_LIST[0];
+  assert.ok(officer, 'Must have at least one officer');
+  const martialProfile = getOfficerMartialProfile(officer);
+
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(20));
+  const ship = createShip({
+    id: 'p-spar-captain',
+    name: 'SparCaptain',
+    color: '#236ea8',
+    x: openSea.x,
+    z: openSea.z,
+    treasuryGold: 100,
+    notoriety: 600, // captainPower = 52 + 35 + 0 = 87
+    recruitedOfficers: [officer.id],
+    officerDeck: { navigator: officer.id },
+  });
+  world.ships.set(ship.id, ship);
+  world.pendingEvents = [];
+
+  const silverBefore = ship.treasuryGold;
+  const renownBefore = ship.notoriety;
+  const sectAffBefore = ship.sectAffinity[martialProfile.sectStyle] ?? 0;
+  let stateChanged = 0;
+
+  const sparRes = applyPortAction(
+    world,
+    ship,
+    { action: 'spar_officer', officerId: officer.id },
+    {
+      onCaptainStateChanged: () => {
+        stateChanged += 1;
+      },
+    },
+  );
+  assert.strictEqual(sparRes.ok, true, `spar_officer failed: ${sparRes.error}`);
+  assert.strictEqual(ship.treasuryGold, silverBefore, 'Deck sparring must be free (0 silver)');
+  assert.strictEqual(ship.officerBonds[officer.id], OFFICER_SPAR_BOND_GAIN);
+  assert.strictEqual(stateChanged, 1);
+
+  const sparEvt = world.pendingEvents.find(
+    (e) => e.type === 'officer_spar' && e.shipId === ship.id,
+  );
+  assert.ok(sparEvt, 'Expected officer_spar world event in pendingEvents');
+  assert.strictEqual(sparEvt.officerId, officer.id);
+  assert.strictEqual(sparEvt.sectStyle, martialProfile.sectStyle);
+  assert.ok(
+    sparEvt.duelResult === 'win' || sparEvt.duelResult === 'draw' || sparEvt.duelResult === 'loss',
+    `Unexpected duelResult: ${sparEvt.duelResult}`,
+  );
+  assert.ok(
+    sparEvt.duelTextI18n?.['zh-TW'].includes(martialProfile.duelArtName['zh-TW']) &&
+      sparEvt.duelTextI18n?.['zh-CN'].includes(martialProfile.duelArtName['zh-CN']) &&
+      sparEvt.duelTextI18n?.en.includes(martialProfile.duelArtName.en),
+    'duelTextI18n must be trilingual and mention the officer Sect Duel Art',
+  );
+
+  const expectedRenownGain = sparEvt.duelResult === 'win' ? 15 : 5;
+  const expectedSectGain = sparEvt.duelResult === 'win' ? 5 : 3;
+  assert.strictEqual(ship.notoriety, renownBefore + expectedRenownGain);
+  assert.strictEqual(
+    ship.sectAffinity[martialProfile.sectStyle],
+    Math.min(100, sectAffBefore + expectedSectGain),
+  );
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -5620,4 +5858,6 @@ testFleetSuppliesDrainBuffsAndResupply();
 testOpenSeaGatherSuppliesAndWeatherBonus();
 testMaritimeBankDepositWithdrawAndInterest();
 testCargoInsurancePurchaseAndSinkPayout();
-console.log('ALL_SIM_TESTS_PASSED (62/62)');
+testOfficerBondGiftAndBonusScaling();
+testOfficerSparringDuelAndSectAffinity();
+console.log('ALL_SIM_TESTS_PASSED (64/64)');

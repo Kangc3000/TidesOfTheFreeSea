@@ -6766,6 +6766,9 @@ var HARBOR_REPAIR_RATE = 15;
 var UPGRADE_MAX_LEVEL = 5;
 var UPGRADE_BASE_COST = 100;
 var MAX_OFFICER_STARS = 3;
+var OFFICER_GIFT_COST = 60;
+var OFFICER_GIFT_BOND_GAIN = 20;
+var OFFICER_SPAR_BOND_GAIN = 12;
 var OFFICER_SLOTS = ["navigator", "gunner", "quartermaster"];
 var OFFICER_SLOT_LABELS = {
   navigator: { "zh-TW": "\u9818\u822A\u5E2D", "zh-CN": "\u9886\u822A\u5E2D", en: "Navigator Post" },
@@ -6912,6 +6915,47 @@ function getOfficerStarMultiplier(stars) {
   if (stars === 2) return 1.25;
   return 1;
 }
+function getOfficerBondTier(bond) {
+  const b = Number.isFinite(bond) ? Math.max(0, bond) : 0;
+  if (b >= 100) {
+    return {
+      tier: 4,
+      perkMult: 1.2,
+      martialMult: 1.16,
+      label: trilingual("\u540C\u821F\u5171\u6FDF", "\u540C\u821F\u5171\u6D4E", "Sworn Kin")
+    };
+  }
+  if (b >= 75) {
+    return {
+      tier: 3,
+      perkMult: 1.15,
+      martialMult: 1.12,
+      label: trilingual("\u751F\u6B7B\u4E4B\u4EA4", "\u751F\u6B7B\u4E4B\u4EA4", "Blood-Sworn")
+    };
+  }
+  if (b >= 45) {
+    return {
+      tier: 2,
+      perkMult: 1.1,
+      martialMult: 1.08,
+      label: trilingual("\u77E5\u5DF1", "\u77E5\u5DF1", "Confidant")
+    };
+  }
+  if (b >= 20) {
+    return {
+      tier: 1,
+      perkMult: 1.05,
+      martialMult: 1.04,
+      label: trilingual("\u888D\u6FA4", "\u888D\u6CFD", "Comrade")
+    };
+  }
+  return {
+    tier: 0,
+    perkMult: 1,
+    martialMult: 1,
+    label: trilingual("\u521D\u8B58", "\u521D\u8BC6", "Acquaintance")
+  };
+}
 function getOfficerPromoteCost(officer, currentStars) {
   if (currentStars >= MAX_OFFICER_STARS) return null;
   if (currentStars <= 1) {
@@ -6958,7 +7002,8 @@ function getCombinedOfficerBonuses(ship) {
     const def = OFFICER_DEFS[id];
     if (!def) continue;
     const stars = clampNumber(Math.floor(ship.officerStars?.[id] ?? 1), 1, MAX_OFFICER_STARS);
-    const mult = getOfficerStarMultiplier(stars);
+    const bondTier = getOfficerBondTier(ship.officerBonds?.[id] ?? 0);
+    const mult = getOfficerStarMultiplier(stars) * bondTier.perkMult;
     if (def.speedBonus) totals.speedBonus += def.speedBonus * mult;
     if (def.cannonDmgBonus) totals.cannonDmgBonus += def.cannonDmgBonus * mult;
     if (def.bossDmgBonus) totals.bossDmgBonus += def.bossDmgBonus * mult;
@@ -7164,13 +7209,14 @@ function getCombinedEscortBonuses(escorts) {
   }
   return totals;
 }
-function cargoCapForShip(shipClass, escorts = [], activeOfficerId = null, officerDeck, officerStars, shipCabins, cabinOfficers) {
+function cargoCapForShip(shipClass, escorts = [], activeOfficerId = null, officerDeck, officerStars, shipCabins, cabinOfficers, officerBonds) {
   const base = SHIP_CLASSES[shipClass].cargoCap;
   let bonus = getCombinedEscortBonuses(escorts).cargoBonus;
   const officerBonuses = getCombinedOfficerBonuses({
     officerDeck,
     activeOfficerId,
-    officerStars
+    officerStars,
+    officerBonds
   });
   bonus += officerBonuses.holdBonus;
   bonus += getCombinedCabinBonuses(shipCabins, cabinOfficers, officerStars).cargoBonus;
@@ -7184,7 +7230,8 @@ function getShipCargoCapacity(ship) {
     ship.officerDeck,
     ship.officerStars,
     ship.shipCabins,
-    ship.cabinOfficers
+    ship.cabinOfficers,
+    ship.officerBonds
   );
 }
 function maxHpForShip(shipClass, hullUpgrade, activeFigureheadId = null, shipCabins, cabinOfficers, officerStars, escorts) {
@@ -7467,6 +7514,16 @@ function createShip(opts) {
     const rawStar = opts.officerStars?.[id];
     officerStars[id] = typeof rawStar === "number" && Number.isFinite(rawStar) ? clampNumber(Math.floor(rawStar), 1, MAX_OFFICER_STARS) : 1;
   }
+  const officerBonds = {};
+  if (opts.officerBonds) {
+    for (const [oid, rawBond] of Object.entries(opts.officerBonds)) {
+      if (!OFFICER_DEFS[oid]) continue;
+      const val = Math.floor(Number(rawBond));
+      if (Number.isFinite(val)) {
+        officerBonds[oid] = clampNumber(val, 0, 100);
+      }
+    }
+  }
   const assignedCabinOfficers = /* @__PURE__ */ new Set();
   const cabinOfficers = shipCabins.map((_, idx) => {
     const candidate = opts.cabinOfficers?.[idx] ?? null;
@@ -7620,7 +7677,8 @@ function createShip(opts) {
       officerDeck,
       officerStars,
       shipCabins,
-      cabinOfficers
+      cabinOfficers,
+      officerBonds
     ),
     crew,
     crewCap,
@@ -7628,6 +7686,7 @@ function createShip(opts) {
     activeOfficerId,
     officerDeck,
     officerStars,
+    officerBonds,
     ownedFigureheads,
     activeFigureheadId,
     shipCabins,
@@ -8624,8 +8683,9 @@ function pickTopBoardingChampion(ship) {
     const profile = getOfficerMartialProfile(officer);
     const stars = clampNumber(Math.floor(ship.officerStars[oid] ?? 1), 1, MAX_OFFICER_STARS);
     const sectTier = getSectAffinityTier(ship.sectAffinity[profile.sectStyle] ?? 0);
+    const bondTier = getOfficerBondTier(ship.officerBonds?.[oid] ?? 0);
     const effectivePower = Math.round(
-      profile.martialPower * getOfficerStarMultiplier(stars) * (1 + sectTier.powerBonus)
+      profile.martialPower * getOfficerStarMultiplier(stars) * (1 + sectTier.powerBonus) * bondTier.martialMult
     );
     if (!best || effectivePower > best.effectivePower) {
       best = { officer, effectivePower, profile };
@@ -9435,6 +9495,122 @@ function applyPortAction(world2, ship, payload, callbacks = {}, nowMs = Date.now
           `\u2B50 \u540D\u5C06\u5347\u661F\u6210\u529F\uFF01\u3010${officer.name["zh-CN"]}\u3011\u664B\u5347 \u2605${nextStars}\uFF08\u7279\u6027\u500D\u7387 ${multPct}%\uFF09`,
           `\u2B50 Officer Promoted! ${officer.name.en} reached \u2605${nextStars} (${multPct}% perk power)`
         )
+      };
+    }
+    case "gift_officer": {
+      const officerId = payload.officerId;
+      const officer = officerId ? OFFICER_DEFS[officerId] : void 0;
+      if (!officerId || !officer) {
+        return { ok: false, error: "Unknown naval officer." };
+      }
+      if (!ship.recruitedOfficers.includes(officer.id)) {
+        return { ok: false, error: "You have not recruited this naval officer yet." };
+      }
+      const cur = clampNumber(Math.floor(ship.officerBonds[officer.id] ?? 0), 0, 100);
+      if (cur >= 100) {
+        return {
+          ok: false,
+          error: "Bond with this officer is already maxed!",
+          messageI18n: trilingual(
+            "\u8207\u8A72\u540D\u5C07\u7F88\u7D46\u5DF2\u9054\u5713\u6EFF\uFF01",
+            "\u4E0E\u8BE5\u540D\u5C06\u7F81\u7ECA\u5DF2\u8FBE\u5706\u6EE1\uFF01",
+            "Bond with this officer is already maxed!"
+          )
+        };
+      }
+      if (ship.treasuryGold < OFFICER_GIFT_COST) {
+        return {
+          ok: false,
+          error: `Need ${OFFICER_GIFT_COST} taels silver.`,
+          messageI18n: trilingual(
+            `\u9280\u5169\u4E0D\u8DB3\uFF0C\u8D08\u79AE\u4F73\u91C0\u9700 ${OFFICER_GIFT_COST} \u5169\u3002`,
+            `\u94F6\u4E24\u4E0D\u8DB3\uFF0C\u8D60\u793C\u4F73\u917F\u9700 ${OFFICER_GIFT_COST} \u4E24\u3002`,
+            `Not enough silver \u2014 officer gift costs ${OFFICER_GIFT_COST} taels.`
+          )
+        };
+      }
+      ship.treasuryGold -= OFFICER_GIFT_COST;
+      const nextBond = Math.min(100, cur + OFFICER_GIFT_BOND_GAIN);
+      ship.officerBonds[officer.id] = nextBond;
+      ship.cargoCap = getShipCargoCapacity(ship);
+      callbacks.onCaptainStateChanged?.(ship);
+      const nextTier = getOfficerBondTier(nextBond);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `\u{1F381} \u8D08\u8207\u540D\u9152\u73CD\u79AE\uFF01\u3010${officer.name["zh-TW"]}\u3011\u7F88\u7D46\u5347\u81F3 ${nextBond}/100\uFF08${nextTier.label["zh-TW"]}\uFF09`,
+          `\u{1F381} \u8D60\u4E0E\u540D\u9152\u73CD\u793C\uFF01\u3010${officer.name["zh-CN"]}\u3011\u7F81\u7ECA\u5347\u81F3 ${nextBond}/100\uFF08${nextTier.label["zh-CN"]}\uFF09`,
+          `\u{1F381} Fine gift presented! ${officer.name.en}'s bond rose to ${nextBond}/100 (${nextTier.label.en})`
+        )
+      };
+    }
+    case "spar_officer": {
+      const officerId = payload.officerId;
+      const officer = officerId ? OFFICER_DEFS[officerId] : void 0;
+      if (!officerId || !officer) {
+        return { ok: false, error: "Unknown naval officer." };
+      }
+      if (!ship.recruitedOfficers.includes(officer.id)) {
+        return { ok: false, error: "You have not recruited this naval officer yet." };
+      }
+      const cur = clampNumber(Math.floor(ship.officerBonds[officer.id] ?? 0), 0, 100);
+      const martialProfile = getOfficerMartialProfile(officer);
+      const captainPower = 52 + Math.min(35, Math.floor(ship.notoriety / 15)) + Math.floor(cur / 8);
+      const officerPower = martialProfile.martialPower;
+      let duelResult;
+      if (captainPower >= officerPower + 2) {
+        duelResult = "win";
+      } else if (captainPower <= officerPower - 8) {
+        duelResult = "loss";
+      } else {
+        duelResult = "draw";
+      }
+      const nextBond = Math.min(100, cur + OFFICER_SPAR_BOND_GAIN);
+      ship.officerBonds[officer.id] = nextBond;
+      const renownGain = duelResult === "win" ? 15 : 5;
+      const sectAffinityGain = duelResult === "win" ? 5 : 3;
+      ship.notoriety += renownGain;
+      adjustSectAffinity(ship, martialProfile.sectStyle, sectAffinityGain);
+      ship.cargoCap = getShipCargoCapacity(ship);
+      const duelTextI18n = duelResult === "win" ? trilingual(
+        `\u2694\uFE0F \u7532\u677F\u5207\u78CB\uFF01\u8239\u9577\uFF08\u6B66\u529B ${captainPower}\uFF09\u7834\u958B\u3010${officer.name["zh-TW"]}\u3011\u7684\u300C${martialProfile.duelArtName["zh-TW"]}\u300D\u52DD\u51FA\u4E00\u7C4C\uFF01\u7F88\u7D46 +${OFFICER_SPAR_BOND_GAIN}\u3001\u540D\u8072 +${renownGain}\u3001\u9580\u6D3E\u89AA\u548C +${sectAffinityGain}\uFF01`,
+        `\u2694\uFE0F \u7532\u677F\u5207\u78CB\uFF01\u8239\u957F\uFF08\u6B66\u529B ${captainPower}\uFF09\u7834\u5F00\u3010${officer.name["zh-CN"]}\u3011\u7684\u300C${martialProfile.duelArtName["zh-CN"]}\u300D\u80DC\u51FA\u4E00\u7B79\uFF01\u7F81\u7ECA +${OFFICER_SPAR_BOND_GAIN}\u3001\u540D\u58F0 +${renownGain}\u3001\u95E8\u6D3E\u4EB2\u548C +${sectAffinityGain}\uFF01`,
+        `\u2694\uFE0F Deck Spar! Captain (${captainPower}) bested ${officer.name.en}'s ${martialProfile.duelArtName.en}! Bond +${OFFICER_SPAR_BOND_GAIN}, Renown +${renownGain}, Sect Affinity +${sectAffinityGain}!`
+      ) : duelResult === "draw" ? trilingual(
+        `\u2694\uFE0F \u7532\u677F\u5207\u78CB\uFF01\u8239\u9577\uFF08\u6B66\u529B ${captainPower}\uFF09\u8207\u3010${officer.name["zh-TW"]}\u3011\u7684\u300C${martialProfile.duelArtName["zh-TW"]}\u300D\u65D7\u9F13\u76F8\u7576\uFF0C\u60FA\u60FA\u76F8\u60DC\uFF01\u7F88\u7D46 +${OFFICER_SPAR_BOND_GAIN}\u3001\u540D\u8072 +${renownGain}\u3001\u9580\u6D3E\u89AA\u548C +${sectAffinityGain}\uFF01`,
+        `\u2694\uFE0F \u7532\u677F\u5207\u78CB\uFF01\u8239\u957F\uFF08\u6B66\u529B ${captainPower}\uFF09\u4E0E\u3010${officer.name["zh-CN"]}\u3011\u7684\u300C${martialProfile.duelArtName["zh-CN"]}\u300D\u65D7\u9F13\u76F8\u5F53\uFF0C\u60FA\u60FA\u76F8\u60DC\uFF01\u7F81\u7ECA +${OFFICER_SPAR_BOND_GAIN}\u3001\u540D\u58F0 +${renownGain}\u3001\u95E8\u6D3E\u4EB2\u548C +${sectAffinityGain}\uFF01`,
+        `\u2694\uFE0F Deck Spar! Captain (${captainPower}) fought ${officer.name.en}'s ${martialProfile.duelArtName.en} to a spirited draw! Bond +${OFFICER_SPAR_BOND_GAIN}, Renown +${renownGain}, Sect Affinity +${sectAffinityGain}!`
+      ) : trilingual(
+        `\u2694\uFE0F \u7532\u677F\u5207\u78CB\uFF01\u3010${officer.name["zh-TW"]}\u3011\uFF08\u6B66\u529B ${officerPower}\uFF09\u4EE5\u300C${martialProfile.duelArtName["zh-TW"]}\u300D\u9EDE\u5230\u70BA\u6B62\uFF0C\u8239\u9577\u7372\u76CA\u532A\u6DFA\uFF01\u7F88\u7D46 +${OFFICER_SPAR_BOND_GAIN}\u3001\u540D\u8072 +${renownGain}\u3001\u9580\u6D3E\u89AA\u548C +${sectAffinityGain}\uFF01`,
+        `\u2694\uFE0F \u7532\u677F\u5207\u78CB\uFF01\u3010${officer.name["zh-CN"]}\u3011\uFF08\u6B66\u529B ${officerPower}\uFF09\u4EE5\u300C${martialProfile.duelArtName["zh-CN"]}\u300D\u70B9\u5230\u4E3A\u6B62\uFF0C\u8239\u957F\u83B7\u76CA\u532A\u6D45\uFF01\u7F81\u7ECA +${OFFICER_SPAR_BOND_GAIN}\u3001\u540D\u58F0 +${renownGain}\u3001\u95E8\u6D3E\u4EB2\u548C +${sectAffinityGain}\uFF01`,
+        `\u2694\uFE0F Deck Spar! ${officer.name.en} (${officerPower}) showcased ${martialProfile.duelArtName.en} with masterly restraint \u2014 valuable lesson! Bond +${OFFICER_SPAR_BOND_GAIN}, Renown +${renownGain}, Sect Affinity +${sectAffinityGain}!`
+      );
+      const sparEvent = {
+        type: "officer_spar",
+        x: ship.x,
+        y: 3.5,
+        z: ship.z,
+        shipId: ship.id,
+        officerId: officer.id,
+        duelResult,
+        sectStyle: martialProfile.sectStyle,
+        duelText: duelTextI18n.en,
+        duelTextI18n,
+        text: duelTextI18n.en,
+        textI18n: duelTextI18n,
+        duelChampName: officer.name,
+        duelChampIcon: officer.icon,
+        duelChampMartial: captainPower,
+        duelEnemyName: officer.name.en,
+        duelEnemyMartial: officerPower,
+        duelArtName: martialProfile.duelArtName
+      };
+      world2.pendingEvents.push(sparEvent);
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: duelTextI18n,
+        event: sparEvent
       };
     }
     case "buy_figurehead": {
@@ -11660,6 +11836,7 @@ function serializeWorld(world2, events) {
       activeOfficerId: s.activeOfficerId,
       officerDeck: { ...s.officerDeck },
       officerStars: { ...s.officerStars },
+      officerBonds: { ...s.officerBonds },
       ownedFigureheads: [...s.ownedFigureheads],
       activeFigureheadId: s.activeFigureheadId,
       shipCabins: [...s.shipCabins],
@@ -11880,6 +12057,24 @@ function sanitizeOfficerStars(raw, recruitedOfficers) {
     const num = Number(rawStars);
     if (!Number.isFinite(num)) continue;
     result[officerId] = clampNumber(Math.floor(num), 1, 3);
+  }
+  return result;
+}
+function sanitizeOfficerBonds(raw) {
+  const result = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return result;
+  }
+  for (const [officerId, rawBond] of Object.entries(raw)) {
+    if (!isOfficerId(officerId)) continue;
+    if (typeof rawBond !== "number" && typeof rawBond !== "string") continue;
+    if (typeof rawBond === "string" && rawBond.trim() === "") continue;
+    const num = Number(rawBond);
+    if (!Number.isFinite(num)) continue;
+    const val = clampNumber(Math.floor(num), 0, 100);
+    if (val > 0) {
+      result[officerId] = val;
+    }
   }
   return result;
 }
@@ -12152,6 +12347,7 @@ function defaultExtendedSave() {
     activeOfficerId: null,
     officerDeck: { navigator: null, gunner: null, quartermaster: null },
     officerStars: {},
+    officerBonds: {},
     ownedFigureheads: [],
     activeFigureheadId: null,
     shipCabins: [],
@@ -12204,6 +12400,7 @@ async function loadCaptainExtendedSave(uid) {
   const activeOfficerId = sanitizeActiveOfficerId(d.activeOfficerId, recruitedOfficers);
   const officerDeck = sanitizeOfficerDeck(d.officerDeck, recruitedOfficers, activeOfficerId);
   const officerStars = sanitizeOfficerStars(d.officerStars, recruitedOfficers);
+  const officerBonds = sanitizeOfficerBonds(d.officerBonds);
   const cabinOfficers = sanitizeCabinOfficers(d.cabinOfficers, shipCabins, recruitedOfficers);
   const ownedFigureheads = sanitizeOwnedFigureheads(d.ownedFigureheads);
   const activeFigureheadId = sanitizeActiveFigureheadId(d.activeFigureheadId, ownedFigureheads);
@@ -12274,6 +12471,7 @@ async function loadCaptainExtendedSave(uid) {
     activeOfficerId,
     officerDeck,
     officerStars,
+    officerBonds,
     ownedFigureheads,
     activeFigureheadId,
     shipCabins,
@@ -12305,6 +12503,7 @@ async function persistCaptainExtendedSave(ship) {
     const activeOfficerId = sanitizeActiveOfficerId(ship.activeOfficerId, recruitedOfficers);
     const officerDeck = sanitizeOfficerDeck(ship.officerDeck, recruitedOfficers, activeOfficerId);
     const officerStars = sanitizeOfficerStars(ship.officerStars, recruitedOfficers);
+    const officerBonds = sanitizeOfficerBonds(ship.officerBonds);
     const ownedFigureheads = sanitizeOwnedFigureheads(ship.ownedFigureheads);
     const activeFigureheadId = sanitizeActiveFigureheadId(ship.activeFigureheadId, ownedFigureheads);
     const shipCabins = sanitizeShipCabins(ship.shipCabins, ship.shipClass);
@@ -12327,6 +12526,7 @@ async function persistCaptainExtendedSave(ship) {
       activeOfficerId,
       officerDeck,
       officerStars,
+      officerBonds,
       ownedFigureheads,
       activeFigureheadId,
       shipCabins,
@@ -12365,6 +12565,7 @@ function applyExtendedSaveToShip(ship, ext) {
   const activeOfficerId = sanitizeActiveOfficerId(ext.activeOfficerId, recruitedOfficers);
   const officerDeck = sanitizeOfficerDeck(ext.officerDeck, recruitedOfficers, activeOfficerId);
   const officerStars = sanitizeOfficerStars(ext.officerStars, recruitedOfficers);
+  const officerBonds = sanitizeOfficerBonds(ext.officerBonds);
   const ownedFigureheads = sanitizeOwnedFigureheads(ext.ownedFigureheads);
   const activeFigureheadId = sanitizeActiveFigureheadId(ext.activeFigureheadId, ownedFigureheads);
   const shipCabins = sanitizeShipCabins(ext.shipCabins, cls);
@@ -12409,6 +12610,7 @@ function applyExtendedSaveToShip(ship, ext) {
   ship.officerDeck = officerDeck;
   ship.activeOfficerId = officerDeck.navigator ?? officerDeck.gunner ?? officerDeck.quartermaster ?? null;
   ship.officerStars = officerStars;
+  ship.officerBonds = officerBonds;
   ship.ownedFigureheads = ownedFigureheads;
   ship.activeFigureheadId = activeFigureheadId;
   ship.shipCabins = shipCabins;
@@ -12646,6 +12848,7 @@ wss.on("connection", (ws) => {
         joinActiveOfficer
       );
       const joinOfficerStars = sanitizeOfficerStars(msg.officerStars, joinOfficers);
+      const joinOfficerBonds = sanitizeOfficerBonds(msg.officerBonds);
       const joinFigureheads = sanitizeOwnedFigureheads(msg.ownedFigureheads);
       const joinActiveFigurehead = sanitizeActiveFigureheadId(
         msg.activeFigureheadId,
@@ -12705,7 +12908,7 @@ wss.on("connection", (ws) => {
               console.warn("Join auth hydrate warning:", err.message);
             }
           }
-        } else if (!ship3.uid && (msg.recruitedOfficers !== void 0 || msg.activeOfficerId !== void 0 || msg.officerDeck !== void 0 || msg.officerStars !== void 0 || msg.ownedFigureheads !== void 0 || msg.activeFigureheadId !== void 0 || msg.shipCabins !== void 0 || msg.cabinOfficers !== void 0 || msg.portInvestments !== void 0 || msg.portAffinity !== void 0 || msg.kingdomAffinity !== void 0 || msg.sectAffinity !== void 0 || msg.completedQuests !== void 0 || msg.claimedTitles !== void 0 || msg.activeTitleId !== void 0 || msg.supplies !== void 0 || msg.bankSilver !== void 0 || msg.insuranceUntil !== void 0)) {
+        } else if (!ship3.uid && (msg.recruitedOfficers !== void 0 || msg.activeOfficerId !== void 0 || msg.officerDeck !== void 0 || msg.officerStars !== void 0 || msg.officerBonds !== void 0 || msg.ownedFigureheads !== void 0 || msg.activeFigureheadId !== void 0 || msg.shipCabins !== void 0 || msg.cabinOfficers !== void 0 || msg.portInvestments !== void 0 || msg.portAffinity !== void 0 || msg.kingdomAffinity !== void 0 || msg.sectAffinity !== void 0 || msg.completedQuests !== void 0 || msg.claimedTitles !== void 0 || msg.activeTitleId !== void 0 || msg.supplies !== void 0 || msg.bankSilver !== void 0 || msg.insuranceUntil !== void 0)) {
           if (msg.recruitedOfficers !== void 0 || msg.activeOfficerId !== void 0 || msg.officerDeck !== void 0 || msg.officerStars !== void 0) {
             const mergedOfficers = sanitizeRecruitedOfficers([
               ...ship3.recruitedOfficers,
@@ -12736,6 +12939,13 @@ wss.on("connection", (ws) => {
             }
             ship3.officerStars = mergedStars;
             ship3.cargoCap = getShipCargoCapacity(ship3);
+          }
+          if (msg.officerBonds !== void 0) {
+            const mergedBonds = sanitizeOfficerBonds(ship3.officerBonds);
+            for (const [officerId, bond] of Object.entries(joinOfficerBonds)) {
+              mergedBonds[officerId] = Math.max(mergedBonds[officerId] ?? 0, bond);
+            }
+            ship3.officerBonds = mergedBonds;
           }
           if (msg.ownedFigureheads !== void 0 || msg.activeFigureheadId !== void 0) {
             const mergedFigureheads = sanitizeOwnedFigureheads([
@@ -12899,6 +13109,7 @@ wss.on("connection", (ws) => {
         activeOfficerId: joinActiveOfficer,
         officerDeck: joinOfficerDeck,
         officerStars: joinOfficerStars,
+        officerBonds: joinOfficerBonds,
         ownedFigureheads: joinFigureheads,
         activeFigureheadId: joinActiveFigurehead,
         shipCabins: joinCabins,
@@ -13014,6 +13225,7 @@ async function createOrRefreshPlayer(opts) {
     joinActiveOfficer
   );
   const joinOfficerStars = sanitizeOfficerStars(opts.officerStars, joinOfficers);
+  const joinOfficerBonds = sanitizeOfficerBonds(opts.officerBonds);
   const joinFigureheads = sanitizeOwnedFigureheads(opts.ownedFigureheads);
   const joinActiveFigurehead = sanitizeActiveFigureheadId(
     opts.activeFigureheadId,
@@ -13072,7 +13284,7 @@ async function createOrRefreshPlayer(opts) {
           console.warn("Auth hydrate warning:", err.message);
         }
       }
-    } else if (!ship2.uid && (opts.recruitedOfficers !== void 0 || opts.activeOfficerId !== void 0 || opts.officerDeck !== void 0 || opts.officerStars !== void 0 || opts.ownedFigureheads !== void 0 || opts.activeFigureheadId !== void 0 || opts.shipCabins !== void 0 || opts.cabinOfficers !== void 0 || opts.portInvestments !== void 0 || opts.portAffinity !== void 0 || opts.kingdomAffinity !== void 0 || opts.sectAffinity !== void 0 || opts.completedQuests !== void 0 || opts.claimedTitles !== void 0 || opts.activeTitleId !== void 0 || opts.supplies !== void 0 || opts.bankSilver !== void 0 || opts.insuranceUntil !== void 0)) {
+    } else if (!ship2.uid && (opts.recruitedOfficers !== void 0 || opts.activeOfficerId !== void 0 || opts.officerDeck !== void 0 || opts.officerStars !== void 0 || opts.officerBonds !== void 0 || opts.ownedFigureheads !== void 0 || opts.activeFigureheadId !== void 0 || opts.shipCabins !== void 0 || opts.cabinOfficers !== void 0 || opts.portInvestments !== void 0 || opts.portAffinity !== void 0 || opts.kingdomAffinity !== void 0 || opts.sectAffinity !== void 0 || opts.completedQuests !== void 0 || opts.claimedTitles !== void 0 || opts.activeTitleId !== void 0 || opts.supplies !== void 0 || opts.bankSilver !== void 0 || opts.insuranceUntil !== void 0)) {
       if (opts.recruitedOfficers !== void 0 || opts.activeOfficerId !== void 0 || opts.officerDeck !== void 0 || opts.officerStars !== void 0) {
         const mergedOfficers = sanitizeRecruitedOfficers([
           ...ship2.recruitedOfficers,
@@ -13103,6 +13315,13 @@ async function createOrRefreshPlayer(opts) {
         }
         ship2.officerStars = mergedStars;
         ship2.cargoCap = getShipCargoCapacity(ship2);
+      }
+      if (opts.officerBonds !== void 0) {
+        const mergedBonds = sanitizeOfficerBonds(ship2.officerBonds);
+        for (const [officerId, bond] of Object.entries(joinOfficerBonds)) {
+          mergedBonds[officerId] = Math.max(mergedBonds[officerId] ?? 0, bond);
+        }
+        ship2.officerBonds = mergedBonds;
       }
       if (opts.ownedFigureheads !== void 0 || opts.activeFigureheadId !== void 0) {
         const mergedFigureheads = sanitizeOwnedFigureheads([
@@ -13265,6 +13484,7 @@ async function createOrRefreshPlayer(opts) {
     activeOfficerId: joinActiveOfficer,
     officerDeck: joinOfficerDeck,
     officerStars: joinOfficerStars,
+    officerBonds: joinOfficerBonds,
     ownedFigureheads: joinFigureheads,
     activeFigureheadId: joinActiveFigurehead,
     shipCabins: joinCabins,
@@ -13308,6 +13528,9 @@ function sanitizePortActionPayload(ship, raw) {
   const actionStr = src.action;
   const payload = { ...src };
   if ((actionStr === "recruit_officer" || actionStr === "assign_officer" || actionStr === "promote_officer" || actionStr === "assign_cabin_officer") && payload.officerId !== void 0 && payload.officerId !== null && !isOfficerId(payload.officerId)) {
+    return { ok: false, action: actionStr, error: "Unknown naval officer." };
+  }
+  if ((actionStr === "gift_officer" || actionStr === "spar_officer") && !isOfficerId(payload.officerId)) {
     return { ok: false, action: actionStr, error: "Unknown naval officer." };
   }
   if (actionStr === "assign_officer" && payload.officerSlot !== void 0 && !isOfficerSlot(payload.officerSlot)) {
@@ -13476,6 +13699,7 @@ app.post("/api/mp/join", async (req, res) => {
       activeOfficerId: req.body?.activeOfficerId,
       officerDeck: req.body?.officerDeck,
       officerStars: req.body?.officerStars,
+      officerBonds: req.body?.officerBonds,
       ownedFigureheads: req.body?.ownedFigureheads,
       activeFigureheadId: req.body?.activeFigureheadId,
       shipCabins: req.body?.shipCabins,

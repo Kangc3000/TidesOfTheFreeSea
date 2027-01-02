@@ -10,6 +10,7 @@ import {
   BRACE_COOLDOWN,
   LONG_SHOT_COOLDOWN,
   MAX_OFFICER_STARS,
+  OFFICER_GIFT_COST,
   OFFICER_SLOTS,
   RELOAD_BASE,
   RELOAD_MIN,
@@ -21,6 +22,7 @@ import {
   computeTradeRouteExpectedSilver,
   findNearestDockablePort,
   getCombinedOfficerBonuses,
+  getOfficerBondTier,
   getOfficerPromoteCost,
   getOfficerStarMultiplier,
   getShipCrewCap,
@@ -461,6 +463,33 @@ const crewListEl = reqEl('crew-list');
 const officersSection = document.createElement('section');
 officersSection.className = 'officers-section';
 crewSlotsSummary.insertAdjacentElement('beforebegin', officersSection);
+
+// Phase 34 (v3.4): Single delegated click listener for officer gift & deck sparring actions
+officersSection.addEventListener('click', (e) => {
+  const target = e.target as HTMLElement | null;
+  if (!target) return;
+  const giftBtn = target.closest<HTMLButtonElement>('[data-officer-gift]');
+  if (giftBtn && !giftBtn.disabled) {
+    const officerId = giftBtn.dataset.officerGift;
+    if (officerId) {
+      audio.unlock();
+      void sendPortAction({ action: 'gift_officer', officerId });
+      audio.playInvestChime();
+      triggerHaptic(14);
+    }
+    return;
+  }
+  const sparBtn = target.closest<HTMLButtonElement>('[data-officer-spar]');
+  if (sparBtn && !sparBtn.disabled) {
+    const officerId = sparBtn.dataset.officerSpar;
+    if (officerId) {
+      audio.unlock();
+      void sendPortAction({ action: 'spar_officer', officerId });
+      audio.playBoardingClash();
+      triggerHaptic(22);
+    }
+  }
+});
 
 const portPanelQuests = reqEl('port-panel-quests');
 const bountyBoardSection = document.createElement('section');
@@ -2904,6 +2933,7 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     me.activeOfficerId ?? '',
     JSON.stringify(me.officerDeck ?? {}),
     JSON.stringify(me.officerStars ?? {}),
+    JSON.stringify(me.officerBonds ?? {}),
     me.recruitedOfficers?.length ?? 0,
     (me.recruitedOfficers ?? []).join(','),
     activeOfficerFilter,
@@ -5016,18 +5046,25 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
     const headLeft = document.createElement('div');
     headLeft.style.cssText = 'display:flex;align-items:center;gap:10px;min-width:0;';
 
+    const bond = isRecruited
+      ? Math.max(0, Math.min(100, Math.floor(me.officerBonds?.[off.id] ?? 0)))
+      : 0;
+    const bondTier = isRecruited ? getOfficerBondTier(bond) : null;
     const rawQuote = loc(off.quote, currentLang).trim();
     const formattedQuote = rawQuote.startsWith('「') ? rawQuote : `「${rawQuote}」`;
     const offPortrait = getOfficerPortrait(off);
+    const baseBadge = `${t(currentLang, OFFICER_RARITY_LABEL_KEY[off.rarity])} · ${loc(
+      KINGDOM_NAMES[off.kingdom],
+      currentLang,
+    )}`;
     const portraitBtn = createPortraitButton(offPortrait, {
       frameClass: `officer-portrait-frame rarity-${off.rarity}`,
       alt: loc(off.name, currentLang),
       name: loc(off.name, currentLang),
       title: `${loc(off.title, currentLang)} · ${loc(off.role, currentLang)}`,
-      badge: `${t(currentLang, OFFICER_RARITY_LABEL_KEY[off.rarity])} · ${loc(
-        KINGDOM_NAMES[off.kingdom],
-        currentLang,
-      )}`,
+      badge: bondTier
+        ? `${baseBadge} · ❤️ ${loc(bondTier.label, currentLang)} (${bond}/100)`
+        : baseBadge,
       quote: formattedQuote,
     });
 
@@ -5092,6 +5129,43 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
       multBadge.textContent = multLabel;
 
       starsRow.append(starGlyphs, multBadge);
+    }
+
+    // Phase 34 (v3.4): Officer Bond progress bar, tier pill & gift/spar controls
+    let bondRow: HTMLDivElement | null = null;
+    if (isRecruited && bondTier) {
+      bondRow = document.createElement('div');
+      bondRow.className = 'officer-bond-row';
+      const perkBonusPct = Math.round((bondTier.perkMult - 1) * 100);
+      const giftOrMaxHtml =
+        bond < 100
+          ? `<button type="button" class="btn btn-secondary btn-xs" data-officer-gift="${escapeHtml(
+              off.id,
+            )}" ${me.treasuryGold < OFFICER_GIFT_COST ? 'disabled' : ''}>${escapeHtml(
+              t(currentLang, 'officerGiftBtn'),
+            )}</button>`
+          : `<span class="officer-bond-tier is-maxed">${escapeHtml(
+              t(currentLang, 'officerBondMax'),
+            )}</span>`;
+      bondRow.innerHTML =
+        `<div class="officer-bond-head">` +
+        `<span class="officer-bond-pill${bond >= 100 ? ' is-maxed' : ''}">❤️ ${escapeHtml(
+          t(currentLang, 'officerBondLabel'),
+        )} ${bond}/100</span>` +
+        `<span class="officer-bond-tier${bond >= 100 ? ' is-maxed' : ''}">${escapeHtml(
+          loc(bondTier.label, currentLang),
+        )}${bondTier.tier > 0 ? ` · +${perkBonusPct}%` : ''}</span>` +
+        `</div>` +
+        `<div class="officer-bond-bar"><div class="officer-bond-fill" style="width:${Math.min(
+          100,
+          bond,
+        )}%"></div></div>` +
+        `<div class="officer-bond-actions">` +
+        giftOrMaxHtml +
+        `<button type="button" class="btn btn-secondary btn-xs" data-officer-spar="${escapeHtml(
+          off.id,
+        )}">${escapeHtml(t(currentLang, 'officerSparBtn'))}</button>` +
+        `</div>`;
     }
 
     // Unlock quest box for Super & Legendary officers
@@ -5237,6 +5311,7 @@ function renderOfficersSection(me: SerializedShip, port: PortDef | null): void {
 
     card.append(head, quote, perkPill, martialBadge);
     if (starsRow) card.appendChild(starsRow);
+    if (bondRow) card.appendChild(bondRow);
     if (questBox) card.appendChild(questBox);
     card.appendChild(foot);
     grid.appendChild(card);
@@ -6476,6 +6551,7 @@ function updateHud(snap: WorldSnapshot): void {
             maxSupplies: me.maxSupplies ?? 100,
             bankSilver: me.bankSilver ?? 0,
             insuranceUntil: me.insuranceUntil ?? 0,
+            officerBonds: me.officerBonds ?? {},
             portCooldown: me.portCooldown,
             starboardCooldown: me.starboardCooldown,
           }
@@ -7546,25 +7622,69 @@ function processSnapshotEvents(events: WorldEvent[]): void {
         }
         break;
       }
+      case 'officer_spar': {
+        if (ev.shipId === myPlayerId) {
+          audio.playBoardingClash();
+          triggerHaptic(22);
+          const sparOff = ev.officerId ? OFFICER_DEFS[ev.officerId] : undefined;
+          const captainName = lastSelfShip?.name ?? lt('船長', '船长', 'Captain');
+          const captainPortrait = getBuildingNpcPortrait(
+            captainName,
+            lastSelfShip?.kingdom ?? 'republic',
+          );
+          showDuelClashBanner(ev, {
+            leftName: `⚓ ${captainName}`,
+            leftPortrait: captainPortrait,
+            rightName: sparOff
+              ? `${sparOff.icon} ${loc(sparOff.name, currentLang)}`
+              : ev.duelEnemyName ?? lt('副官', '副官', 'Officer'),
+            rightPortrait: sparOff
+              ? getOfficerPortrait(sparOff)
+              : getBuildingNpcPortrait('沈滄瀾', 'shuntian'),
+            footerText: ev.duelTextI18n
+              ? loc(ev.duelTextI18n, currentLang)
+              : ev.duelText ?? '',
+          });
+          if (ev.textI18n || ev.text) {
+            const sparMsg = ev.textI18n ? loc(ev.textI18n, currentLang) : ev.text ?? '';
+            if (sparMsg) {
+              pushCallout(sparMsg, 'combat');
+            }
+          }
+        }
+        break;
+      }
     }
   }
 }
 
-function showDuelClashBanner(ev: WorldEvent): void {
-  if (!ev.duelChampName) return;
+interface DuelBannerOverrides {
+  leftName?: string;
+  leftPortrait?: PortraitAsset;
+  rightName?: string;
+  rightPortrait?: PortraitAsset;
+  footerText?: string;
+}
+
+function showDuelClashBanner(ev: WorldEvent, overrides?: DuelBannerOverrides): void {
+  if (!ev.duelChampName && !overrides?.leftName) return;
   if (duelBannerTimer !== null) {
     window.clearTimeout(duelBannerTimer);
     duelBannerTimer = null;
   }
 
-  const leftNameText = loc(ev.duelChampName, currentLang);
-  const rightNameText = ev.duelEnemyName ?? lt('敵將', '敌将', 'Enemy');
-  const champOfficer = OFFICER_LIST.find(
-    (o) => o.name['zh-TW'] === ev.duelChampName?.['zh-TW'],
-  );
-  const leftPortrait = champOfficer
-    ? getOfficerPortrait(champOfficer)
-    : getBuildingNpcPortrait('沈滄瀾', 'shuntian');
+  const leftNameText =
+    overrides?.leftName ?? (ev.duelChampName ? loc(ev.duelChampName, currentLang) : '');
+  const rightNameText =
+    overrides?.rightName ?? ev.duelEnemyName ?? lt('敵將', '敌将', 'Enemy');
+  const champOfficer = ev.duelChampName
+    ? OFFICER_LIST.find((o) => o.name['zh-TW'] === ev.duelChampName?.['zh-TW'])
+    : undefined;
+  const leftPortrait =
+    overrides?.leftPortrait ??
+    (champOfficer
+      ? getOfficerPortrait(champOfficer)
+      : getBuildingNpcPortrait('沈滄瀾', 'shuntian'));
   const matchedBounty = ev.targetId
     ? lastSnapshot?.wantedBounties?.find((w) => w.shipId === ev.targetId)
     : undefined;
@@ -7575,9 +7695,11 @@ function showDuelClashBanner(ev: WorldEvent): void {
     targetShip?.kind === 'demon' || targetShip?.isBoss
       ? 'demon'
       : targetShip?.kingdom ?? 'pirate';
-  const rightPortrait = matchedBounty
-    ? getWantedBountyPortrait(matchedBounty.bountyId)
-    : getEnemyDuelPortrait(enemyFaction);
+  const rightPortrait =
+    overrides?.rightPortrait ??
+    (matchedBounty
+      ? getWantedBountyPortrait(matchedBounty.bountyId)
+      : getEnemyDuelPortrait(enemyFaction));
 
   duelLeftPortrait.innerHTML = renderPortraitImg(
     leftPortrait,
@@ -7590,7 +7712,9 @@ function showDuelClashBanner(ev: WorldEvent): void {
     'class="duel-portrait-img"',
   );
 
-  duelLeftName.textContent = `${ev.duelChampIcon ?? '⚔️'} ${leftNameText}`;
+  duelLeftName.textContent = overrides?.leftName
+    ? overrides.leftName
+    : `${ev.duelChampIcon ?? '⚔️'} ${leftNameText}`;
   duelLeftStat.textContent = `${t(currentLang, 'officerMartialLabel')} ${ev.duelChampMartial ?? 0}`;
   duelRightName.textContent = rightNameText;
   duelRightStat.textContent = `${t(currentLang, 'officerMartialLabel')} ${ev.duelEnemyMartial ?? 0}`;
@@ -7614,12 +7738,16 @@ function showDuelClashBanner(ev: WorldEvent): void {
   duelArtLine.textContent = artText;
   duelArtLine.classList.toggle('hidden', !artText);
 
-  const dmg = Math.round(ev.meleeDamage ?? 0);
-  const silver = Math.round(ev.amount ?? 0);
-  duelMeleeLine.textContent = `${lt('🔥 一擁而上！', '🔥 一拥而上！', '🔥 ALL-OUT MELEE! ')}-${dmg} HP · +${silver} ${t(
-    currentLang,
-    'unit_tael',
-  )}`;
+  if (overrides?.footerText !== undefined) {
+    duelMeleeLine.textContent = overrides.footerText;
+  } else {
+    const dmg = Math.round(ev.meleeDamage ?? 0);
+    const silver = Math.round(ev.amount ?? 0);
+    duelMeleeLine.textContent = `${lt('🔥 一擁而上！', '🔥 一拥而上！', '🔥 ALL-OUT MELEE! ')}-${dmg} HP · +${silver} ${t(
+      currentLang,
+      'unit_tael',
+    )}`;
+  }
 
   duelClashBanner.classList.remove('hidden');
   duelBannerTimer = window.setTimeout(() => {
