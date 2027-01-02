@@ -16,7 +16,23 @@ export type ShipClassId =
   | 'treasure'
   | 'dragon_dreadnought';
 export type KingdomId = 'republic' | 'shuntian' | 'moonrise' | 'changfeng' | 'coalition' | 'outlaw';
+export type MarqueKingdomId = 'republic' | 'shuntian' | 'moonrise' | 'changfeng';
 export type ArchStyle = 'republic' | 'shuntian' | 'moonrise' | 'changfeng' | 'coalition' | 'outlaw' | 'jianchao' | 'yingqian';
+
+export interface LetterOfMarqueDef {
+  kingdom: MarqueKingdomId;
+  icon: string;
+  name: LocalizedText;
+  perkLabel: LocalizedText;
+  tradeSellBonus?: number;
+  convoyPayoutBonus?: number;
+  cannonDmgBonus?: number;
+  maxHpBonus?: number;
+  speedBonus?: number;
+  skillCdReduction?: number;
+  longShotBossBonus?: number;
+  plunderBonus?: number;
+}
 
 export type SectSkillId =
   | 'wealth_aura'
@@ -558,6 +574,7 @@ export interface ShipState {
   supplyGatherCooldown: number;
   bankSilver: number;
   insuranceUntil: number;
+  marqueKingdom: MarqueKingdomId | null;
   input: ShipInput;
 }
 
@@ -787,6 +804,7 @@ export interface SerializedShip {
   supplyGatherCooldown: number;
   bankSilver: number;
   insuranceUntil: number;
+  marqueKingdom: MarqueKingdomId | null;
 }
 
 export interface SerializedProjectile {
@@ -850,6 +868,7 @@ export interface CaptainProfileData {
   supplies?: number;
   bankSilver?: number;
   insuranceUntil?: number;
+  marqueKingdom?: MarqueKingdomId | null;
 }
 
 export interface CaptainExtendedSave {
@@ -883,6 +902,7 @@ export interface CaptainExtendedSave {
   supplies?: number;
   bankSilver?: number;
   insuranceUntil?: number;
+  marqueKingdom?: MarqueKingdomId | null;
 }
 
 export interface PortActionPayload {
@@ -924,7 +944,9 @@ export interface PortActionPayload {
     | 'resupply_fleet'
     | 'bank_deposit'
     | 'bank_withdraw'
-    | 'buy_insurance';
+    | 'buy_insurance'
+    | 'sign_marque'
+    | 'revoke_marque';
   portId?: string;
   goodId?: string;
   qty?: number;

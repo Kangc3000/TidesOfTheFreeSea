@@ -2051,6 +2051,40 @@ export const UI_STRINGS: Record<string, LocalizedText> = {
     'zh-CN': '❤️ 羁绊圆满',
     en: '❤️ Bond Maxed',
   },
+
+  // -------------------------------------------------------------------------
+  // Phase 36 (v3.6): Four-Kingdom Letters of Marque (四海私掠特許狀)
+  // -------------------------------------------------------------------------
+  marqueSectionTitle: {
+    'zh-TW': '📜 四國私掠特許狀',
+    'zh-CN': '📜 四国私掠特许状',
+    en: '📜 Letter of Marque',
+  },
+  marqueSignBtn: {
+    'zh-TW': '📜 簽署本國特許狀',
+    'zh-CN': '📜 签署本国特许状',
+    en: '📜 Sign Letter of Marque',
+  },
+  marqueRevokeBtn: {
+    'zh-TW': '解除特許（自由海商）',
+    'zh-CN': '解除特许（自由海商）',
+    en: 'Renounce (Free Captain)',
+  },
+  marqueActiveLabel: {
+    'zh-TW': '現行特許',
+    'zh-CN': '现行特许',
+    en: 'Active Charter',
+  },
+  marqueNoneLabel: {
+    'zh-TW': '自由海商（未簽署）',
+    'zh-CN': '自由海商（未签署）',
+    en: 'Free Captain (None)',
+  },
+  marqueFreeHint: {
+    'zh-TW': '親和 ≥40 免費',
+    'zh-CN': '亲和 ≥40 免费',
+    en: 'Free at 40+ Affinity',
+  },
 };
 
 export function t(

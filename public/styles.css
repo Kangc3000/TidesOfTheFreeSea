@@ -9080,3 +9080,126 @@ kbd {
   white-space: nowrap;
 }
 
+/* ==========================================================================
+   Phase 36 (v3.6): Four-Kingdom Letters of Marque (四海私掠特許狀)
+   ========================================================================== */
+
+.hud-marque-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: #fef3c7;
+  background: linear-gradient(135deg, rgba(138, 90, 16, 0.88), rgba(54, 34, 10, 0.94));
+  border: 1px solid rgba(251, 191, 36, 0.76);
+  box-shadow:
+    0 0 10px rgba(251, 191, 36, 0.24),
+    inset 0 1px 0 rgba(254, 243, 199, 0.32);
+}
+
+#port-panel-town .marque-section,
+.marque-section {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  padding: 12px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  background: linear-gradient(
+    145deg,
+    rgba(52, 39, 17, 0.84) 0%,
+    rgba(18, 29, 43, 0.92) 55%,
+    rgba(8, 18, 30, 0.96) 100%
+  );
+  border: 1.5px solid rgba(230, 200, 122, 0.58);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(254, 243, 199, 0.24);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+}
+
+#port-panel-town .marque-section.is-active-kingdom,
+.marque-section.is-active-kingdom {
+  border-color: var(--gold);
+  background: linear-gradient(
+    145deg,
+    rgba(128, 84, 16, 0.46) 0%,
+    rgba(46, 35, 14, 0.91) 52%,
+    rgba(12, 24, 38, 0.96) 100%
+  );
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.44),
+    0 0 22px rgba(251, 191, 36, 0.34),
+    0 0 10px rgba(253, 230, 138, 0.22),
+    inset 0 1px 0 rgba(254, 243, 199, 0.42),
+    inset 0 0 0 1px rgba(253, 224, 71, 0.32);
+}
+
+.marque-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid rgba(230, 200, 122, 0.28);
+}
+
+.marque-header h3,
+.marque-header h4,
+.marque-title {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fde68a;
+  margin: 0;
+}
+
+.marque-perk-text {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #f6ebd4;
+  background: rgba(12, 22, 34, 0.58);
+  border-left: 3px solid var(--gold);
+  border-radius: 0 8px 8px 0;
+  padding: 7px 10px;
+  margin: 0;
+}
+
+.marque-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.marque-actions .btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  #port-panel-town .marque-section,
+  .marque-section {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud-tl .hud-marque-pill {
+    padding: 2px 6px;
+    font-size: 9.5px;
+  }
+}
+

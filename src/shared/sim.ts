@@ -12,8 +12,10 @@ import type {
   FigureheadId,
   FleetFormation,
   KingdomId,
+  LetterOfMarqueDef,
   LocalizedText,
   MarketEventState,
+  MarqueKingdomId,
   OfficerDeck,
   OfficerDef,
   OfficerId,
@@ -48,6 +50,8 @@ import {
   ESCORT_DEFS,
   FIGUREHEAD_DEFS,
   KINGDOM_NAMES,
+  LETTER_OF_MARQUE_COST,
+  LETTERS_OF_MARQUE,
   MARKET_EVENT_POOL,
   MAX_ACTIVE_TRADE_ROUTES,
   MAX_ESCORTS,
@@ -283,6 +287,7 @@ export interface CreateShipOptions {
   supplies?: number;
   bankSilver?: number;
   insuranceUntil?: number;
+  marqueKingdom?: MarqueKingdomId | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -892,6 +897,18 @@ export function getShipCargoCapacity(
   );
 }
 
+export function getMarqueBonuses(
+  ship: Pick<ShipState, 'marqueKingdom'> | { marqueKingdom?: MarqueKingdomId | null },
+): LetterOfMarqueDef | null {
+  const k = ship.marqueKingdom;
+  if (!k) return null;
+  return LETTERS_OF_MARQUE[k] ?? null;
+}
+
+function isMarqueKingdom(kingdom: KingdomId): kingdom is MarqueKingdomId {
+  return Object.prototype.hasOwnProperty.call(LETTERS_OF_MARQUE, kingdom);
+}
+
 export function maxHpForShip(
   shipClass: ShipClassId,
   hullUpgrade: number,
@@ -900,19 +917,21 @@ export function maxHpForShip(
   cabinOfficers?: (OfficerId | null)[],
   officerStars?: Record<string, number>,
   escorts?: EscortKind[],
+  marqueKingdom: MarqueKingdomId | null = null,
 ): number {
   const fhBonus = activeFigureheadId
     ? (FIGUREHEAD_DEFS[activeFigureheadId]?.maxHpBonus ?? 0)
     : 0;
   const cabinBonus = getCombinedCabinBonuses(shipCabins, cabinOfficers, officerStars).maxHpBonus;
   const escortBonus = getCombinedEscortBonuses(escorts).maxHpBonus;
-  return (
+  const base =
     SHIP_CLASSES[shipClass].maxHp +
     (Math.max(1, hullUpgrade) - 1) * HP_PER_HULL_LVL +
     fhBonus +
     cabinBonus +
-    escortBonus
-  );
+    escortBonus;
+  const marqueBonus = marqueKingdom ? (LETTERS_OF_MARQUE[marqueKingdom]?.maxHpBonus ?? 0) : 0;
+  return marqueBonus > 0 ? Math.round(base * (1 + marqueBonus)) : base;
 }
 
 export function maxHpForLevel(hullUpgrade: number, shipClass: ShipClassId = 'skiff'): number {
@@ -927,6 +946,7 @@ export function cannonDamageForShip(
     activeFigureheadId?: FigureheadId | null;
     shipCabins?: CabinId[];
     cabinOfficers?: (OfficerId | null)[];
+    marqueKingdom?: MarqueKingdomId | null;
   },
 ): number {
   const base = BASE_CANNON_DMG + (Math.max(1, ship.cannonUpgrade) - 1) * DMG_PER_CANNON_LVL;
@@ -936,10 +956,12 @@ export function cannonDamageForShip(
     ? FIGUREHEAD_DEFS[ship.activeFigureheadId]
     : undefined;
   const cabinBonuses = getCombinedCabinBonuses(ship.shipCabins, ship.cabinOfficers, ship.officerStars);
+  const marqueBonus = getMarqueBonuses(ship)?.cannonDmgBonus ?? 0;
   const cannonBonus =
     officerBonuses.cannonDmgBonus +
     (figurehead?.cannonDmgBonus ?? 0) +
-    cabinBonuses.cannonDmgBonus;
+    cabinBonuses.cannonDmgBonus +
+    marqueBonus;
   return Math.round(base * (1 + veteranCount * 0.18 + cannonBonus));
 }
 
@@ -959,7 +981,9 @@ export function repairHullCost(ship: { hp: number; maxHp: number }, freeRepair =
 
 export function computeTradeRouteExpectedSilver(
   route: TradeRouteDef,
-  ship: Pick<ShipState | SerializedShip, 'officerStars' | 'portInvestments'>,
+  ship: Pick<ShipState | SerializedShip, 'officerStars' | 'portInvestments'> & {
+    marqueKingdom?: MarqueKingdomId | null;
+  },
   officerId: OfficerId | null,
 ): number {
   let mult = 1;
@@ -983,6 +1007,7 @@ export function computeTradeRouteExpectedSilver(
     MAX_PORT_INVEST_LEVEL,
   );
   mult += (fromLv + toLv) * 0.03;
+  mult += getMarqueBonuses(ship)?.convoyPayoutBonus ?? 0;
   return Math.round(route.baseRewardSilver * mult);
 }
 
@@ -998,6 +1023,7 @@ function plunderMultiplier(
     activeFigureheadId?: FigureheadId | null;
     shipCabins?: CabinId[];
     cabinOfficers?: (OfficerId | null)[];
+    marqueKingdom?: MarqueKingdomId | null;
   },
 ): number {
   const officerPlunder = getCombinedOfficerBonuses(ship).plunderBonus;
@@ -1008,12 +1034,14 @@ function plunderMultiplier(
     ship.cabinOfficers,
     ship.officerStars,
   ).plunderBonus;
+  const marquePlunder = getMarqueBonuses(ship)?.plunderBonus ?? 0;
   return (
     1 +
     ship.crew.filter((c) => c === 'pcrew').length * 0.25 +
     officerPlunder +
     figureheadPlunder +
-    cabinPlunder
+    cabinPlunder +
+    marquePlunder
   );
 }
 
@@ -1373,6 +1401,8 @@ export function createShip(opts: CreateShipOptions): ShipState {
     .filter((e): e is EscortKind => Boolean(e && Object.prototype.hasOwnProperty.call(ESCORT_DEFS, e)))
     .slice(0, MAX_ESCORTS);
   const escortCooldowns: number[] = escorts.map(() => 0);
+  const marqueKingdom: MarqueKingdomId | null =
+    opts.marqueKingdom && isMarqueKingdom(opts.marqueKingdom) ? opts.marqueKingdom : null;
   const maxHp = maxHpForShip(
     shipClass,
     hullUpgrade,
@@ -1381,6 +1411,7 @@ export function createShip(opts: CreateShipOptions): ShipState {
     cabinOfficers,
     officerStars,
     escorts,
+    marqueKingdom,
   );
   const learnedSkills: SectSkillId[] = [...new Set(opts.learnedSkills ?? [])];
   const discoveries: string[] = [...new Set(opts.discoveries ?? [])];
@@ -1570,6 +1601,7 @@ export function createShip(opts: CreateShipOptions): ShipState {
     supplyGatherCooldown: 0,
     bankSilver,
     insuranceUntil,
+    marqueKingdom,
     input: createEmptyInput(),
   };
 }
@@ -2086,6 +2118,39 @@ function handleShipSunk(
         attacker.questProgress = Math.min(targetCount, attacker.questProgress + 1);
       }
     }
+    if (
+      attacker.kind === 'player' &&
+      attacker.marqueKingdom &&
+      (victim.kind === 'pirate' || Boolean(victim.wantedBountyId) || victim.kind === 'demon')
+    ) {
+      const marqueKingdom = attacker.marqueKingdom;
+      const marqueDef = LETTERS_OF_MARQUE[marqueKingdom];
+      const wantedReward =
+        victim.wantedBountyId && WANTED_BOUNTY_BY_ID[victim.wantedBountyId]
+          ? WANTED_BOUNTY_BY_ID[victim.wantedBountyId].rewardSilver
+          : 0;
+      const baseBounty = wantedReward > 0 ? wantedReward : dropGold;
+      const marqueBonusSilver = Math.max(1, Math.round(baseBounty * 0.25));
+      attacker.treasuryGold += marqueBonusSilver;
+      const curAff = attacker.kingdomAffinity[marqueKingdom] ?? 0;
+      attacker.kingdomAffinity[marqueKingdom] = clampNumber(Math.round(curAff + 4), 0, 100);
+      const marqueText = trilingual(
+        `${marqueDef.icon} 【${marqueDef.name['zh-TW']}】私掠戰功！追加賞銀 +${marqueBonusSilver} 兩，${KINGDOM_NAMES[marqueKingdom]['zh-TW']}好感 +4！`,
+        `${marqueDef.icon} 【${marqueDef.name['zh-CN']}】私掠战功！追加赏银 +${marqueBonusSilver} 两，${KINGDOM_NAMES[marqueKingdom]['zh-CN']}好感 +4！`,
+        `${marqueDef.icon} ${marqueDef.name.en} Privateer Bounty! +${marqueBonusSilver} bonus silver & +4 ${KINGDOM_NAMES[marqueKingdom].en} Affinity!`,
+      );
+      world.pendingEvents.push({
+        type: 'callout',
+        x: victim.x,
+        y: 4,
+        z: victim.z,
+        shipId: attacker.id,
+        amount: marqueBonusSilver,
+        text: marqueText.en,
+        textI18n: marqueText,
+      });
+      callbacks.onCaptainStateChanged?.(attacker);
+    }
     callbacks.onShipSunk?.(attacker, victim, dropGold);
     if (attacker.uid) {
       callbacks.onCaptainStateChanged?.(attacker);
@@ -2300,8 +2365,11 @@ function applyDirectDamage(
 ): number {
   const attackerOfficerBonuses = getCombinedOfficerBonuses(attacker);
   const attackerFigurehead = getActiveFigurehead(attacker);
+  const attackerMarqueBossBonus = getMarqueBonuses(attacker)?.longShotBossBonus ?? 0;
   const totalBossBonus =
-    attackerOfficerBonuses.bossDmgBonus + (attackerFigurehead?.bossDmgBonus ?? 0);
+    attackerOfficerBonuses.bossDmgBonus +
+    (attackerFigurehead?.bossDmgBonus ?? 0) +
+    attackerMarqueBossBonus;
   const bossMult =
     (target.isBoss || target.kind === 'demon') && totalBossBonus > 0
       ? 1 + totalBossBonus
@@ -2583,10 +2651,15 @@ export function fireLongShot(
       : ammo === 'fire'
         ? FIRE_SHOT_DAMAGE_MULT
         : 1;
+  const marqueLongShotMult = 1 + (getMarqueBonuses(ship)?.longShotBossBonus ?? 0);
   const dmg = Math.max(
     1,
     Math.round(
-      cannonDamageForShip(ship) * 1.15 * getFormationModifiers(ship.formation).dmgMult * ammoDmgMult,
+      cannonDamageForShip(ship) *
+        1.15 *
+        marqueLongShotMult *
+        getFormationModifiers(ship.formation).dmgMult *
+        ammoDmgMult,
     ),
   );
 
@@ -2816,7 +2889,12 @@ export function attemptBoarding(
   const officerBonuses = getCombinedOfficerBonuses(ship);
   const base = 34 + ship.crew.length * 10 + (activeOfficerCount + shipsideOfficers.length) * 8;
   const meleeDmg = Math.round(
-    base * (1 + cabinBonuses.plunderBonus + officerBonuses.cannonDmgBonus) * meleeMult,
+    base *
+      (1 +
+        cabinBonuses.plunderBonus +
+        officerBonuses.cannonDmgBonus +
+        (getMarqueBonuses(ship)?.plunderBonus ?? 0)) *
+      meleeMult,
   );
   const boardingDmg = meleeDmg + champBonusDmg;
 
@@ -2886,9 +2964,14 @@ export function activateSectSkill(
     ship.officerStars,
   );
   const sectTier = getSectAffinityTier(ship.sectAffinity[ship.sectSkill] ?? 0);
+  const marqueCdReduction = getMarqueBonuses(ship)?.skillCdReduction ?? 0;
   const skillCdMult = Math.max(
     0.25,
-    1 - officerBonuses.skillCdBonus - cabinBonuses.skillCdBonus - sectTier.cdReduction,
+    1 -
+      officerBonuses.skillCdBonus -
+      cabinBonuses.skillCdBonus -
+      sectTier.cdReduction -
+      marqueCdReduction,
   );
   ship.skillCooldown = skill.cooldown * skillCdMult;
   const vetMult = veteranMultiplier(ship);
@@ -3033,6 +3116,7 @@ export function applyUpgrade(
       ship.cabinOfficers,
       ship.officerStars,
       ship.escorts,
+      ship.marqueKingdom,
     );
     ship.hp = Math.min(ship.maxHp, ship.hp + HP_PER_HULL_LVL);
   } else if (kind === 'cannon') {
@@ -3194,7 +3278,8 @@ export function applyPortAction(
       const portRep = ship.kingdomRep[port.kingdom] ?? 0;
       const officerSellBonus = getCombinedOfficerBonuses(ship).tradeSellBonus;
       const figureheadSellBonus = getActiveFigurehead(ship)?.tradeSellBonus ?? 0;
-      const totalSellBonus = officerSellBonus + figureheadSellBonus;
+      const marqueSellBonus = getMarqueBonuses(ship)?.tradeSellBonus ?? 0;
+      const totalSellBonus = officerSellBonus + figureheadSellBonus + marqueSellBonus;
       const portInvestLv = ship.portInvestments[port.id] ?? 0;
       const isOccupier = world.portForts.get(port.id)?.occupiedByShipId === ship.id;
       const baseSellUnit = getPortSellPrice(
@@ -3297,6 +3382,7 @@ export function applyPortAction(
         ship.cabinOfficers,
         ship.officerStars,
         ship.escorts,
+        ship.marqueKingdom,
       );
       ship.hp = ship.maxHp;
       ship.maxSupplies = getShipMaxSupplies(ship);
@@ -3574,6 +3660,7 @@ export function applyPortAction(
         ship.cabinOfficers,
         ship.officerStars,
         ship.escorts,
+        ship.marqueKingdom,
       );
       const hpDelta = ship.maxHp - prevMaxHp;
       if (hpDelta > 0) {
@@ -3749,6 +3836,7 @@ export function applyPortAction(
         ship.cabinOfficers,
         ship.officerStars,
         ship.escorts,
+        ship.marqueKingdom,
       );
       const hpDelta = ship.maxHp - prevMaxHp;
       if (hpDelta > 0) {
@@ -3779,6 +3867,7 @@ export function applyPortAction(
           ship.cabinOfficers,
           ship.officerStars,
           ship.escorts,
+          ship.marqueKingdom,
         );
         ship.hp = Math.min(ship.hp, ship.maxHp);
         callbacks.onCaptainStateChanged?.(ship);
@@ -3806,6 +3895,7 @@ export function applyPortAction(
         ship.cabinOfficers,
         ship.officerStars,
         ship.escorts,
+        ship.marqueKingdom,
       );
       ship.hp = Math.min(ship.hp, ship.maxHp);
       callbacks.onCaptainStateChanged?.(ship);
@@ -3853,6 +3943,7 @@ export function applyPortAction(
         ship.cabinOfficers,
         ship.officerStars,
         ship.escorts,
+        ship.marqueKingdom,
       );
       const hpDelta = ship.maxHp - prevMaxHp;
       if (hpDelta > 0) {
@@ -3905,6 +3996,7 @@ export function applyPortAction(
           ship.cabinOfficers,
           ship.officerStars,
           ship.escorts,
+          ship.marqueKingdom,
         );
         ship.hp = Math.min(ship.maxHp, ship.hp);
         ship.cargoCap = getShipCargoCapacity(ship);
@@ -3942,6 +4034,7 @@ export function applyPortAction(
         ship.cabinOfficers,
         ship.officerStars,
         ship.escorts,
+        ship.marqueKingdom,
       );
       const hpDelta = ship.maxHp - prevMaxHp;
       if (hpDelta > 0) {
@@ -4001,6 +4094,7 @@ export function applyPortAction(
         ship.cabinOfficers,
         ship.officerStars,
         ship.escorts,
+        ship.marqueKingdom,
       );
       const hpDelta = ship.maxHp - prevMaxHp;
       if (hpDelta > 0) {
@@ -4051,6 +4145,7 @@ export function applyPortAction(
         ship.cabinOfficers,
         ship.officerStars,
         ship.escorts,
+        ship.marqueKingdom,
       );
       ship.hp = Math.min(ship.hp, ship.maxHp);
       const refund = Math.floor(def.cost * 0.4);
@@ -4879,6 +4974,116 @@ export function applyPortAction(
       };
     }
 
+    case 'sign_marque': {
+      if (!port) {
+        return { ok: false, error: 'Must be docked at a port to sign a Letter of Marque.' };
+      }
+      if (!isMarqueKingdom(port.kingdom)) {
+        return {
+          ok: false,
+          error: 'Only the Four Kingdoms issue Royal Letters of Marque.',
+          messageI18n: trilingual(
+            '僅商業共和、順天王朝、月出帝國、長峰民國四國港口可簽署王室私掠特許狀。',
+            '仅商业共和、顺天王朝、月出帝国、长峰民国四国港口可签署王室私掠特许状。',
+            'Only ports of the Four Kingdoms issue Royal Letters of Marque.',
+          ),
+        };
+      }
+      const targetKingdom = port.kingdom;
+      if (ship.marqueKingdom === targetKingdom) {
+        return {
+          ok: false,
+          error: 'You already hold this kingdom’s Letter of Marque.',
+          messageI18n: trilingual(
+            `您已持有【${LETTERS_OF_MARQUE[targetKingdom].name['zh-TW']}】。`,
+            `您已持有【${LETTERS_OF_MARQUE[targetKingdom].name['zh-CN']}】。`,
+            `You already hold the ${LETTERS_OF_MARQUE[targetKingdom].name.en}.`,
+          ),
+        };
+      }
+      const affinity = ship.kingdomAffinity[targetKingdom] ?? 0;
+      const cost = affinity >= 40 ? 0 : LETTER_OF_MARQUE_COST;
+      if (ship.treasuryGold < cost) {
+        return {
+          ok: false,
+          error: `Need ${cost} taels silver to sign this Letter of Marque.`,
+          messageI18n: trilingual(
+            `銀兩不足，簽署特許狀需 ${cost} 兩（或將本國好感提升至 40 以上免銀簽署）。`,
+            `银两不足，签署特许状需 ${cost} 两（或将本国好感提升至 40 以上免银签署）。`,
+            `Not enough silver — signing costs ${cost} taels (or reach 40+ Kingdom Affinity to sign free).`,
+          ),
+        };
+      }
+      ship.treasuryGold -= cost;
+      ship.marqueKingdom = targetKingdom;
+      const prevMaxHp = ship.maxHp;
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+        ship.escorts,
+        ship.marqueKingdom,
+      );
+      const hpDelta = ship.maxHp - prevMaxHp;
+      if (hpDelta > 0) {
+        ship.hp = Math.min(ship.maxHp, ship.hp + hpDelta);
+      } else {
+        ship.hp = Math.min(ship.maxHp, ship.hp);
+      }
+      callbacks.onCaptainStateChanged?.(ship);
+      const def = LETTERS_OF_MARQUE[targetKingdom];
+      const costLabelTw = cost === 0 ? '友好免銀敕封' : `花費 ${cost} 兩`;
+      const costLabelCn = cost === 0 ? '友好免银敕封' : `花费 ${cost} 两`;
+      const costLabelEn = cost === 0 ? 'waived via 40+ Affinity' : `${cost} taels`;
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `${def.icon} 已簽署【${def.name['zh-TW']}】（${costLabelTw}）：${def.perkLabel['zh-TW']}`,
+          `${def.icon} 已签署【${def.name['zh-CN']}】（${costLabelCn}）：${def.perkLabel['zh-CN']}`,
+          `${def.icon} Signed ${def.name.en} (${costLabelEn}): ${def.perkLabel.en}`,
+        ),
+      };
+    }
+
+    case 'revoke_marque': {
+      if (!ship.marqueKingdom) {
+        return {
+          ok: false,
+          error: 'You do not currently hold a Letter of Marque.',
+          messageI18n: trilingual(
+            '目前尚未簽署任何王室私掠特許狀。',
+            '目前尚未签署任何王室私掠特许状。',
+            'You do not currently hold a Letter of Marque.',
+          ),
+        };
+      }
+      const prevDef = LETTERS_OF_MARQUE[ship.marqueKingdom];
+      ship.marqueKingdom = null;
+      ship.maxHp = maxHpForShip(
+        ship.shipClass,
+        ship.hullUpgrade,
+        ship.activeFigureheadId,
+        ship.shipCabins,
+        ship.cabinOfficers,
+        ship.officerStars,
+        ship.escorts,
+        null,
+      );
+      ship.hp = Math.min(ship.maxHp, ship.hp);
+      callbacks.onCaptainStateChanged?.(ship);
+      return {
+        ok: true,
+        messageI18n: trilingual(
+          `📜 已繳還【${prevDef.name['zh-TW']}】，恢復自由航商身分。`,
+          `📜 已缴还【${prevDef.name['zh-CN']}】，恢复自由航商身分。`,
+          `📜 Revoked ${prevDef.name.en} — restored independent captain status.`,
+        ),
+      };
+    }
+
     default:
       return { ok: false, error: 'Unknown port action.' };
   }
@@ -5531,6 +5736,7 @@ export function stepSimulation(
     const figureheadSpeedMult = 1 + (activeFigurehead?.speedBonus ?? 0);
     const cabinSpeedMult = 1 + cabinBonuses.speedBonus;
     const escortSpeedMult = 1 + getCombinedEscortBonuses(ship.escorts).speedBonus;
+    const marqueSpeedMult = 1 + (getMarqueBonuses(ship)?.speedBonus ?? 0);
     const sailCrippleMult = ship.sailCrippleTimer > 0 ? CHAIN_SHOT_SLOW_MULT : 1;
     const supplySpeedMult =
       ship.kind !== 'player'
@@ -5553,6 +5759,7 @@ export function stepSimulation(
       figureheadSpeedMult *
       cabinSpeedMult *
       escortSpeedMult *
+      marqueSpeedMult *
       sailCrippleMult *
       supplySpeedMult;
 
@@ -5916,10 +6123,13 @@ export function stepSimulation(
           const officerPlunder = getCombinedOfficerBonuses(ship).plunderBonus;
           const figureheadPlunder = activeFigurehead?.plunderBonus ?? 0;
           const cabinPlunder = cabinBonuses.plunderBonus;
+          const marquePlunder = getMarqueBonuses(ship)?.plunderBonus ?? 0;
           const gainedGold = c.isPlunder
             ? c.gold
             : c.isRelic
-              ? Math.round(c.gold * (1 + officerPlunder + figureheadPlunder + cabinPlunder))
+              ? Math.round(
+                  c.gold * (1 + officerPlunder + figureheadPlunder + cabinPlunder + marquePlunder),
+                )
               : Math.round(c.gold * plunderMultiplier(ship));
           ship.cargoGold += gainedGold;
           if (c.isRelic) {
@@ -6226,8 +6436,13 @@ export function stepSimulation(
           const attacker = world.ships.get(p.ownerId) ?? null;
           const attackerOfficerBonuses = attacker ? getCombinedOfficerBonuses(attacker) : null;
           const attackerFigurehead = attacker ? getActiveFigurehead(attacker) : null;
+          const attackerMarqueBossBonus = attacker
+            ? (getMarqueBonuses(attacker)?.longShotBossBonus ?? 0)
+            : 0;
           const totalBossBonus =
-            (attackerOfficerBonuses?.bossDmgBonus ?? 0) + (attackerFigurehead?.bossDmgBonus ?? 0);
+            (attackerOfficerBonuses?.bossDmgBonus ?? 0) +
+            (attackerFigurehead?.bossDmgBonus ?? 0) +
+            attackerMarqueBossBonus;
           const bossMult =
             (ship.isBoss || ship.kind === 'demon') && totalBossBonus > 0
               ? 1 + totalBossBonus
@@ -6380,6 +6595,7 @@ export function serializeWorld(world: WorldState, events: WorldEvent[]): WorldSn
       supplyGatherCooldown: Math.round(s.supplyGatherCooldown * 10) / 10,
       bankSilver: s.bankSilver,
       insuranceUntil: s.insuranceUntil,
+      marqueKingdom: s.marqueKingdom,
     };
   });
 

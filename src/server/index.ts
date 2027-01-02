@@ -418,6 +418,17 @@ function sanitizeInsuranceUntil(raw: unknown): number {
   return num;
 }
 
+function sanitizeMarqueKingdom(
+  raw: unknown
+): 'republic' | 'shuntian' | 'moonrise' | 'changfeng' | null {
+  return raw === 'republic' ||
+    raw === 'shuntian' ||
+    raw === 'moonrise' ||
+    raw === 'changfeng'
+    ? raw
+    : null;
+}
+
 async function verifyBearerToken(authHeader: unknown): Promise<DecodedIdToken | null> {
   if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
@@ -551,6 +562,7 @@ function defaultExtendedSave(): CaptainExtendedSave {
     supplies: 110,
     bankSilver: 0,
     insuranceUntil: 0,
+    marqueKingdom: null,
   };
 }
 
@@ -679,6 +691,7 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
   const supplies = sanitizeSupplies(d.supplies);
   const bankSilver = sanitizeBankSilver(d.bankSilver);
   const insuranceUntil = sanitizeInsuranceUntil(d.insuranceUntil);
+  const marqueKingdom = sanitizeMarqueKingdom(d.marqueKingdom);
 
   return {
     shipClass,
@@ -711,6 +724,7 @@ async function loadCaptainExtendedSave(uid: string): Promise<CaptainExtendedSave
     supplies,
     bankSilver,
     insuranceUntil,
+    marqueKingdom,
   };
 }
 
@@ -736,6 +750,7 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
     const supplies = sanitizeSupplies(ship.supplies);
     const bankSilver = sanitizeBankSilver(ship.bankSilver);
     const insuranceUntil = sanitizeInsuranceUntil(ship.insuranceUntil);
+    const marqueKingdom = sanitizeMarqueKingdom(ship.marqueKingdom);
     const payload: CaptainExtendedSave = {
       shipClass: ship.shipClass,
       cargoItems: { ...ship.cargoItems },
@@ -767,6 +782,7 @@ async function persistCaptainExtendedSave(ship: ShipState): Promise<void> {
       supplies,
       bankSilver,
       insuranceUntil,
+      marqueKingdom,
     };
     await adminDb
       .collection('captain_saves')
@@ -855,6 +871,7 @@ function applyExtendedSaveToShip(ship: ShipState, ext: CaptainExtendedSave): voi
   ship.supplies = sanitizeSupplies(ext.supplies);
   ship.bankSilver = sanitizeBankSilver(ext.bankSilver);
   ship.insuranceUntil = sanitizeInsuranceUntil(ext.insuranceUntil);
+  ship.marqueKingdom = sanitizeMarqueKingdom(ext.marqueKingdom);
   ship.maxHp = maxHpForShip(
     cls,
     ship.hullUpgrade,
@@ -960,6 +977,7 @@ app.post('/api/captain/sync', async (req, res) => {
         sectAffinity: ext.sectAffinity ?? createDefaultSectAffinity(),
         claimedTitles: ext.claimedTitles ?? [],
         activeTitleId: ext.activeTitleId ?? null,
+        marqueKingdom: ext.marqueKingdom ?? null,
       },
       extended: ext,
     });
@@ -1114,6 +1132,7 @@ wss.on('connection', (ws) => {
       const joinSupplies = sanitizeSupplies(msg.supplies);
       const joinBankSilver = sanitizeBankSilver(msg.bankSilver);
       const joinInsuranceUntil = sanitizeInsuranceUntil(msg.insuranceUntil);
+      const joinMarqueKingdom = sanitizeMarqueKingdom(msg.marqueKingdom);
       const existingId = shipIdBySocket.get(ws);
       if (existingId && world.ships.has(existingId)) {
         const ship = world.ships.get(existingId)!;
@@ -1171,7 +1190,8 @@ wss.on('connection', (ws) => {
             msg.activeTitleId !== undefined ||
             msg.supplies !== undefined ||
             msg.bankSilver !== undefined ||
-            msg.insuranceUntil !== undefined)
+            msg.insuranceUntil !== undefined ||
+            msg.marqueKingdom !== undefined)
         ) {
           if (
             msg.recruitedOfficers !== undefined ||
@@ -1328,6 +1348,9 @@ wss.on('connection', (ws) => {
           if (msg.insuranceUntil !== undefined) {
             ship.insuranceUntil = Math.max(ship.insuranceUntil, joinInsuranceUntil);
           }
+          if (msg.marqueKingdom !== undefined) {
+            ship.marqueKingdom = joinMarqueKingdom;
+          }
         }
         sendJson(ws, { type: 'welcome', playerId: existingId });
         return;
@@ -1404,6 +1427,7 @@ wss.on('connection', (ws) => {
         supplies: joinSupplies,
         bankSilver: joinBankSilver,
         insuranceUntil: joinInsuranceUntil,
+        marqueKingdom: joinMarqueKingdom,
       });
       if (ext) {
         applyExtendedSaveToShip(ship, ext);
@@ -1529,6 +1553,7 @@ async function createOrRefreshPlayer(opts: {
   supplies?: unknown;
   bankSilver?: unknown;
   insuranceUntil?: unknown;
+  marqueKingdom?: unknown;
 }): Promise<ShipState> {
   const joinOfficers = sanitizeRecruitedOfficers(opts.recruitedOfficers);
   const joinActiveOfficer = sanitizeActiveOfficerId(opts.activeOfficerId, joinOfficers);
@@ -1565,6 +1590,7 @@ async function createOrRefreshPlayer(opts: {
   const joinSupplies = sanitizeSupplies(opts.supplies);
   const joinBankSilver = sanitizeBankSilver(opts.bankSilver);
   const joinInsuranceUntil = sanitizeInsuranceUntil(opts.insuranceUntil);
+  const joinMarqueKingdom = sanitizeMarqueKingdom(opts.marqueKingdom);
   if (opts.existingId && world.ships.has(opts.existingId)) {
     const ship = world.ships.get(opts.existingId)!;
     ship.name = sanitizeName(opts.name);
@@ -1621,7 +1647,8 @@ async function createOrRefreshPlayer(opts: {
         opts.activeTitleId !== undefined ||
         opts.supplies !== undefined ||
         opts.bankSilver !== undefined ||
-        opts.insuranceUntil !== undefined)
+        opts.insuranceUntil !== undefined ||
+        opts.marqueKingdom !== undefined)
     ) {
       if (
         opts.recruitedOfficers !== undefined ||
@@ -1778,6 +1805,9 @@ async function createOrRefreshPlayer(opts: {
       if (opts.insuranceUntil !== undefined) {
         ship.insuranceUntil = Math.max(ship.insuranceUntil, joinInsuranceUntil);
       }
+      if (opts.marqueKingdom !== undefined) {
+        ship.marqueKingdom = joinMarqueKingdom;
+      }
     }
     return ship;
   }
@@ -1853,6 +1883,7 @@ async function createOrRefreshPlayer(opts: {
     supplies: joinSupplies,
     bankSilver: joinBankSilver,
     insuranceUntil: joinInsuranceUntil,
+    marqueKingdom: joinMarqueKingdom,
   });
   if (ext) {
     applyExtendedSaveToShip(ship, ext);
@@ -1954,7 +1985,9 @@ function sanitizePortActionPayload(
   if (
     actionStr === 'bombard_port' ||
     actionStr === 'donate_port' ||
-    actionStr === 'donate_sect'
+    actionStr === 'donate_sect' ||
+    actionStr === 'sign_marque' ||
+    actionStr === 'revoke_marque'
   ) {
     const rawPortId = src.portId;
     if (rawPortId !== undefined && rawPortId !== null) {
@@ -2065,7 +2098,15 @@ function sanitizePortActionPayload(
     }
     payload.amount = amt;
   }
-  // 'resupply_fleet' and 'buy_insurance' require no extra payload fields.
+  if (
+    actionStr === 'sign_marque' &&
+    src.kingdom !== undefined &&
+    src.kingdom !== null &&
+    sanitizeMarqueKingdom(src.kingdom) === null
+  ) {
+    return { ok: false, action: actionStr, error: 'Invalid Letter of Marque kingdom.' };
+  }
+  // 'resupply_fleet', 'buy_insurance', 'sign_marque', and 'revoke_marque' require no extra payload fields.
   return { ok: true, payload };
 }
 
@@ -2118,6 +2159,7 @@ app.post('/api/mp/join', async (req, res) => {
       supplies: req.body?.supplies,
       bankSilver: req.body?.bankSilver,
       insuranceUntil: req.body?.insuranceUntil,
+      marqueKingdom: req.body?.marqueKingdom,
     });
     httpLastSeen.set(ship.id, Date.now());
     const snap = serializeWorld(world, []);

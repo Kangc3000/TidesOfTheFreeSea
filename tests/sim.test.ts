@@ -48,6 +48,7 @@ import {
   getCombinedEscortBonuses,
   getCombinedOfficerBonuses,
   getFormationModifiers,
+  getMarqueBonuses,
   getOfficerBondTier,
   getOfficerPromoteCost,
   getOfficerStarMultiplier,
@@ -81,6 +82,8 @@ import {
   ESCORT_LIST,
   FIGUREHEAD_DEFS,
   FIGUREHEAD_LIST,
+  LETTER_OF_MARQUE_COST,
+  LETTERS_OF_MARQUE,
   MARKET_EVENT_POOL,
   MAX_ACTIVE_TRADE_ROUTES,
   MAX_ESCORTS,
@@ -5796,6 +5799,229 @@ function testOfficerSparringDuelAndSectAffinity(): void {
   );
 }
 
+function testLetterOfMarqueSignPerksAndRevoke(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const jinding = PORT_BY_ID['jinding'];
+  const shuntianPort = PORTS.find((p) => p.kingdom === 'shuntian');
+  assert.ok(jinding, 'jinding port must exist');
+  assert.ok(shuntianPort, 'shuntian port must exist');
+  const route = TRADE_ROUTES[0];
+  assert.ok(route, 'Must have at least one trade route');
+
+  const sampleGoodId = jinding.demandGoods[0] ?? jinding.specialtyGoods[0];
+  assert.ok(sampleGoodId, 'jinding must have a trade good');
+
+  const ship = createShip({
+    id: 'p-marque-1',
+    name: 'MarqueCaptain',
+    color: '#c9962a',
+    x: jinding.x,
+    z: jinding.z + jinding.radius + 10,
+    shipClass: 'junk',
+    treasuryGold: 500,
+    cargoItems: { [sampleGoodId]: 2 },
+  });
+  ship.dockedPortId = jinding.id;
+  world.ships.set(ship.id, ship);
+
+  assert.strictEqual(ship.marqueKingdom, null);
+  assert.strictEqual(getMarqueBonuses(ship), null);
+
+  const baseMaxHp = ship.maxHp;
+  const baseCannonDmg = cannonDamageForShip(ship);
+  const baseConvoySilver = computeTradeRouteExpectedSilver(route, ship, null);
+
+  // Baseline sell 1 good without marque
+  const goldBeforeBaseSell = ship.treasuryGold;
+  const baseSellRes = applyPortAction(world, ship, {
+    action: 'sell_good',
+    portId: jinding.id,
+    goodId: sampleGoodId,
+    qty: 1,
+  });
+  assert.strictEqual(baseSellRes.ok, true, `baseline sell failed: ${baseSellRes.error}`);
+  const baseSellEarned = ship.treasuryGold - goldBeforeBaseSell;
+
+  // Reset affinity so sell comparison is apples-to-apples
+  ship.portAffinity[jinding.id] = 0;
+  ship.kingdomAffinity.republic = 0;
+  ship.kingdomRep.republic = 0;
+
+  let stateChanges = 0;
+  const callbacks = {
+    onCaptainStateChanged: () => {
+      stateChanges += 1;
+    },
+  };
+
+  // Sign Republic marque at Jinding (costs 120 silver)
+  const goldBeforeSign = ship.treasuryGold;
+  const signRepRes = applyPortAction(
+    world,
+    ship,
+    { action: 'sign_marque', portId: jinding.id },
+    callbacks,
+  );
+  assert.strictEqual(signRepRes.ok, true, `sign_marque republic failed: ${signRepRes.error}`);
+  assert.strictEqual(ship.marqueKingdom, 'republic');
+  assert.strictEqual(ship.treasuryGold, goldBeforeSign - LETTER_OF_MARQUE_COST);
+  assert.strictEqual(getMarqueBonuses(ship), LETTERS_OF_MARQUE.republic);
+  assert.ok(stateChanges >= 1);
+
+  // Serialized snapshot preserves marqueKingdom
+  const snap = serializeWorld(world, []);
+  const serShip = snap.ships.find((s) => s.id === ship.id);
+  assert.strictEqual(serShip?.marqueKingdom, 'republic');
+
+  // Duplicate sign at same kingdom must fail
+  const dupRes = applyPortAction(world, ship, { action: 'sign_marque', portId: jinding.id });
+  assert.strictEqual(dupRes.ok, false, 'Signing same kingdom marque twice should fail');
+
+  // Republic convoy payout boosted +15%
+  const repConvoySilver = computeTradeRouteExpectedSilver(route, ship, null);
+  assert.strictEqual(
+    repConvoySilver,
+    Math.round(baseConvoySilver * 1.15),
+    `Expected +15% convoy payout (${Math.round(baseConvoySilver * 1.15)}), got ${repConvoySilver}`,
+  );
+
+  // Republic trade sell price boosted +10%
+  const goldBeforeMarqueSell = ship.treasuryGold;
+  const marqueSellRes = applyPortAction(world, ship, {
+    action: 'sell_good',
+    portId: jinding.id,
+    goodId: sampleGoodId,
+    qty: 1,
+  });
+  assert.strictEqual(marqueSellRes.ok, true, `marque sell failed: ${marqueSellRes.error}`);
+  const marqueSellEarned = ship.treasuryGold - goldBeforeMarqueSell;
+  assert.ok(
+    marqueSellEarned > baseSellEarned,
+    `Expected Republic marque sell (${marqueSellEarned}) > baseline (${baseSellEarned})`,
+  );
+
+  // Move to Shuntian port with affinity >= 40 -> free sign & +10% maxHp, +12% cannonDmg
+  ship.x = shuntianPort.x;
+  ship.z = shuntianPort.z + shuntianPort.radius + 10;
+  ship.dockedPortId = shuntianPort.id;
+  ship.kingdomAffinity.shuntian = 40;
+  const goldBeforeFreeSign = ship.treasuryGold;
+
+  const signShuntianRes = applyPortAction(
+    world,
+    ship,
+    { action: 'sign_marque', portId: shuntianPort.id },
+    callbacks,
+  );
+  assert.strictEqual(
+    signShuntianRes.ok,
+    true,
+    `free sign_marque shuntian failed: ${signShuntianRes.error}`,
+  );
+  assert.strictEqual(ship.marqueKingdom, 'shuntian');
+  assert.strictEqual(ship.treasuryGold, goldBeforeFreeSign, 'Signing with affinity >= 40 must be free');
+  assert.strictEqual(
+    ship.maxHp,
+    Math.round(baseMaxHp * 1.1),
+    `Expected Shuntian marque +10% maxHp (${Math.round(baseMaxHp * 1.1)}), got ${ship.maxHp}`,
+  );
+  assert.ok(
+    cannonDamageForShip(ship) > baseCannonDmg,
+    `Expected Shuntian marque +12% cannon dmg (${cannonDamageForShip(ship)}) > ${baseCannonDmg}`,
+  );
+
+  // Revoke marque -> free, marqueKingdom === null, maxHp restored
+  const revokeRes = applyPortAction(world, ship, { action: 'revoke_marque' }, callbacks);
+  assert.strictEqual(revokeRes.ok, true, `revoke_marque failed: ${revokeRes.error}`);
+  assert.strictEqual(ship.marqueKingdom, null);
+  assert.strictEqual(ship.maxHp, baseMaxHp, 'maxHp must restore to base after revoking marque');
+  assert.ok(ship.hp <= ship.maxHp);
+
+  // Revoking again without marque must fail
+  const revokeAgainRes = applyPortAction(world, ship, { action: 'revoke_marque' });
+  assert.strictEqual(revokeAgainRes.ok, false, 'Revoking without active marque must fail');
+}
+
+function testLetterOfMarquePrivateerBountyAndAffinity(): void {
+  const world = createWorld(0);
+  world.ships.clear();
+
+  const openSea = findNearestWater(gridToWorldX(30), gridToWorldZ(20));
+  const player = createShip({
+    id: 'p-privateer',
+    name: 'PrivateerCaptain',
+    color: '#236ea8',
+    x: openSea.x,
+    z: openSea.z,
+    treasuryGold: 200,
+    marqueKingdom: 'changfeng',
+    kingdomAffinity: { changfeng: 10 },
+    sectSkill: 'shushan_thunder',
+    learnedSkills: ['shushan_thunder'],
+  });
+  player.inSafeHarbor = false;
+  world.ships.set(player.id, player);
+
+  const pirate = createShip({
+    id: 'pirate-marque-target',
+    name: 'TargetCorsair',
+    kind: 'pirate',
+    kingdom: 'outlaw',
+    color: '#2e343c',
+    x: openSea.x + 40,
+    z: openSea.z,
+  });
+  pirate.inSafeHarbor = false;
+  pirate.hp = 1;
+  pirate.cargoGold = 120; // dropped = 60, baseDrop = 60 + 40 = 100, changfeng +10% plunder -> dropGold = 110
+  world.ships.set(pirate.id, pirate);
+
+  let recordedDropGold = 0;
+  const goldBefore = player.treasuryGold;
+  const affBefore = player.kingdomAffinity.changfeng;
+
+  const skillRes = activateSectSkill(world, player, {
+    onShipSunk: (_attacker, _victim, bounty) => {
+      recordedDropGold = bounty;
+    },
+  });
+  assert.strictEqual(skillRes.ok, true, `activateSectSkill failed: ${skillRes.error}`);
+  assert.strictEqual(pirate.alive, false, 'Pirate must be sunk');
+  assert.ok(recordedDropGold > 0, 'Expected plunder dropGold > 0');
+
+  const expectedBonus = Math.max(1, Math.round(recordedDropGold * 0.25));
+  assert.strictEqual(
+    player.treasuryGold,
+    goldBefore + expectedBonus,
+    `Expected +25% privateer bounty (${expectedBonus}), got ${player.treasuryGold - goldBefore}`,
+  );
+  assert.strictEqual(
+    player.kingdomAffinity.changfeng,
+    affBefore + 4,
+    `Expected +4 Kingdom Affinity (${affBefore + 4}), got ${player.kingdomAffinity.changfeng}`,
+  );
+
+  // Verify affinity clamps at 100
+  player.kingdomAffinity.changfeng = 98;
+  player.skillCooldown = 0;
+  const pirate2 = createShip({
+    id: 'pirate-marque-target-2',
+    name: 'TargetCorsair2',
+    kind: 'pirate',
+    kingdom: 'outlaw',
+    color: '#2e343c',
+    x: openSea.x + 40,
+    z: openSea.z,
+  });
+  pirate2.inSafeHarbor = false;
+  pirate2.hp = 1;
+  world.ships.set(pirate2.id, pirate2);
+  activateSectSkill(world, player);
+  assert.strictEqual(player.kingdomAffinity.changfeng, 100, 'Kingdom Affinity must clamp at 100');
+}
+
 testWindCurveAndQimenBuff();
 testJindingCollisionAndSafeHarborBanking();
 testTradeArbitrageWealthAuraAndQuest();
@@ -5860,4 +6086,6 @@ testMaritimeBankDepositWithdrawAndInterest();
 testCargoInsurancePurchaseAndSinkPayout();
 testOfficerBondGiftAndBonusScaling();
 testOfficerSparringDuelAndSectAffinity();
-console.log('ALL_SIM_TESTS_PASSED (64/64)');
+testLetterOfMarqueSignPerksAndRevoke();
+testLetterOfMarquePrivateerBountyAndAffinity();
+console.log('ALL_SIM_TESTS_PASSED (66/66)');

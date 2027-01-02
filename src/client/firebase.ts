@@ -477,6 +477,17 @@ export function sanitizeInsuranceUntil(raw: unknown): number {
   return num;
 }
 
+export function sanitizeMarqueKingdom(
+  raw: unknown
+): 'republic' | 'shuntian' | 'moonrise' | 'changfeng' | null {
+  return raw === 'republic' ||
+    raw === 'shuntian' ||
+    raw === 'moonrise' ||
+    raw === 'changfeng'
+    ? raw
+    : null;
+}
+
 export function defaultCaptainExtendedSave(): CaptainExtendedSave {
   return {
     shipClass: 'skiff',
@@ -509,6 +520,7 @@ export function defaultCaptainExtendedSave(): CaptainExtendedSave {
     supplies: 110,
     bankSilver: 0,
     insuranceUntil: 0,
+    marqueKingdom: null,
   };
 }
 
@@ -639,6 +651,7 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
   const supplies = sanitizeSupplies(d.supplies);
   const bankSilver = sanitizeBankSilver(d.bankSilver);
   const insuranceUntil = sanitizeInsuranceUntil(d.insuranceUntil);
+  const marqueKingdom = sanitizeMarqueKingdom(d.marqueKingdom);
 
   return {
     shipClass,
@@ -671,6 +684,7 @@ export function sanitizeCaptainExtendedSave(raw: unknown): CaptainExtendedSave {
     supplies,
     bankSilver,
     insuranceUntil,
+    marqueKingdom,
   };
 }
 

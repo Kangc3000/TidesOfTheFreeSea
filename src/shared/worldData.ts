@@ -9,8 +9,10 @@ import type {
   FigureheadDef,
   FigureheadId,
   KingdomId,
+  LetterOfMarqueDef,
   LocalizedText,
   MarketEventState,
+  MarqueKingdomId,
   PortDef,
   QuestDef,
   SeaWonderDef,
@@ -224,6 +226,79 @@ export function getSectAffinityTier(val: number): {
     powerBonus: 0.25,
   };
 }
+
+// ---------------------------------------------------------------------------
+// 2b. Four-Kingdom Letters of Marque (四海私掠特許狀與王室特權)
+// ---------------------------------------------------------------------------
+
+export const LETTER_OF_MARQUE_COST = 120;
+
+export const LETTERS_OF_MARQUE: Record<MarqueKingdomId, LetterOfMarqueDef> = {
+  republic: {
+    kingdom: 'republic',
+    icon: '🪙',
+    name: {
+      'zh-TW': '商業共和・金鼎特許狀',
+      'zh-CN': '商业共和・金鼎特许状',
+      en: 'Merchant Republic · Jinding Letter of Marque',
+    },
+    perkLabel: {
+      'zh-TW': '+10% 賣貨收益 · +15% 商隊收益 · 海盜賞金 +25%',
+      'zh-CN': '+10% 卖货收益 · +15% 商队收益 · 海盗赏金 +25%',
+      en: '+10% Trade Sell · +15% Convoy Payout · +25% Pirate Bounty',
+    },
+    tradeSellBonus: 0.1,
+    convoyPayoutBonus: 0.15,
+  },
+  shuntian: {
+    kingdom: 'shuntian',
+    icon: '🐉',
+    name: {
+      'zh-TW': '順天王朝・定海敕封狀',
+      'zh-CN': '顺天王朝・定海敕封状',
+      en: 'Shuntian Dynasty · Imperial Sea Charter',
+    },
+    perkLabel: {
+      'zh-TW': '+12% 火砲傷害 · +10% 船體上限 · 海盜賞金 +25%',
+      'zh-CN': '+12% 火炮伤害 · +10% 船体上限 · 海盗赏金 +25%',
+      en: '+12% Cannon DMG · +10% Max Hull HP · +25% Pirate Bounty',
+    },
+    cannonDmgBonus: 0.12,
+    maxHpBonus: 0.1,
+  },
+  moonrise: {
+    kingdom: 'moonrise',
+    icon: '🌸',
+    name: {
+      'zh-TW': '月出帝國・御海巡狩狀',
+      'zh-CN': '月出帝国・御海巡狩状',
+      en: 'Moonrise Empire · Imperial Patrol Writ',
+    },
+    perkLabel: {
+      'zh-TW': '+10% 航速 · -15% 門派冷卻 · 海盜賞金 +25%',
+      'zh-CN': '+10% 航速 · -15% 门派冷却 · 海盗赏金 +25%',
+      en: '+10% Sailing Speed · -15% Sect Skill CD · +25% Pirate Bounty',
+    },
+    speedBonus: 0.1,
+    skillCdReduction: 0.15,
+  },
+  changfeng: {
+    kingdom: 'changfeng',
+    icon: '⚡',
+    name: {
+      'zh-TW': '長峰民國・軍工私掠狀',
+      'zh-CN': '长峰民国・军工私掠状',
+      en: 'Changfeng Republic · Arsenal Privateer Writ',
+    },
+    perkLabel: {
+      'zh-TW': '+15% 遠砲與首領傷害 · +10% 打撈劫掠 · 海盜賞金 +25%',
+      'zh-CN': '+15% 远炮与首领伤害 · +10% 打捞劫掠 · 海盗赏金 +25%',
+      en: '+15% Long-Shot & Boss DMG · +10% Plunder · +25% Pirate Bounty',
+    },
+    longShotBossBonus: 0.15,
+    plunderBonus: 0.1,
+  },
+};
 
 // ---------------------------------------------------------------------------
 // 3. Ship Classes (萬洋十艦譜)

@@ -45,6 +45,7 @@ import {
   type KingdomId,
   type LangCode,
   type LocalizedText,
+  type MarqueKingdomId,
   type OfficerId,
   type OfficerRarity,
   type OfficerSlotId,
@@ -73,6 +74,8 @@ import {
   FIGUREHEAD_DEFS,
   FIGUREHEAD_LIST,
   KINGDOM_NAMES,
+  LETTERS_OF_MARQUE,
+  LETTER_OF_MARQUE_COST,
   MAX_ACTIVE_TRADE_ROUTES,
   MAX_ESCORTS,
   MAX_PORT_INVEST_LEVEL,
@@ -271,6 +274,7 @@ const hudTreasurePill = reqEl<HTMLButtonElement>('hud-treasure-pill');
 const hudConvoyPill = reqEl('hud-convoy-pill');
 const hudSuppliesPill = reqEl<HTMLButtonElement>('hud-supplies-pill');
 const hudInsurancePill = reqEl('hud-insurance-pill');
+const hudMarquePill = reqEl('hud-marque-pill');
 const hudMarketTicker = reqEl<HTMLButtonElement>('hud-market-ticker');
 const hudEncounterTicker = reqEl<HTMLButtonElement>('hud-encounter-ticker');
 const floatingFxLayer = reqEl('floating-fx-layer');
@@ -646,6 +650,30 @@ portSiegeCard.insertAdjacentElement('afterend', portAffinityCard);
 const sectAffinityStrip = document.createElement('div');
 sectAffinityStrip.className = 'sect-affinity-strip hidden';
 portAffinityCard.insertAdjacentElement('afterend', sectAffinityStrip);
+
+// Phase 36 (v3.6): Four-Kingdom Letters of Marque Card right below .sect-affinity-strip
+const marqueSection = document.createElement('section');
+marqueSection.className = 'marque-section hidden';
+sectAffinityStrip.insertAdjacentElement('afterend', marqueSection);
+marqueSection.addEventListener('click', (ev) => {
+  const target = ev.target as HTMLElement | null;
+  if (!target) return;
+  const signBtn = target.closest<HTMLButtonElement>('[data-marque-sign]');
+  if (signBtn && !signBtn.disabled) {
+    audio.unlock();
+    void sendPortAction({ action: 'sign_marque' });
+    audio.playInvestChime();
+    triggerHaptic(18);
+    return;
+  }
+  const revokeBtn = target.closest<HTMLButtonElement>('[data-marque-revoke]');
+  if (revokeBtn && !revokeBtn.disabled) {
+    audio.unlock();
+    void sendPortAction({ action: 'revoke_marque' });
+    audio.playInvestChime();
+    triggerHaptic(12);
+  }
+});
 
 // ---------------------------------------------------------------------------
 // Utility Helpers
@@ -2983,6 +3011,7 @@ function computePortRenderSig(me: SerializedShip | null, port: PortDef | null): 
     (me.insuranceUntil ?? 0) > Date.now()
       ? Math.ceil(((me.insuranceUntil ?? 0) - Date.now()) / 5000)
       : 0,
+    me.marqueKingdom ?? '',
     lastNpcResult?.seq ?? 0,
   ].join('|');
 }
@@ -3168,6 +3197,84 @@ function renderDockRequiredNotice(container: HTMLElement): void {
   )}</p><p class="muted" style="margin-top:8px;">${escapeHtml(
     `${lt('可停泊港口', '可停泊港口', 'Dockable Ports')}：${portNames}`,
   )}</p></div>`;
+}
+
+function isMarqueKingdom(kingdom: KingdomId): kingdom is MarqueKingdomId {
+  return (
+    kingdom === 'republic' ||
+    kingdom === 'shuntian' ||
+    kingdom === 'moonrise' ||
+    kingdom === 'changfeng'
+  );
+}
+
+function renderMarqueSection(me: SerializedShip, port: PortDef | null): void {
+  if (!port || port.isDiscoveryOnly) {
+    marqueSection.classList.add('hidden');
+    marqueSection.classList.remove('is-active-kingdom');
+    marqueSection.innerHTML = '';
+    return;
+  }
+
+  const activeDef = me.marqueKingdom ? LETTERS_OF_MARQUE[me.marqueKingdom] : null;
+  const portDef = isMarqueKingdom(port.kingdom) ? LETTERS_OF_MARQUE[port.kingdom] : null;
+  const isFourKingdomPort = portDef !== null;
+  const isActiveKingdom = Boolean(me.marqueKingdom && me.marqueKingdom === port.kingdom);
+
+  marqueSection.classList.remove('hidden');
+  marqueSection.classList.toggle('is-active-kingdom', isActiveKingdom);
+
+  const statusBadgeText = activeDef
+    ? `${activeDef.icon} ${loc(activeDef.name, currentLang)}`
+    : t(currentLang, 'marqueNoneLabel');
+
+  let perkHtml = '';
+  if (portDef) {
+    perkHtml = `<p class="marque-perk-text">${escapeHtml(
+      `${portDef.icon} ${loc(portDef.name, currentLang)} — ${loc(portDef.perkLabel, currentLang)}`,
+    )}</p>`;
+  } else if (activeDef) {
+    perkHtml = `<p class="marque-perk-text">${escapeHtml(
+      `${activeDef.icon} ${loc(activeDef.name, currentLang)} — ${loc(activeDef.perkLabel, currentLang)}`,
+    )}</p>`;
+  }
+
+  const actionParts: string[] = [];
+  if (isFourKingdomPort && me.marqueKingdom !== port.kingdom) {
+    const isFree = (me.kingdomAffinity?.[port.kingdom] ?? 0) >= 40;
+    const cost = isFree ? 0 : LETTER_OF_MARQUE_COST;
+    const costText = isFree
+      ? lt('免費', '免费', 'Free')
+      : `${cost} ${t(currentLang, 'unit_tael')}`;
+    actionParts.push(
+      `<button type="button" class="btn btn-primary btn-sm" data-marque-sign ${
+        me.treasuryGold < cost ? 'disabled' : ''
+      }>${escapeHtml(t(currentLang, 'marqueSignBtn'))} (${escapeHtml(costText)})</button>`,
+    );
+    if (!isFree) {
+      actionParts.push(
+        `<span class="muted" style="font-size:11px;">${escapeHtml(
+          t(currentLang, 'marqueFreeHint'),
+        )}</span>`,
+      );
+    }
+  }
+  if (me.marqueKingdom) {
+    actionParts.push(
+      `<button type="button" class="btn btn-secondary btn-sm" data-marque-revoke>${escapeHtml(
+        t(currentLang, 'marqueRevokeBtn'),
+      )}</button>`,
+    );
+  }
+
+  marqueSection.innerHTML = `
+    <div class="marque-header">
+      <h4 class="marque-title">${escapeHtml(t(currentLang, 'marqueSectionTitle'))}</h4>
+      <span class="badge">${escapeHtml(statusBadgeText)}</span>
+    </div>
+    ${perkHtml}
+    ${actionParts.length > 0 ? `<div class="marque-actions">${actionParts.join('')}</div>` : ''}
+  `;
 }
 
 function renderTownTab(me: SerializedShip, port: PortDef | null): void {
@@ -3459,6 +3566,9 @@ function renderTownTab(me: SerializedShip, port: PortDef | null): void {
         });
       });
   }
+
+  // Phase 36 (v3.6): Four-Kingdom Letters of Marque Card
+  renderMarqueSection(me, port);
 
   if (lastNpcResult) {
     npcResultBox.classList.remove('hidden');
@@ -6373,6 +6483,17 @@ function updateHud(snap: WorldSnapshot): void {
       hudInsurancePill.classList.add('hidden');
     }
 
+    // Phase 36 (v3.6): Four-Kingdom Letter of Marque HUD Pill
+    const marqueDef = me.marqueKingdom ? LETTERS_OF_MARQUE[me.marqueKingdom] : undefined;
+    if (marqueDef) {
+      hudMarquePill.textContent = `${marqueDef.icon} ${loc(marqueDef.name, currentLang)}`;
+      hudMarquePill.title = loc(marqueDef.perkLabel, currentLang);
+      hudMarquePill.classList.remove('hidden');
+    } else {
+      hudMarquePill.classList.add('hidden');
+      hudMarquePill.title = '';
+    }
+
     if (isPortModalOpen()) {
       renderPortModalIfDirty(false);
     }
@@ -6382,6 +6503,8 @@ function updateHud(snap: WorldSnapshot): void {
     hudTreasurePill.classList.add('hidden');
     hudConvoyPill.classList.add('hidden');
     hudInsurancePill.classList.add('hidden');
+    hudMarquePill.classList.add('hidden');
+    hudMarquePill.title = '';
     btnBoarding.classList.remove('is-ready-target');
     touchBoard.classList.remove('is-ready-target');
   }
@@ -6556,6 +6679,7 @@ function updateHud(snap: WorldSnapshot): void {
             bankSilver: me.bankSilver ?? 0,
             insuranceUntil: me.insuranceUntil ?? 0,
             officerBonds: me.officerBonds ?? {},
+            marqueKingdom: me.marqueKingdom ?? null,
             portCooldown: me.portCooldown,
             starboardCooldown: me.starboardCooldown,
           }
